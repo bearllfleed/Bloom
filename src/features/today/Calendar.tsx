@@ -51,6 +51,10 @@ import { useCelebration } from './celebration';
 
 const ROW_GAP = 4;
 const ROW_HEIGHT = DAY_CELL_HEIGHT + ROW_GAP;
+/** 月视图最多 6 行；折叠动画里的滑动层按这个高度铺满，由外层视口裁切 */
+const MAX_ROWS = 6;
+/** 月/周折叠用稳落弹簧，并禁止过冲，否则高度会短暂小于一行 */
+const FOLD_SPRING = { ...springs.soft, overshootClamping: true };
 
 function weeksOfMonth(month: LocalDate, weekStart: WeekStart): LocalDate[][] {
   const days = eachDay(startOfWeek(month, weekStart), endOfWeek(endOfMonth(month), weekStart));
@@ -175,6 +179,10 @@ export function Calendar({
   const months = useMemo(() => monthsBetween(bounds.min, bounds.max), [bounds.min, bounds.max]);
   const weeks = useMemo(() => weeksBetween(bounds.min, bounds.max, weekStart), [bounds.min, bounds.max, weekStart]);
   const [shownMonth, setShownMonth] = useState(startOfMonth(selected));
+  /** 实际挂载的列表：折叠动画期间月列表要留着，动画结束后才换成周列表 */
+  const [listMode, setListMode] = useState<CalendarMode>(mode);
+  /** 0 = 月视图，1 = 周视图；高度收缩和选中行上移都由它驱动 */
+  const progress = useSharedValue(mode === 'week' ? 1 : 0);
   const monthList = useRef<FlatList<LocalDate>>(null);
   const weekList = useRef<FlatList<LocalDate>>(null);
 
@@ -208,29 +216,69 @@ export function Calendar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months.length, weeks.length]);
 
-  // 切换月/周视图后列表重新挂载，按精确偏移再对齐一次
+  // 换成另一种列表后列表重新挂载，按精确偏移再对齐一次
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (mode === 'month') monthList.current?.scrollToOffset({ offset: monthIndex * width, animated: false });
+      if (listMode === 'month') monthList.current?.scrollToOffset({ offset: monthIndex * width, animated: false });
       else weekList.current?.scrollToOffset({ offset: weekIndex * width, animated: false });
     }, 0);
     return () => clearTimeout(timer);
-    // 只在视图切换和宽度变化时对齐
+    // 只在列表切换和宽度变化时对齐
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, width]);
+  }, [listMode, width]);
 
   // 周视图里选中日期变化时，月份标题跟着走
   useEffect(() => {
     if (mode === 'week') setShownMonth(startOfMonth(selected));
   }, [mode, selected]);
 
-  const rowCount = weeksOfMonth(shownMonth, weekStart).length;
-  const height = useSharedValue(mode === 'month' ? rowCount * ROW_HEIGHT : ROW_HEIGHT);
+  const rows = weeksOfMonth(shownMonth, weekStart);
+  const rowCount = rows.length;
+  const selectedRowIndex = Math.max(
+    0,
+    rows.findIndex((row) => row.includes(selected)),
+  );
+
+  // 月视图完整高度（随月份行数变化）和选中行所在行号；折叠时选中行要滑到视口顶部
+  const fullHeight = useSharedValue(rowCount * ROW_HEIGHT);
+  const selectedRow = useSharedValue(selectedRowIndex);
   useEffect(() => {
-    const target = mode === 'month' ? rowCount * ROW_HEIGHT : ROW_HEIGHT;
-    height.value = reduced ? withTiming(target, timing.reduced) : withTiming(target, timing.base);
-  }, [height, mode, reduced, rowCount]);
-  const heightStyle = useAnimatedStyle(() => ({ height: height.value }));
+    fullHeight.value = withTiming(rowCount * ROW_HEIGHT, reduced ? timing.reduced : timing.base);
+  }, [fullHeight, reduced, rowCount]);
+  useEffect(() => {
+    selectedRow.value = selectedRowIndex;
+  }, [selectedRow, selectedRowIndex]);
+
+  // 收起动画结束的回调是异步派发到 JS 线程的：用户在动画刚结束时又点了展开，迟到的回调会把月列表换回周列表。
+  // 所以回调到达时按最新的 mode 判断，已经不是周视图就忽略
+  const modeRef = useRef(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+  const finishFold = useRef(() => {
+    if (modeRef.current === 'week') setListMode('week');
+  }).current;
+
+  // 月 <-> 周：一次连续的折叠。收起时先播完动画再换成周列表；展开时先挂月列表再播动画
+  useEffect(() => {
+    if (mode === 'month') {
+      setListMode('month');
+      progress.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, FOLD_SPRING);
+      return;
+    }
+    const onEnd = (finished?: boolean) => {
+      'worklet';
+      if (finished) scheduleOnRN(finishFold);
+    };
+    progress.value = reduced ? withTiming(1, timing.reduced, onEnd) : withSpring(1, FOLD_SPRING, onEnd);
+  }, [mode, progress, reduced, finishFold]);
+
+  const heightStyle = useAnimatedStyle(() => ({
+    height: fullHeight.value + (ROW_HEIGHT - fullHeight.value) * progress.value,
+  }));
+  const slideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -selectedRow.value * ROW_HEIGHT * progress.value }],
+  }));
 
   const onMonthViewable = useRef(({ viewableItems }: { viewableItems: { item: LocalDate }[] }) => {
     const first = viewableItems[0]?.item;
@@ -313,75 +361,79 @@ export function Calendar({
       </View>
 
       <Animated.View style={[styles.viewport, heightStyle]}>
-        {mode === 'month' ? (
-          <FlatList
-            key="month"
-            ref={monthList}
-            data={months}
-            horizontal
-            pagingEnabled
-            bounces
-            style={{ width }}
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(m) => m}
-            initialScrollIndex={monthIndex}
-            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-            onScrollBeginDrag={() => {
-              monthDragging.current = true;
-            }}
-            onMomentumScrollEnd={(e) => {
-              const index = Math.round(e.nativeEvent.contentOffset.x / width);
-              if (!monthDragging.current && index !== monthIndex) {
-                monthList.current?.scrollToIndex({ index: monthIndex, animated: false });
-              }
-              monthDragging.current = false;
-            }}
-            onViewableItemsChanged={onMonthViewable}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-            windowSize={3}
-            initialNumToRender={1}
-            renderItem={({ item }) => (
-              <View style={{ width }}>
-                <WeekRows
-                  rows={weeksOfMonth(item, weekStart)}
-                  month={item}
-                  selected={selected}
-                  today={today}
-                  onSelect={onSelect}
-                />
-              </View>
-            )}
-          />
+        {listMode === 'month' ? (
+          <Animated.View style={[styles.slide, slideStyle]}>
+            <FlatList
+              key="month"
+              ref={monthList}
+              data={months}
+              horizontal
+              pagingEnabled
+              bounces
+              style={{ width }}
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(m) => m}
+              initialScrollIndex={monthIndex}
+              getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+              onScrollBeginDrag={() => {
+                monthDragging.current = true;
+              }}
+              onMomentumScrollEnd={(e) => {
+                const index = Math.round(e.nativeEvent.contentOffset.x / width);
+                if (!monthDragging.current && index !== monthIndex) {
+                  monthList.current?.scrollToIndex({ index: monthIndex, animated: false });
+                }
+                monthDragging.current = false;
+              }}
+              onViewableItemsChanged={onMonthViewable}
+              viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+              windowSize={3}
+              initialNumToRender={1}
+              renderItem={({ item }) => (
+                <View style={{ width }}>
+                  <WeekRows
+                    rows={weeksOfMonth(item, weekStart)}
+                    month={item}
+                    selected={selected}
+                    today={today}
+                    onSelect={onSelect}
+                  />
+                </View>
+              )}
+            />
+          </Animated.View>
         ) : (
-          <FlatList
-            key="week"
-            ref={weekList}
-            data={weeks}
-            horizontal
-            pagingEnabled
-            style={{ width }}
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(w) => w}
-            initialScrollIndex={weekIndex}
-            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-            onScrollBeginDrag={() => {
-              userDragging.current = true;
-            }}
-            onMomentumScrollEnd={(e) => onWeekSettled(Math.round(e.nativeEvent.contentOffset.x / width))}
-            windowSize={3}
-            initialNumToRender={1}
-            renderItem={({ item }) => (
-              <View style={{ width }}>
-                <WeekRows
-                  rows={[eachDay(item, addDays(item, 6))]}
-                  month={null}
-                  selected={selected}
-                  today={today}
-                  onSelect={onSelect}
-                />
-              </View>
-            )}
-          />
+          <View style={styles.slide}>
+            <FlatList
+              key="week"
+              ref={weekList}
+              data={weeks}
+              horizontal
+              pagingEnabled
+              style={{ width }}
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(w) => w}
+              initialScrollIndex={weekIndex}
+              getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+              onScrollBeginDrag={() => {
+                userDragging.current = true;
+              }}
+              onMomentumScrollEnd={(e) => onWeekSettled(Math.round(e.nativeEvent.contentOffset.x / width))}
+              windowSize={3}
+              initialNumToRender={1}
+              renderItem={({ item }) => (
+                <View style={{ width }}>
+                  <WeekRows
+                    rows={[eachDay(item, addDays(item, 6))]}
+                    month={null}
+                    selected={selected}
+                    today={today}
+                    onSelect={onSelect}
+                  />
+                </View>
+              )}
+            />
+          </View>
         )}
       </Animated.View>
 
@@ -408,6 +460,7 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   headCell: { width: 44, textAlign: 'center' },
   viewport: { overflow: 'hidden' },
+  slide: { height: ROW_HEIGHT * MAX_ROWS },
   rows: { gap: ROW_GAP },
   handleArea: { height: 20, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 36, height: 5, borderRadius: 2.5 },
