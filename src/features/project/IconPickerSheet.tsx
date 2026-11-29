@@ -136,6 +136,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
       {!query ? (
         <ScrollView
           horizontal
+          style={styles.chipsScroll}
           showsHorizontalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={styles.chips}
@@ -196,6 +197,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  chipsScroll: { flexGrow: 0 },
   chips: { gap: space.sm, paddingVertical: space.md },
   body: { paddingBottom: space.xxl },
   sectionTitle: { marginTop: space.md, marginBottom: space.sm },

@@ -34,7 +34,7 @@ import { Icon } from '@/ui/icons/Icon';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { PROJECT_COLOR_IDS, inset, radius, space } from '@/ui/tokens';
+import { PROJECT_COLOR_IDS, inset, radius, space, spring } from '@/ui/tokens';
 
 import { applyTemplate, isDraftDirty } from './draft';
 import { FrequencySheet } from './FrequencySheet';
@@ -266,7 +266,17 @@ export function ProjectForm({
               onPress={openIcons}
               style={styles.iconButton}
             >
-              <Animated.View key={draft.iconId} entering={reduced ? undefined : FadeInUp.springify().damping(14)}>
+              <Animated.View
+                key={draft.iconId}
+                entering={
+                  reduced
+                    ? undefined
+                    : FadeInUp.springify()
+                        .damping(spring.gentle.damping)
+                        .stiffness(spring.gentle.stiffness)
+                        .mass(spring.gentle.mass)
+                }
+              >
                 <ProjectIcon id={draft.iconId} size={88} sticker />
               </Animated.View>
               <AppText variant="caption" tone="link">

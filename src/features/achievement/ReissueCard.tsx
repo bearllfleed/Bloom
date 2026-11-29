@@ -17,7 +17,7 @@ import { DotPaper } from '@/ui/components/DotPaper';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, shadow, space } from '@/ui/tokens';
+import { radius, shadow, space, spring } from '@/ui/tokens';
 
 const PREVIEW_COUNT = 5;
 
@@ -78,7 +78,9 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
                     ? undefined
                     : ZoomIn.delay(200 + index * 80)
                         .springify()
-                        .damping(12)
+                        .damping(spring.gentle.damping)
+                        .stiffness(spring.gentle.stiffness)
+                        .mass(spring.gentle.mass)
                 }
                 accessibilityLabel={def.name}
               >

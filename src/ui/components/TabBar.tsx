@@ -43,8 +43,8 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
         onPressIn?.(e);
         if (!isFocused) {
           scale.value = withSequence(
-            withSpring(0.88, springs.press),
-            withSpring(1.08, springs.bouncy),
+            withSpring(0.92, springs.press),
+            withSpring(1.04, springs.gentle),
             withSpring(1, springs.gentle),
           );
           haptics.selection();

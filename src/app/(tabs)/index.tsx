@@ -35,7 +35,7 @@ import { Icon } from '@/ui/icons/Icon';
 import type { DuoduoMood } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, space, spring } from '@/ui/tokens';
 
 /** 列表标题行右侧的当天心情入口：完美日或当天已有心情时才出现 */
 function DayMoodEntry({
@@ -195,7 +195,14 @@ export default function TodayScreen() {
               onLayout={(event) => {
                 offsets.current[item.project.id] = event.nativeEvent.layout.y;
               }}
-              entering={!reduced && item.project.id === plantedId ? ZoomIn.springify().damping(14) : undefined}
+              entering={
+                !reduced && item.project.id === plantedId
+                  ? ZoomIn.springify()
+                      .damping(spring.gentle.damping)
+                      .stiffness(spring.gentle.stiffness)
+                      .mass(spring.gentle.mass)
+                  : undefined
+              }
             >
               <TodayCard
                 item={item}

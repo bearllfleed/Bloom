@@ -34,7 +34,7 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
   const lift = Math.max(0, keyboard - resizedBy);
 
   useEffect(() => {
-    offset.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, springs.gentle);
+    offset.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, springs.soft);
     scrim.value = withTiming(1, timing.base);
   }, [offset, reduced, scrim]);
 
@@ -47,7 +47,7 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
 
   const tryDismiss = () => {
     if (sheet.canDismiss && !sheet.canDismiss()) {
-      offset.value = withSpring(0, springs.bouncy);
+      offset.value = withSpring(0, springs.gentle);
       return;
     }
     close();

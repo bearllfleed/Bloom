@@ -20,7 +20,7 @@ import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, spring } from '@/ui/tokens';
 
 function comment(rate: number | null): string {
   if (rate !== null && rate >= 0.999) return graduationCopy.full;
@@ -77,11 +77,29 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
   return (
     <DotPaper style={styles.fill}>
       <View style={styles.body}>
-        <Animated.View entering={reduced ? undefined : FadeInDown.delay(150).springify().damping(14)}>
+        <Animated.View
+          entering={
+            reduced
+              ? undefined
+              : FadeInDown.delay(150)
+                  .springify()
+                  .damping(spring.gentle.damping)
+                  .stiffness(spring.gentle.stiffness)
+                  .mass(spring.gentle.mass)
+          }
+        >
           <Duoduo size={120} mood="cheer" pose="seed" accessory="gradCap" />
         </Animated.View>
         <Animated.View
-          entering={reduced ? undefined : FadeInDown.delay(300).springify().damping(12)}
+          entering={
+            reduced
+              ? undefined
+              : FadeInDown.delay(300)
+                  .springify()
+                  .damping(spring.gentle.damping)
+                  .stiffness(spring.gentle.stiffness)
+                  .mass(spring.gentle.mass)
+          }
           style={[styles.certificate, { backgroundColor: colors.card, borderColor: colors.cardEdge }]}
         >
           <AppText variant="title2" align="center">

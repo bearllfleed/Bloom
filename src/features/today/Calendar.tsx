@@ -80,7 +80,7 @@ function PoppingCell({ date, children }: { date: LocalDate; children: React.Reac
     if (popToken === seen.current) return;
     seen.current = popToken;
     if (popDate !== date || reduced) return;
-    scale.value = withSequence(withTiming(1.4, { duration: 180 }), withSpring(1, springs.bouncy));
+    scale.value = withSequence(withTiming(1.25, { duration: 180 }), withSpring(1, springs.bouncy));
   }, [date, popDate, popToken, reduced, scale]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
