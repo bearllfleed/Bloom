@@ -7,8 +7,8 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import type { FlowerMark as FlowerMarkKind } from '@/domain/stats';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
-const INK = '#3F2A33';
-const LEMON = '#FFD66B';
+export const INK = '#3F2A33';
+export const LEMON = '#FFD66B';
 const MINT = '#7EDCC2';
 const BUD = '#FFC7DB';
 

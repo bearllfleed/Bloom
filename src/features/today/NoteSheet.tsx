@@ -71,18 +71,22 @@ export function openNoteSheet(opts: {
     closed = true;
     opts.onClosed?.();
   };
-  const closeSheet = overlay.openSheet((close) => (
-    <NoteContent
-      checkinId={opts.checkinId}
-      projectName={opts.projectName}
-      date={opts.date}
-      initial={opts.initial ?? ''}
-      onClose={() => {
-        close();
-        finish();
-      }}
-    />
-  ));
+  const closeSheet = overlay.openSheet(
+    (close) => (
+      <NoteContent
+        checkinId={opts.checkinId}
+        projectName={opts.projectName}
+        date={opts.date}
+        initial={opts.initial ?? ''}
+        onClose={() => {
+          close();
+          finish();
+        }}
+      />
+    ),
+    // 下滑、点遮罩关闭不经过 NoteContent.onClose，靠这里兜底，finish 自带去重
+    { onClosed: finish },
+  );
   return () => {
     closeSheet();
     finish();

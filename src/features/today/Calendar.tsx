@@ -9,7 +9,9 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   FadeIn,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -69,21 +71,37 @@ function weeksBetween(min: LocalDate, max: LocalDate, weekStart: WeekStart): Loc
   return result;
 }
 
-/** 完美日时这一格的花弹一下（M05 的日历部分） */
-function PoppingCell({ date, children }: { date: LocalDate; children: React.ReactNode }) {
+/** 花从花苞长到盛开的时长；growth 用线性推进，分段缓动已经在 bloom.ts 的曲线里 */
+const BLOOM_MS = 650;
+
+/** 完美日时这一格的花弹一下，同时从花苞重新长开（M05 的日历部分）；growth 只在播放期间交给子节点 */
+function PoppingCell({
+  date,
+  children,
+}: {
+  date: LocalDate;
+  children: (growth: SharedValue<number> | null) => React.ReactNode;
+}) {
   const popToken = useCelebration((s) => s.popToken);
   const popDate = useCelebration((s) => s.popDate);
   const scale = useSharedValue(1);
+  const growth = useSharedValue(1);
+  const [blooming, setBlooming] = useState(false);
   const reduced = useMotionReduced();
   const seen = useRef(popToken);
   useEffect(() => {
     if (popToken === seen.current) return;
     seen.current = popToken;
     if (popDate !== date || reduced) return;
+    growth.value = 0;
+    setBlooming(true);
+    growth.value = withTiming(1, { duration: BLOOM_MS, easing: Easing.linear }, (finished) => {
+      if (finished) scheduleOnRN(setBlooming, false);
+    });
     scale.value = withSequence(withTiming(1.25, { duration: 180 }), withSpring(1, springs.bouncy));
-  }, [date, popDate, popToken, reduced, scale]);
+  }, [date, growth, popDate, popToken, reduced, scale]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return <Animated.View style={style}>{children(blooming ? growth : null)}</Animated.View>;
 }
 
 interface RowsProps {
@@ -104,16 +122,19 @@ const WeekRows = memo(function WeekRows({ rows, month, selected, today, onSelect
         <View key={week[0]} style={styles.week}>
           {week.map((date) => (
             <PoppingCell key={date} date={date}>
-              <DayCell
-                day={Number(date.slice(8))}
-                mark={marks.get(date) ?? 'none'}
-                isToday={date === today}
-                isSelected={date === selected}
-                isOutsideMonth={month !== null && (date < month || date > endOfMonth(month))}
-                isFuture={date > today}
-                onPress={() => onSelect(date)}
-                accessibilityLabel={formatMonthDayWeekday(date)}
-              />
+              {(bloomGrowth) => (
+                <DayCell
+                  day={Number(date.slice(8))}
+                  mark={marks.get(date) ?? 'none'}
+                  isToday={date === today}
+                  isSelected={date === selected}
+                  isOutsideMonth={month !== null && (date < month || date > endOfMonth(month))}
+                  isFuture={date > today}
+                  bloomGrowth={bloomGrowth}
+                  onPress={() => onSelect(date)}
+                  accessibilityLabel={formatMonthDayWeekday(date)}
+                />
+              )}
             </PoppingCell>
           ))}
         </View>
