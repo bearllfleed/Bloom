@@ -30,7 +30,7 @@ import { AppText } from '@/ui/components/AppText';
 import { FlowerGlyph } from '@/ui/components/FlowerMark';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, shadow } from '@/ui/tokens';
+import { inset, radius, shadow, spring } from '@/ui/tokens';
 
 import { useCelebration } from './celebration';
 
@@ -103,7 +103,10 @@ function Banner({ onClose }: { onClose: () => void }) {
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        entering={SlideInUp.springify().damping(16)}
+        entering={SlideInUp.springify()
+          .damping(spring.gentle.damping)
+          .stiffness(spring.gentle.stiffness)
+          .mass(spring.gentle.mass)}
         exiting={SlideOutUp.duration(200)}
         style={[styles.banner, { top: insets.top + 8, backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >

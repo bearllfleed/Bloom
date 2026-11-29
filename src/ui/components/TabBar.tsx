@@ -14,8 +14,11 @@ import { AppText } from '@/ui/components/AppText';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { springs } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
+import { radius } from '@/ui/tokens';
 
 export const TAB_BAR_HEIGHT = 64;
+const PILL_WIDTH = 56;
+const PILL_HEIGHT = 32;
 
 export type TabKey = keyof typeof tabLabels;
 
@@ -43,8 +46,8 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
         onPressIn?.(e);
         if (!isFocused) {
           scale.value = withSequence(
-            withSpring(0.88, springs.press),
-            withSpring(1.08, springs.bouncy),
+            withSpring(0.92, springs.press),
+            withSpring(1.04, springs.gentle),
             withSpring(1, springs.gentle),
           );
           haptics.selection();
@@ -56,24 +59,26 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
       style={styles.item}
     >
       <Animated.View style={bounce}>
-        <Icon
-          name={TAB_ICONS[tab]}
-          size={28}
-          active={!!isFocused}
-          accent={colors.accent}
-          color={isFocused ? colors.link : colors.textMuted}
-        />
-        {tab === 'achievements' && hasNew ? (
-          <View
-            accessibilityLabel="有新徽章"
-            style={[styles.badgeDot, { backgroundColor: colors.accent, borderColor: colors.card }]}
+        <View style={[styles.pill, { backgroundColor: isFocused ? colors.accentSofter : 'transparent' }]}>
+          <Icon
+            name={TAB_ICONS[tab]}
+            size={28}
+            active={!!isFocused}
+            accent={colors.accent}
+            color={isFocused ? colors.link : colors.textSecondary}
           />
-        ) : null}
+          {tab === 'achievements' && hasNew ? (
+            <View
+              accessibilityLabel="有新徽章"
+              style={[styles.badgeDot, { backgroundColor: colors.accent, borderColor: colors.card }]}
+            />
+          ) : null}
+        </View>
       </Animated.View>
       <AppText
         variant="micro"
-        color={isFocused ? colors.link : colors.textMuted}
-        style={isFocused ? styles.focusedLabel : undefined}
+        color={isFocused ? colors.link : colors.textSecondary}
+        style={[styles.label, isFocused && styles.focusedLabel]}
       >
         {tabLabels[tab]}
       </AppText>
@@ -108,6 +113,14 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  pill: {
+    width: PILL_WIDTH,
+    height: PILL_HEIGHT,
+    borderRadius: radius.pill(PILL_HEIGHT),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: { fontSize: 12, lineHeight: 16 },
   focusedLabel: { fontWeight: '700' },
-  badgeDot: { position: 'absolute', right: -2, top: -2, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
+  badgeDot: { position: 'absolute', right: 12, top: 3, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
 });

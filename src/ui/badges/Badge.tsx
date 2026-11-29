@@ -29,7 +29,7 @@ import { AnimatedG } from '@/ui/motion/svg';
 import { BadgeBase } from './BadgeBase';
 import { BadgeDigits } from './BadgeDigits';
 import { BadgeMotif } from './motifs';
-import { BADGE_MOTION, BADGE_PALETTE, badgeVisual, type BadgeMode } from './visual';
+import { BADGE_MOTION, BADGE_PALETTE, badgeBasePaths, badgeVisual, type BadgeMode } from './visual';
 
 /** 12 道光芒：内圈 66、外圈 92，围绕 100,100 */
 const BADGE_RAY_PATHS = Array.from({ length: 12 }, (_, i) => {
@@ -116,6 +116,9 @@ export function Badge({
   accessibilityLabel,
 }: BadgeProps) {
   const visual = badgeVisual(id, mode, { locked, hidden });
+  // 图案与数字按底座内芯的大小落位：中心、缩放、倾斜都由底座几何决定
+  const slot = badgeBasePaths(visual.base).slot;
+  const slotTransform = `translate(${slot.cx} ${slot.cy}) rotate(${slot.tilt ?? 0}) scale(${slot.scale}) translate(-${CENTER} -${CENTER})`;
   const idleAllowed = useIdleMotion();
   const reduced = useMotionReduced();
   const idle = mode !== 'static' && idleAllowed && !reduced;
@@ -207,11 +210,21 @@ export function Badge({
           : null}
         <AnimatedG animatedProps={popProps}>
           <BadgeBase base={visual.base} colors={visual.colors} silhouette={visual.locked} />
-          {visual.digits ? (
-            <BadgeDigits value={visual.digits} color={visual.locked ? visual.colors.primary : visual.colors.ink} />
-          ) : (
-            <BadgeMotif motif={visual.motif} colors={visual.colors} silhouette={visual.locked} />
-          )}
+          <G transform={slotTransform}>
+            {visual.digits ? (
+              <BadgeDigits
+                value={visual.digits}
+                color={visual.locked ? BADGE_PALETTE.lockedMotif : visual.colors.ink}
+              />
+            ) : (
+              <BadgeMotif
+                motif={visual.motif}
+                colors={visual.colors}
+                silhouette={visual.locked}
+                variantKey={visual.obscured ? visual.key : undefined}
+              />
+            )}
+          </G>
         </AnimatedG>
       </Svg>
     </Animated.View>

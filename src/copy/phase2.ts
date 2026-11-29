@@ -152,6 +152,11 @@ export const backupCopy = {
 
 export const prefsCopy = {
   title: '偏好设置',
+  appearance: '外观',
+  appearanceSystem: '跟随系统',
+  appearanceLight: '浅色',
+  appearanceDark: '暗色',
+  appearanceHint: '默认跟随系统的深浅色设置',
   weekStart: '每周从哪天开始',
   monday: '周一',
   sunday: '周日',

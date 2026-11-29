@@ -20,7 +20,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, space, spring } from '@/ui/tokens';
 
 type Group = 'active' | 'paused' | 'graduated';
 
@@ -104,7 +104,14 @@ export default function ProjectsScreen() {
           list.map((summary) => (
             <Animated.View
               key={summary.project.id}
-              layout={reduced ? undefined : LinearTransition.springify().damping(18)}
+              layout={
+                reduced
+                  ? undefined
+                  : LinearTransition.springify()
+                      .damping(spring.gentle.damping)
+                      .stiffness(spring.gentle.stiffness)
+                      .mass(spring.gentle.mass)
+              }
               entering={reduced ? undefined : FadeIn.duration(200)}
               exiting={reduced ? undefined : flyAway}
             >

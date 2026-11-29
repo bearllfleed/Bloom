@@ -35,7 +35,7 @@ const GLYPH_W = 16;
 const GLYPH_H = 24;
 
 /** 逐位等比缩放并水平居中；超出画板的部分由底座自然遮住 */
-export function BadgeDigits({ value, color, cx = 100, cy = 104, size = 22, gap = 2 }: BadgeDigitsProps) {
+export function BadgeDigits({ value, color, cx = 100, cy = 100, size = 34, gap = 3 }: BadgeDigitsProps) {
   const glyphs = value.split('').filter(Boolean);
   if (glyphs.length === 0) return null;
   const scale = size / GLYPH_H;
@@ -43,7 +43,7 @@ export function BadgeDigits({ value, color, cx = 100, cy = 104, size = 22, gap =
   const totalWidth = advance * glyphs.length - gap;
   const startX = cx - totalWidth / 2;
   return (
-    <G fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+    <G fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
       {glyphs.map((digit, i) => {
         const d = BADGE_DIGIT_PATHS[digit];
         if (!d) return null;

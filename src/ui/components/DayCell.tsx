@@ -4,11 +4,14 @@
  */
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import type { SharedValue } from 'react-native-reanimated';
+
 import type { FlowerMark as FlowerMarkKind } from '@/domain/stats';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { ON_PROJECT_COLOR, radius } from '@/ui/tokens';
 
 import { AppText } from './AppText';
+import { BloomingFlower } from './BloomingFlower';
 import { FlowerMark } from './FlowerMark';
 
 export interface DayCellProps {
@@ -20,6 +23,8 @@ export interface DayCellProps {
   isFuture?: boolean;
   /** 盛开花瓣颜色（项目详情传项目色） */
   flowerColor?: string;
+  /** 传入时这一格画会生长的花（完美日庆祝），growth 0 到 1；不传画静态花 */
+  bloomGrowth?: SharedValue<number> | null;
   onPress?: () => void;
   accessibilityLabel: string;
 }
@@ -35,6 +40,7 @@ export function DayCell({
   isOutsideMonth = false,
   isFuture = false,
   flowerColor,
+  bloomGrowth = null,
   onPress,
   accessibilityLabel,
 }: DayCellProps) {
@@ -65,7 +71,15 @@ export function DayCell({
         {day}
       </AppText>
       <View style={styles.mark}>
-        <FlowerMark mark={isFuture ? 'none' : mark} size={14} color={isSelected ? '#FFFFFF' : flowerColor} />
+        {bloomGrowth && !isFuture ? (
+          <BloomingFlower
+            size={14}
+            petal={isSelected ? '#FFFFFF' : (flowerColor ?? colors.accent)}
+            growth={bloomGrowth}
+          />
+        ) : (
+          <FlowerMark mark={isFuture ? 'none' : mark} size={14} color={isSelected ? '#FFFFFF' : flowerColor} />
+        )}
       </View>
     </Pressable>
   );

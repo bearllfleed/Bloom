@@ -11,7 +11,7 @@ import { CandyButton } from '@/ui/components/CandyButton';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, spring } from '@/ui/tokens';
 
 export function DialogView({ dialog }: { dialog: DialogSpec }) {
   const { colors } = useTheme();
@@ -28,7 +28,15 @@ export function DialogView({ dialog }: { dialog: DialogSpec }) {
         onPress={() => overlay.closeDialog(false)}
       />
       <Animated.View
-        entering={reduced ? FadeIn.duration(160) : ZoomIn.springify().damping(18).stiffness(260)}
+        entering={
+          reduced
+            ? FadeIn.duration(160)
+            : ZoomIn.springify()
+                .damping(spring.soft.damping)
+                .stiffness(spring.soft.stiffness)
+                .mass(spring.soft.mass)
+                .withInitialValues({ transform: [{ scale: 0.92 }] })
+        }
         accessibilityViewIsModal
         style={[styles.card, { backgroundColor: colors.card }]}
       >

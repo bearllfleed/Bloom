@@ -31,6 +31,8 @@ export const spring = {
   bouncy: { damping: 11, stiffness: 260, mass: 1 },
   /** 柔和 */
   gentle: { damping: 20, stiffness: 180, mass: 1 },
+  /** 稳落：几乎无回弹，用于面板滑入等大位移 */
+  soft: { damping: 26, stiffness: 180, mass: 1 },
 } as const;
 
 /** 页面进入：淡入上移的距离与子元素间隔 */

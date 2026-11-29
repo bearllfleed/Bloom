@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DayEndHour } from '@/domain/date';
 import { prefsCopy } from '@/copy/phase2';
 import { reminderService } from '@/services/reminderService';
-import { usePrefs, type CalendarHome } from '@/stores/prefsStore';
+import { usePrefs, type Appearance, type CalendarHome } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { DotPaper } from '@/ui/components/DotPaper';
@@ -31,6 +31,22 @@ export default function PreferencesScreen() {
       <TopBar title={prefsCopy.title} onBack={() => router.back()} />
       <DotPaper>
         <ScrollView contentContainerStyle={styles.content}>
+          <StickerCard>
+            <AppText variant="body">{prefsCopy.appearance}</AppText>
+            <SegmentedControl
+              options={[
+                { value: 'system', label: prefsCopy.appearanceSystem },
+                { value: 'light', label: prefsCopy.appearanceLight },
+                { value: 'dark', label: prefsCopy.appearanceDark },
+              ]}
+              value={prefs.appearance}
+              onChange={(value) => prefs.update({ appearance: value as Appearance })}
+            />
+            <AppText variant="caption" tone="secondary">
+              {prefsCopy.appearanceHint}
+            </AppText>
+          </StickerCard>
+
           <StickerCard>
             <AppText variant="body">{prefsCopy.weekStart}</AppText>
             <SegmentedControl

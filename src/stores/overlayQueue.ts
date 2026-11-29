@@ -34,6 +34,8 @@ export interface SheetSpec {
   render: (close: () => void) => ReactNode;
   /** 有未保存内容时返回 false 阻止下滑关闭，由面板自己询问 */
   canDismiss?: () => boolean;
+  /** 面板被关掉后回调：点按钮、下滑、点遮罩，最终都会走 closeSheet */
+  onClosed?: () => void;
 }
 
 export interface MenuItem {
@@ -133,15 +135,17 @@ export const overlay = {
   },
 
   /** 打开底部面板，返回关闭函数 */
-  openSheet(render: SheetSpec['render'], options: Pick<SheetSpec, 'canDismiss'> = {}): () => void {
+  openSheet(render: SheetSpec['render'], options: Pick<SheetSpec, 'canDismiss' | 'onClosed'> = {}): () => void {
     const id = nextId++;
     useOverlayStore.setState((s) => ({ sheets: [...s.sheets, { id, render, ...options }] }));
     return () => overlay.closeSheet(id);
   },
 
   closeSheet(id: number) {
+    const closing = useOverlayStore.getState().sheets.find((sheet) => sheet.id === id);
     useOverlayStore.setState((s) => ({ sheets: s.sheets.filter((sheet) => sheet.id !== id) }));
     schedulePump();
+    closing?.onClosed?.();
   },
 
   openMenu(items: MenuItem[], anchorY: number, onClose?: () => void) {
