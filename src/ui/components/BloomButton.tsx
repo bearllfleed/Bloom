@@ -4,7 +4,7 @@
  * - 完成：圆心由项目色/主题色平滑充盈，对勾描边弹出，周围 8 颗极简几何微光粒子轻散；
  * - 撤销：平滑回退；不可打卡时点击轻摇提示。
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedProps,
@@ -17,6 +17,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { haptics } from '@/platform/haptics';
 import { curves, springs, useMotionReduced } from '@/ui/motion';
@@ -44,6 +45,7 @@ function isLightHex(hex: string): boolean {
 }
 
 export interface BloomButtonProps {
+  contextKey?: string;
   completed: boolean;
   segments?: { done: number; total: number };
   color: string;
@@ -82,17 +84,33 @@ function RingSegment({
   index,
   total,
   filled,
+  contextKey,
+  reduced,
   color,
   track,
 }: {
   index: number;
   total: number;
-  filled: SharedValue<number>;
+  filled: number;
+  contextKey?: string;
+  reduced: boolean;
   color: string;
   track: string;
 }) {
   const { d, length } = arcPath(index, total);
-  const props = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - filled.value) }));
+  const progress = useSharedValue(filled);
+  const previous = useRef({ contextKey, filled });
+  useLayoutEffect(() => {
+    if (previous.current.contextKey !== contextKey) progress.value = filled;
+    else if (previous.current.filled !== filled) {
+      progress.value = withTiming(filled, {
+        duration: reduced ? duration.reduced : duration.base,
+        easing: curves.enter,
+      });
+    }
+    previous.current = { contextKey, filled };
+  }, [contextKey, filled, progress, reduced]);
+  const props = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - progress.value) }));
   return (
     <G>
       <Path d={d} stroke={track} strokeWidth={2.8} strokeLinecap="round" fill="none" />
@@ -124,6 +142,7 @@ function BurstSpark({ index, burst, color }: { index: number; burst: SharedValue
 }
 
 export function BloomButton({
+  contextKey,
   completed,
   segments,
   color,
@@ -140,42 +159,24 @@ export function BloomButton({
   const press = useSharedValue(1);
   const fill = useSharedValue(completed ? 1 : 0);
   const burst = useSharedValue(0);
+  const [sparkling, setSparkling] = useState(false);
   const shake = useSharedValue(0);
 
   const total = segments?.total ?? 1;
   const showSegments = total > 1;
   const segmentCount = showSegments ? Math.min(total, MAX_SEGMENTS) : 0;
   const continuous = total > MAX_SEGMENTS;
-  const initialDone = segments?.done ?? 0;
-  const initFill = (i: number) => (continuous ? (i === 0 ? initialDone / total : 0) : i < initialDone ? 1 : 0);
-  const segmentFill = [
-    useSharedValue(initFill(0)),
-    useSharedValue(initFill(1)),
-    useSharedValue(initFill(2)),
-    useSharedValue(initFill(3)),
-    useSharedValue(initFill(4)),
-    useSharedValue(initFill(5)),
-    useSharedValue(initFill(6)),
-    useSharedValue(initFill(7)),
-  ];
+  const done = segments?.done ?? 0;
+  const prev = useRef({ completed, done, contextKey });
 
-  const prev = useRef({ completed, done: segments?.done ?? 0 });
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = prev.current;
-    prev.current = { completed, done: segments?.done ?? 0 };
-    const done = segments?.done ?? 0;
-
-    if (showSegments) {
-      if (continuous) {
-        segmentFill[0].value = withTiming(done / total, { duration: reduced ? duration.reduced : 200 });
-      } else {
-        segmentFill.forEach((v, i) => {
-          const target = i < Math.min(done, segmentCount) ? 1 : 0;
-          if (v.value !== target)
-            v.value = withTiming(target, { duration: reduced ? duration.reduced : 200, easing: curves.enter });
-        });
-      }
+    prev.current = { completed, done, contextKey };
+    if (before.contextKey !== contextKey) {
+      fill.value = completed ? 1 : 0;
+      burst.value = 0;
+      setSparkling(false);
+      return;
     }
 
     if (!before.completed && completed) {
@@ -185,14 +186,17 @@ export function BloomButton({
         return;
       }
       fill.value = withSpring(1, springs.bouncy);
+      setSparkling(true);
       burst.value = 0;
       burst.value = withDelay(
         80,
-        withTiming(1, { duration: 300, easing: curves.enter }, () => {
-          burst.value = 0;
+        withTiming(1, { duration: 300, easing: curves.enter }, (finished) => {
+          if (finished) scheduleOnRN(setSparkling, false);
         }),
       );
     } else if (before.completed && !completed) {
+      burst.value = 0;
+      setSparkling(false);
       haptics.soft();
       fill.value = withTiming(0, { duration: reduced ? duration.reduced : 180, easing: curves.exit });
     } else if (!completed && done > before.done) {
@@ -203,8 +207,7 @@ export function BloomButton({
     } else if (!completed && done < before.done) {
       haptics.soft();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completed, segments?.done, segments?.total, reduced]);
+  }, [burst, completed, contextKey, done, fill, press, reduced]);
 
   const pressStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: shake.value }, { scale: press.value }],
@@ -275,7 +278,9 @@ export function BloomButton({
                   key={i}
                   index={i}
                   total={continuous ? 1 : segmentCount}
-                  filled={segmentFill[i]}
+                  contextKey={contextKey}
+                  reduced={reduced}
+                  filled={continuous ? done / total : i < done ? 1 : 0}
                   color={ring}
                   track={disabled ? colors.hairline : `${ring}70`}
                 />
@@ -311,11 +316,13 @@ export function BloomButton({
           </View>
         ) : null}
 
-        <View style={styles.burstOrigin} pointerEvents="none">
-          {Array.from({ length: BURST_COUNT }, (_, i) => (
-            <BurstSpark key={i} index={i} burst={burst} color={i % 2 === 0 ? deepColor : color} />
-          ))}
-        </View>
+        {sparkling && !reduced ? (
+          <View style={styles.burstOrigin} pointerEvents="none">
+            {Array.from({ length: BURST_COUNT }, (_, i) => (
+              <BurstSpark key={i} index={i} burst={burst} color={i % 2 === 0 ? deepColor : color} />
+            ))}
+          </View>
+        ) : null}
       </Animated.View>
     </Pressable>
   );

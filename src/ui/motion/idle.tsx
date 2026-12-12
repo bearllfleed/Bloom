@@ -11,7 +11,7 @@
  */
 import { useIsFocused } from 'expo-router';
 import { createContext, use, useSyncExternalStore, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { useMotionReduced } from './index';
 import { idleMotionAllowed } from './idleState';
@@ -49,6 +49,15 @@ function FocusGate({ children }: { children: ReactNode }) {
   const parent = use(ScreenActiveContext);
   const focused = useIsFocused();
   return <ScreenActiveContext value={parent && focused}>{children}</ScreenActiveContext>;
+}
+
+export function ActiveRegion({ active, children }: { active: boolean; children: ReactNode }) {
+  const parent = useScreenActive();
+  return (
+    <ScreenActiveContext value={parent && active}>
+      <View style={!active && { display: 'none' }}>{children}</View>
+    </ScreenActiveContext>
+  );
 }
 
 /** 交给导航的 screenLayout：每个页面外包一层，记录页面是否在前台 */

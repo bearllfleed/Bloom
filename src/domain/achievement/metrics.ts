@@ -26,7 +26,7 @@ import {
   ruleOn,
   visibilityOn,
 } from '../rule';
-import { completionRateOf, dayOverview, statsEndDate, streakOf, type DayOverview } from '../stats';
+import { completionRateOf, dayOverview, statsEndDate, streakOf, streakUnitOf, type DayOverview } from '../stats';
 import type { CheckinSource, DailyCounts, LocalDate, ProjectSnapshot, RuleSettings } from '../types';
 
 export const METRIC_GROUPS = ['checkins', 'streaks', 'days', 'projects', 'graduation', 'mood', 'counters'] as const;
@@ -150,7 +150,10 @@ export function computeMetrics(
   groups: ReadonlySet<MetricGroup> = new Set(METRIC_GROUPS),
 ): Metrics {
   const out: Metrics = {};
-  if (groups.has('checkins')) Object.assign(out, checkinMetrics(input));
+  if (groups.has('checkins')) {
+    const dates = new Set<LocalDate>();
+    Object.assign(out, checkinMetrics(input, dates), recordDayMetrics(dates));
+  }
   if (groups.has('streaks')) Object.assign(out, streakMetrics(input));
   if (groups.has('days')) Object.assign(out, dayMetrics(input));
   if (groups.has('projects')) Object.assign(out, projectMetrics(input));
@@ -165,9 +168,8 @@ export function computeMetrics(
 const ON_TIME_MS = 15 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput): Metrics {
+function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput, days?: Set<LocalDate>) {
   const remindersOf = new Map(projects.map((p) => [p.project.id, p.reminderTimes]));
-  const days = new Set<LocalDate>();
   const tapsOf = new Map<string, number>();
   let notes = 0;
   let widget = 0;
@@ -179,7 +181,7 @@ function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput): M
   let date520 = 0;
   let maxTaps = 0;
   for (const c of checkins) {
-    days.add(c.date);
+    days?.add(c.date);
     const key = `${c.projectId}|${c.date}`;
     const taps = (tapsOf.get(key) ?? 0) + 1;
     tapsOf.set(key, taps);
@@ -199,12 +201,10 @@ function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput): M
     if (hour >= 23 || hour < 2) night++;
     if (isOnTime(c.checkedAt, remindersOf.get(c.projectId) ?? [])) onTime++;
   }
-  const { best, longestBreak } = runsOf(days);
   return {
     totalCheckins: checkins.length,
     notesWritten: notes,
     widgetCheckins: widget,
-    recordDays: days.size,
     earlyCheckins: early,
     nightCheckins: night,
     onTimeCheckins: onTime,
@@ -212,9 +212,12 @@ function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput): M
     newYearCheckins: newYear,
     date520Checkins: date520,
     maxTapsInDay: maxTaps,
-    longestBreak,
-    bestAnyDayStreak: best,
   };
+}
+
+function recordDayMetrics(days: Set<LocalDate>) {
+  const { best, longestBreak } = runsOf(days);
+  return { recordDays: days.size, longestBreak, bestAnyDayStreak: best };
 }
 
 /** 打卡时刻落在某个提醒之后 15 分钟内（23:55 的提醒、次日 0:05 打卡也算） */
@@ -246,14 +249,13 @@ function runsOf(dates: Iterable<LocalDate>): { best: number; longestBreak: numbe
 
 // ---------- 单个项目的连续 ----------
 
-function streakMetrics({ projects, today, settings }: AchievementInput): Metrics {
+function streakMetrics({ projects, today, settings }: AchievementInput) {
   let day = 0;
   let week = 0;
   let month = 0;
   let multi = 0;
   for (const { project, counts } of projects) {
-    const streak = streakOf(project, counts, today, settings);
-    if (streak.unit === 'day') day = Math.max(day, streak.best);
+    if (streakUnitOf(project, today) === 'day') day = Math.max(day, streakOf(project, counts, today, settings).best);
     week = Math.max(week, bestPeriodRun(project, counts, 'week', today, settings));
     month = Math.max(month, bestPeriodRun(project, counts, 'month', today, settings));
     multi = Math.max(multi, bestMultiFullRun(project, counts, today));
@@ -362,7 +364,9 @@ function dayMetrics({ projects, today }: AchievementInput): Metrics {
     if (weekday === 1) mondays.push(verdict);
     if (weekday === 7) weekends.push(weekendVerdict(verdicts.get(addDays(date, -1)) ?? 'none', verdict));
     const month = startOfMonth(date);
-    months.set(month, [...(months.get(month) ?? []), verdict]);
+    const list = months.get(month);
+    if (list) list.push(verdict);
+    else months.set(month, [verdict]);
   });
 
   // 整月圆满：月份要完整落在使用期内并已过完，有完美日、没有没做到或待定的日子
@@ -418,7 +422,7 @@ function projectMetrics({ projects, today }: AchievementInput): Metrics {
 
 // ---------- 毕业 ----------
 
-function graduationMetrics({ projects, today, settings }: AchievementInput): Metrics {
+function graduationMetrics({ projects, today, settings }: AchievementInput) {
   let graduations = 0;
   let at30 = 0;
   let perfect = 0;
@@ -434,6 +438,30 @@ function graduationMetrics({ projects, today, settings }: AchievementInput): Met
     if (length >= 90) at90++;
   }
   return { graduations, graduations30At80: at30, perfectGraduations: perfect, graduations90: at90 };
+}
+
+export function projectMetricsOf(input: AchievementInput) {
+  return { ...checkinMetrics(input), ...streakMetrics(input), ...graduationMetrics(input) };
+}
+
+export function combineProjectMetrics(
+  parts: readonly ReturnType<typeof projectMetricsOf>[],
+  dates: Set<LocalDate>,
+): Metrics {
+  const result: Metrics = recordDayMetrics(dates);
+  for (const part of parts) {
+    for (const key of Object.keys(part) as (keyof typeof part)[]) {
+      const previous = result[key] ?? 0;
+      const maximum =
+        key === 'bestDayStreak' ||
+        key === 'bestWeekStreak' ||
+        key === 'bestMonthStreak' ||
+        key === 'bestMultiFullStreak' ||
+        key === 'maxTapsInDay';
+      result[key] = maximum ? Math.max(previous, part[key]) : previous + part[key];
+    }
+  }
+  return result;
 }
 
 // ---------- 心情 ----------

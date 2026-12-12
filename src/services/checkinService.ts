@@ -8,11 +8,11 @@ import type { CheckinRecord, LocalDate } from '@/domain/types';
 import { achievementRepo } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
-import { projectRepo } from '@/data/repositories/projectRepo';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 
 import { events } from './events';
+import { projectEntities } from './projectData';
 
 const log = createLogger('checkin');
 
@@ -35,15 +35,6 @@ export type CheckInResult =
     }
   | { ok: false; reason: CheckInBlockReason | 'tooFast' | 'writeFailed' | 'notFound' };
 
-function isPerfectOn(date: LocalDate): boolean {
-  const entities = projectRepo.listEntities();
-  const counts = checkinRepo.countsByProject(date, date);
-  return dayOverview(
-    entities.map((project) => ({ project, counts: counts.get(project.id) ?? new Map() })),
-    date,
-  ).isPerfect;
-}
-
 export const checkinService = {
   checkIn(projectId: string, date: LocalDate): CheckInResult {
     const key = `${projectId}|${date}`;
@@ -51,14 +42,19 @@ export const checkinService = {
     if (now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS) return { ok: false, reason: 'tooFast' };
     lastTap.set(key, now);
 
-    const project = projectRepo.getSnapshot(projectId);
+    const entities = projectEntities();
+    const project = entities.find((entity) => entity.id === projectId);
     if (!project) return { ok: false, reason: 'notFound' };
     const today = clock.today();
-    const before = checkinRepo.dailyCounts(projectId, date, date).get(date) ?? 0;
+    const counts = checkinRepo.countsByProject(date, date);
+    const daily = counts.get(projectId) ?? new Map<LocalDate, number>();
+    counts.set(projectId, daily);
+    const before = daily.get(date) ?? 0;
     const verdict = canCheckIn(project, date, today, before);
     if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
-    const wasPerfect = isPerfectOn(date);
+    const items = entities.map((entity) => ({ project: entity, counts: counts.get(entity.id) ?? new Map() }));
+    const wasPerfect = dayOverview(items, date).isPerfect;
     let checkinId: string;
     try {
       checkinId = checkinRepo.insert(projectId, date);
@@ -68,8 +64,9 @@ export const checkinService = {
     }
     const rule = ruleOn(project.ruleVersions, date);
     const countAfter = before + 1;
+    daily.set(date, countAfter);
     let perfect: PerfectCelebration = 'none';
-    if (!wasPerfect && isPerfectOn(date) && metaRepo.setOnce(`perfect:${date}`, String(now))) {
+    if (!wasPerfect && dayOverview(items, date).isPerfect && metaRepo.setOnce(`perfect:${date}`, String(now))) {
       perfect = date === today ? 'today' : 'past';
     }
     events.emit({ type: 'checkinChanged', projectId, date });

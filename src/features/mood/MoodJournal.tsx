@@ -23,6 +23,7 @@ import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { RoundIconButton, TopBar } from '@/ui/components/TopBar';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
@@ -107,11 +108,18 @@ export function MoodJournal() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const [filter, setFilter] = useState<Filter>('all');
-  const moods = useLiveQuery(() => moodService.list({ hasPhotos: filter === 'photos' }), [filter], ['moods']);
+  const moods = useLiveQuery(() => moodService.list(), [], ['moods']);
   const hasTodayMood = useLiveQuery(() => moodService.hasForDate(clock.today()), [], ['moods', 'clock']);
   const projects = useLiveQuery(listProjects, [], ['projects']);
   const liveProjectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
-  const groups = journalMonths(moods);
+  const sections = useMemo(() => {
+    const visible = filter === 'photos' ? moods.filter((mood) => mood.photos.length > 0) : moods;
+    return journalMonths(visible).map((group) => ({
+      key: group.month,
+      title: journalMonthTitle(formatYearMonth(`${group.month}-01`), group.moods.length),
+      data: group.moods,
+    }));
+  }, [filter, moods]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -130,45 +138,46 @@ export function MoodJournal() {
         <View style={styles.filter}>
           <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
         </View>
-        <SectionList
-          sections={groups.map((group) => ({
-            key: group.month,
-            title: journalMonthTitle(formatYearMonth(`${group.month}-01`), group.moods.length),
-            data: group.moods,
-          }))}
-          keyExtractor={(mood) => mood.id}
-          stickySectionHeadersEnabled
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
-          renderSectionHeader={({ section }) => (
-            <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
-              <AppText variant="callout" tone="secondary">
-                {section.title}
-              </AppText>
-            </View>
-          )}
-          renderItem={({ item, index }) => (
-            <MoodNote
-              index={index}
-              mood={item}
-              liveProjectIds={liveProjectIds}
-              onPress={() => router.push(readMoodPath(item.id))}
-            />
-          )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListEmptyComponent={
-            filter === 'all' ? (
-              <EmptyState
-                message={moodCopy.empty}
-                mood="happy"
-                pose="write"
-                actionLabel={moodCopy.firstEntry}
-                onAction={() => router.push(writeMoodPath(clock.today()))}
+        <ContentTransition value={filter} style={styles.flex}>
+          <SectionList
+            sections={sections}
+            initialNumToRender={6}
+            maxToRenderPerBatch={5}
+            windowSize={5}
+            keyExtractor={(mood) => mood.id}
+            stickySectionHeadersEnabled
+            contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
+            renderSectionHeader={({ section }) => (
+              <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
+                <AppText variant="callout" tone="secondary">
+                  {section.title}
+                </AppText>
+              </View>
+            )}
+            renderItem={({ item, index }) => (
+              <MoodNote
+                index={index}
+                mood={item}
+                liveProjectIds={liveProjectIds}
+                onPress={() => router.push(readMoodPath(item.id))}
               />
-            ) : (
-              <EmptyState message={moodCopy.emptyPhotos} mood="puzzled" pose="write" />
-            )
-          }
-        />
+            )}
+            ItemSeparatorComponent={() => <View style={styles.separator} />}
+            ListEmptyComponent={
+              filter === 'all' ? (
+                <EmptyState
+                  message={moodCopy.empty}
+                  mood="happy"
+                  pose="write"
+                  actionLabel={moodCopy.firstEntry}
+                  onAction={() => router.push(writeMoodPath(clock.today()))}
+                />
+              ) : (
+                <EmptyState message={moodCopy.emptyPhotos} mood="puzzled" pose="write" />
+              )
+            }
+          />
+        </ContentTransition>
       </DotPaper>
     </View>
   );

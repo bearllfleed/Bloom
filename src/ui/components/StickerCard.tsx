@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { springs } from '@/ui/motion';
+import { springs, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, shadow } from '@/ui/tokens';
 
@@ -34,8 +34,6 @@ export function StickerCard({
   accessibilityLabel,
 }: StickerCardProps) {
   const { colors } = useTheme();
-  const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const interactive = onPress !== undefined || onLongPress !== undefined;
 
   const body = (
@@ -57,6 +55,17 @@ export function StickerCard({
   if (!interactive) return <View style={style}>{body}</View>;
 
   return (
+    <InteractiveCard style={style} onPress={onPress} onLongPress={onLongPress} accessibilityLabel={accessibilityLabel}>
+      {body}
+    </InteractiveCard>
+  );
+}
+
+function InteractiveCard({ children, style, onPress, onLongPress, accessibilityLabel }: StickerCardProps) {
+  const scale = useSharedValue(1);
+  const reduced = useMotionReduced();
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
     <Animated.View style={[animated, style]}>
       <Pressable
         accessibilityRole="button"
@@ -65,19 +74,19 @@ export function StickerCard({
         onLongPress={
           onLongPress
             ? () => {
-                scale.value = withSpring(1.03, springs.gentle);
+                if (!reduced) scale.value = withSpring(1.03, springs.gentle);
                 onLongPress();
               }
             : undefined
         }
         onPressIn={() => {
-          scale.value = withSpring(0.98, springs.press);
+          if (!reduced) scale.value = withSpring(0.98, springs.press);
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, springs.press);
+          scale.value = reduced ? 1 : withSpring(1, springs.press);
         }}
       >
-        {body}
+        {children}
       </Pressable>
     </Animated.View>
   );

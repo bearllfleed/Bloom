@@ -4,7 +4,7 @@
  * 左滑删除（5 秒撤销）；点一行打开记录详情；当天有心情时在日期卡片底部展示，点击进入详情。
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,10 +27,12 @@ import { ProjectBadge } from '@/ui/components/ProjectBadge';
 import { SwipeToDelete } from '@/ui/components/SwipeToDelete';
 import { TopBar } from '@/ui/components/TopBar';
 import { Icon } from '@/ui/icons/Icon';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
 const PAGE_MONTHS = 3;
+const NO_MOODS: readonly MoodEntity[] = [];
 
 function groupMoodsByDate(moods: readonly MoodEntity[]): Map<LocalDate, MoodEntity[]> {
   const map = new Map<LocalDate, MoodEntity[]>();
@@ -42,7 +44,7 @@ function groupMoodsByDate(moods: readonly MoodEntity[]): Map<LocalDate, MoodEnti
   return map;
 }
 
-function DayGroup({
+const DayGroup = memo(function DayGroup({
   day,
   projects,
   dayMoods,
@@ -120,7 +122,7 @@ function DayGroup({
       </View>
     </View>
   );
-}
+});
 
 export default function HistoryScreen() {
   const router = useRouter();
@@ -132,19 +134,35 @@ export default function HistoryScreen() {
 
   const projects = useLiveQuery(listProjects, [], ['projects']);
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const months = useLiveQuery(() => getHistoryMonths(filter), [filter], ['projects', 'checkins']);
-  // 一次按日分组全部心情，不为每一天单独查库
-  const moodsByDate = useLiveQuery(() => groupMoodsByDate(moodService.list()), [], ['moods']);
-  const sections = useLiveQuery(
+  const months = useLiveQuery(
     () =>
-      months.slice(0, loaded).map((m) => ({
-        key: m.month,
-        title: historyCopy.monthTitle(formatYearMonth(`${m.month}-01`), m.count),
-        data: getHistoryMonth(m.month, filter),
-      })),
-    [months, loaded, filter],
+      getHistoryMonths(filter).map(({ month, count }) => {
+        let data: HistoryDay[] | undefined;
+        return () => ({
+          key: month,
+          title: historyCopy.monthTitle(formatYearMonth(`${month}-01`), count),
+          data: (data ??= getHistoryMonth(month, filter)),
+        });
+      }),
+    [filter],
     ['projects', 'checkins'],
   );
+  // 一次按日分组全部心情，不为每一天单独查库
+  const moods = useLiveQuery(() => moodService.list(), [], ['moods']);
+  const moodsByDate = useMemo(
+    () =>
+      groupMoodsByDate(
+        filter === null ? moods : moods.filter((mood) => mood.projects.some((project) => project.projectId === filter)),
+      ),
+    [filter, moods],
+  );
+  const sections = useMemo(() => months.slice(0, loaded).map((load) => load()), [months, loaded]);
+
+  const changeFilter = (next: string | null) => {
+    if (filter === next) return;
+    setLoaded(PAGE_MONTHS);
+    setFilter(next);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -152,48 +170,50 @@ export default function HistoryScreen() {
       {projects.length > 0 ? (
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            <Chip label={historyCopy.all} selected={filter === null} onPress={() => setFilter(null)} />
+            <Chip label={historyCopy.all} selected={filter === null} onPress={() => changeFilter(null)} />
             {projects.map((p) => (
-              <Chip key={p.id} label={p.name} selected={filter === p.id} onPress={() => setFilter(p.id)} />
+              <Chip key={p.id} label={p.name} selected={filter === p.id} onPress={() => changeFilter(p.id)} />
             ))}
           </ScrollView>
         </View>
       ) : null}
-      <SectionList
-        sections={sections}
-        keyExtractor={(day) => day.date}
-        stickySectionHeadersEnabled
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
-        onEndReachedThreshold={0.4}
-        onEndReached={() => {
-          if (loaded < months.length) setLoaded((n) => n + PAGE_MONTHS);
-        }}
-        renderSectionHeader={({ section }) => (
-          <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
-            <AppText variant="callout" tone="secondary">
-              {section.title}
-            </AppText>
-          </View>
-        )}
-        renderItem={({ item }) => {
-          const rawMoods = moodsByDate.get(item.date) ?? [];
-          const dayMoods =
-            filter === null ? rawMoods : rawMoods.filter((m) => m.projects.some((p) => p.projectId === filter));
-          return <DayGroup day={item} projects={projectMap} dayMoods={dayMoods} />;
-        }}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListEmptyComponent={
-          filter === null ? (
-            <EmptyState
-              message={historyCopy.empty}
-              actionLabel={historyCopy.emptyAction}
-              onAction={() => router.navigate('/')}
-            />
-          ) : (
-            <EmptyState message={historyCopy.emptyFiltered} mood="puzzled" />
-          )
-        }
-      />
+      <ContentTransition value={filter} style={styles.root}>
+        <SectionList
+          sections={sections}
+          initialNumToRender={5}
+          maxToRenderPerBatch={4}
+          windowSize={5}
+          keyExtractor={(day) => day.date}
+          stickySectionHeadersEnabled
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
+          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (loaded < months.length) setLoaded((n) => n + PAGE_MONTHS);
+          }}
+          renderSectionHeader={({ section }) => (
+            <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
+              <AppText variant="callout" tone="secondary">
+                {section.title}
+              </AppText>
+            </View>
+          )}
+          renderItem={({ item }) => (
+            <DayGroup day={item} projects={projectMap} dayMoods={moodsByDate.get(item.date) ?? NO_MOODS} />
+          )}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListEmptyComponent={
+            filter === null ? (
+              <EmptyState
+                message={historyCopy.empty}
+                actionLabel={historyCopy.emptyAction}
+                onAction={() => router.navigate('/')}
+              />
+            ) : (
+              <EmptyState message={historyCopy.emptyFiltered} mood="puzzled" />
+            )
+          }
+        />
+      </ContentTransition>
     </View>
   );
 }

@@ -4,7 +4,7 @@
  * 心情以当天为单位（可关联多个项目）：未写时提示"记心情"，已有心情时展示卡片并支持编辑。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +33,7 @@ import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space, spring } from '@/ui/tokens';
 
@@ -151,6 +152,17 @@ export default function TodayScreen() {
     return () => clearTimeout(timer);
   }, [clearPlanted, plantedVisible]);
 
+  const cancelFlight = flight.cancel;
+  const selectDate = useCallback(
+    (date: string) => {
+      if (date === useTodayStore.getState().selectedDate) return;
+      cancelFlight();
+      startTodayTrace();
+      select(date);
+    },
+    [cancelFlight, select, startTodayTrace],
+  );
+
   const future = selected > view.today;
   const title =
     view.items.length > 0
@@ -186,13 +198,7 @@ export default function TodayScreen() {
           mode={mode}
           weekStart={weekStart}
           jumpToken={jumpToken}
-          onSelect={(date) => {
-            if (date !== selected) {
-              flight.cancel();
-              startTodayTrace();
-            }
-            select(date);
-          }}
+          onSelect={selectDate}
           onModeChange={(m) => {
             flight.cancel();
             setSessionMode(m);
@@ -203,7 +209,7 @@ export default function TodayScreen() {
             backToToday();
           }}
         />
-        <View style={styles.list}>
+        <ContentTransition value={selected} style={styles.list}>
           {showTitleRow ? (
             <View style={styles.titleRow}>
               <AppText
@@ -243,7 +249,7 @@ export default function TodayScreen() {
             </Animated.View>
           ))}
           {view.empty ? <TodayEmpty reason={view.empty} isToday={selected === view.today} /> : null}
-        </View>
+        </ContentTransition>
       </ScrollView>
       {selected === view.today && view.overview.isPerfect ? <PerfectDayLayer flight={flight.path} /> : null}
     </View>

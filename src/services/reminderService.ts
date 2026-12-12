@@ -4,14 +4,13 @@
  */
 import { planReminders, type PlanResult, type SchedulableProject } from '@/domain/reminder';
 import type { ProjectEntity } from '@/domain/types';
-import { checkinRepo } from '@/data/repositories/checkinRepo';
-import { projectRepo } from '@/data/repositories/projectRepo';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 import { notifications } from '@/platform/notifications';
 import { usePrefs } from '@/stores/prefsStore';
 
 import { events } from './events';
+import { projectData } from './projectData';
 
 const log = createLogger('reminder');
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -30,12 +29,13 @@ function schedulable(project: ProjectEntity): SchedulableProject {
 export function planNow(): PlanResult {
   const wall = clock.wallClock();
   const prefs = usePrefs.getState();
+  const { entities, counts } = projectData();
   return planReminders({
     nowDate: wall.date,
     nowMinutes: wall.minutes,
     logicalToday: clock.today(),
-    projects: projectRepo.listEntities().map(schedulable),
-    counts: checkinRepo.countsByProject(),
+    projects: entities.map(schedulable),
+    counts,
     settings: { weekStart: prefs.weekStart },
     evening: { enabled: prefs.eveningSummary, time: prefs.eveningSummaryTime },
   });

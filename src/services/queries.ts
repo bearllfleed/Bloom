@@ -35,30 +35,15 @@ import {
 } from '@/domain/stats';
 import type { CheckinRecord, DailyCounts, LocalDate, ProjectEntity, RuleSettings } from '@/domain/types';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
-import { projectRepo } from '@/data/repositories/projectRepo';
 import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
-import { dataRevisionKey } from '@/stores/dataVersion';
 
-interface BaseData {
-  entities: ProjectEntity[];
-  counts: Map<string, DailyCounts>;
-}
-
-let cache: { key: string; data: BaseData } | null = null;
+import { projectData, projectEntities } from './projectData';
 
 const EMPTY: DailyCounts = new Map();
 
-function base(): BaseData {
-  const key = dataRevisionKey(['projects', 'checkins', 'clock']);
-  if (!cache || cache.key !== key) {
-    cache = { key, data: { entities: projectRepo.listEntities(), counts: checkinRepo.countsByProject() } };
-  }
-  return cache.data;
-}
-
 function countsOf(projectId: string): DailyCounts {
-  return base().counts.get(projectId) ?? EMPTY;
+  return projectData().counts.get(projectId) ?? EMPTY;
 }
 
 function settings(): RuleSettings {
@@ -84,17 +69,25 @@ export interface DayView {
   empty: DayEmptyReason;
 }
 
+const dayItems = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; item: DayItem }>();
+
 export function getDayView(date: LocalDate): DayView {
   const today = clock.today();
-  const { entities } = base();
-  const visible = entities.filter((p) => visibilityOn(p, date).visible);
+  const { entities, items: all } = projectData();
+  const rules = settings();
+  const key = `${date}:${today}:${rules.weekStart}`;
+  const visible = all.filter(({ project }) => visibilityOn(project, date).visible);
   const latest = visible.length > 0 ? checkinRepo.latestTimesOn(date) : new Map<string, number>();
-  const items = visible.map((project) => ({
-    project,
-    state: dayCardState(project, date, today, countsOf(project.id), settings()),
-    lastCheckedAt: latest.get(project.id) ?? null,
-  }));
-  const overview = getDayOverview(date);
+  const items = visible.map(({ project, counts }) => {
+    const cached = dayItems.get(project);
+    const lastCheckedAt = latest.get(project.id) ?? null;
+    if (cached?.key === key && cached.counts === counts && cached.item.lastCheckedAt === lastCheckedAt)
+      return cached.item;
+    const item = { project, state: dayCardState(project, date, today, counts, rules), lastCheckedAt };
+    dayItems.set(project, { key, counts, item });
+    return item;
+  });
+  const overview = dayOverview(visible, date);
   let empty: DayEmptyReason = null;
   if (entities.length === 0) empty = 'noProjects';
   else if (items.length === 0) empty = entities.every((p) => date < p.startDate) ? 'beforeAll' : 'restDay';
@@ -103,21 +96,17 @@ export function getDayView(date: LocalDate): DayView {
 
 /** 只计算一天的概览，不读取卡片需要的最后打卡时间。 */
 export function getDayOverview(date: LocalDate): DayOverview {
-  const { entities } = base();
-  return dayOverview(
-    entities.map((project) => ({ project, counts: countsOf(project.id) })),
-    date,
-  );
+  return dayOverview(projectData().items, date);
 }
 
 export function hasAnyProject(): boolean {
-  return base().entities.length > 0;
+  return projectEntities().length > 0;
 }
 
 /** 日历区间内每天的花朵标记 */
 export function getDayMarks(from: LocalDate, to: LocalDate): Map<LocalDate, FlowerMark> {
   const today = clock.today();
-  const items = base().entities.map((project) => ({ project, counts: countsOf(project.id) }));
+  const { items } = projectData();
   const marks = new Map<LocalDate, FlowerMark>();
   if (items.length === 0) return marks;
   for (const date of eachDay(from, to)) {
@@ -129,7 +118,7 @@ export function getDayMarks(from: LocalDate, to: LocalDate): Map<LocalDate, Flow
 /** 日历可滑动范围：最早项目开始日期所在月（没有项目时为本月）到 12 个月后 */
 export function getCalendarBounds(): { min: LocalDate; max: LocalDate } {
   const today = clock.today();
-  const starts = base().entities.map((p) => p.startDate);
+  const starts = projectEntities().map((p) => p.startDate);
   const earliest = starts.reduce((a, b) => (a < b ? a : b), today);
   return { min: startOfMonth(earliest), max: endOfMonth(addMonths(today, 12)) };
 }
@@ -166,11 +155,16 @@ function monthDoneOf(project: ProjectEntity, counts: DailyCounts, today: LocalDa
   return { value, unit: 'days' as const };
 }
 
+const summaries = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; summary: ProjectSummary }>();
+
 export function summarize(project: ProjectEntity): ProjectSummary {
   const today = clock.today();
   const counts = countsOf(project.id);
   const s = settings();
-  return {
+  const key = `${today}:${s.weekStart}`;
+  const cached = summaries.get(project);
+  if (cached?.key === key && cached.counts === counts) return cached.summary;
+  const summary = {
     project,
     status: displayStatusOf(project, today),
     streak: streakOf(project, counts, today, s),
@@ -182,6 +176,8 @@ export function summarize(project: ProjectEntity): ProjectSummary {
     daysUntilStart: daysUntilStart(project, today),
     ruleText: describeRule(ruleOn(project.ruleVersions, statsEndDate(project, today)), project.unit),
   };
+  summaries.set(project, { key, counts, summary });
+  return summary;
 }
 
 export interface ProjectGroups {
@@ -192,7 +188,7 @@ export interface ProjectGroups {
 
 /** 进行中（未开始的排在最后）、已暂停、已毕业 */
 export function getProjectGroups(): ProjectGroups {
-  const all = base().entities.map(summarize);
+  const all = projectEntities().map(summarize);
   const active = all.filter((s) => s.status === 'active' || s.status === 'notStarted');
   active.sort((a, b) => Number(a.status === 'notStarted') - Number(b.status === 'notStarted'));
   return {
@@ -203,16 +199,16 @@ export function getProjectGroups(): ProjectGroups {
 }
 
 export function getProjectSummary(projectId: string): ProjectSummary | null {
-  const project = base().entities.find((p) => p.id === projectId);
+  const project = getProject(projectId);
   return project ? summarize(project) : null;
 }
 
 export function listProjects(): ProjectEntity[] {
-  return base().entities;
+  return projectEntities();
 }
 
 export function getProject(projectId: string): ProjectEntity | null {
-  return base().entities.find((p) => p.id === projectId) ?? null;
+  return projectEntities().find((p) => p.id === projectId) ?? null;
 }
 
 // ———————————————————————— 项目详情 ————————————————————————

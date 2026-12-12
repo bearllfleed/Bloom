@@ -3,15 +3,25 @@
  * TabList 必须是 Tabs 的直接子节点，路由才会登记这些页面；包进其他组件里，内容区会是空的。
  * 再次点当前页签：resetOnFocus 回到该页签顶部。
  */
-import { Redirect } from 'expo-router';
+import { Navigator, Redirect } from 'expo-router';
 import { Tabs, TabList, TabSlot, TabTrigger } from 'expo-router/ui';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePrefs } from '@/stores/prefsStore';
 import { TAB_BAR_HEIGHT, TabButton } from '@/ui/components/TabBar';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { focusGateLayout } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
+
+function TabContent() {
+  const { state } = Navigator.useContext();
+  return (
+    <ContentTransition value={state.index} style={styles.body}>
+      <TabSlot detachInactiveScreens={false} />
+    </ContentTransition>
+  );
+}
 
 export default function TabsLayout() {
   const { colors } = useTheme();
@@ -20,9 +30,7 @@ export default function TabsLayout() {
   if (!onboarded) return <Redirect href="/welcome" />;
   return (
     <Tabs activityEnabled options={{ screenLayout: focusGateLayout }}>
-      <View style={[styles.body, { backgroundColor: colors.background }]}>
-        <TabSlot detachInactiveScreens={false} />
-      </View>
+      <TabContent />
       <TabList
         style={{
           height: TAB_BAR_HEIGHT + insets.bottom,

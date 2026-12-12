@@ -12,7 +12,7 @@ import { haptics } from '@/platform/haptics';
 import { useNewBadges } from '@/stores/achievementSignals';
 import { AppText } from '@/ui/components/AppText';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
-import { springs } from '@/ui/motion';
+import { springs, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 export const TAB_BAR_HEIGHT = 64;
@@ -40,6 +40,7 @@ function AchievementsDot({ accent, card }: { accent: string; card: string }) {
 
 export const TabButton = memo(function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProps) {
   const { colors } = useTheme();
+  const reduced = useMotionReduced();
   const scale = useSharedValue(1);
   const bounce = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -49,7 +50,7 @@ export const TabButton = memo(function TabButton({ tab, isFocused, onPressIn, ..
       onPressIn={(e) => {
         onPressIn?.(e);
         if (!isFocused) {
-          scale.value = withSequence(withSpring(0.92, springs.press), withSpring(1, springs.gentle));
+          if (!reduced) scale.value = withSequence(withSpring(0.92, springs.press), withSpring(1, springs.gentle));
           haptics.selection();
         }
       }}

@@ -35,10 +35,8 @@ function BadgeDetail({ initialId }: { initialId: string }) {
   const [replayKey, setReplayKey] = useState(0);
   const dismissNew = useNewBadges((s) => s.dismiss);
 
-  const data = achievementService.unlocked();
-  const owned = new Set(data.map((unlock) => unlock.id));
-  const unlock = data.find((item) => item.id === id) ?? null;
-  const progress = achievementService.progress();
+  const { unlocks, owned, progress } = achievementService.gallerySnapshot();
+  const unlock = unlocks.find((item) => item.id === id) ?? null;
   const def = achievementById(id);
   const info = def
     ? badgeDetail({

@@ -2,7 +2,7 @@
  * 圆形扩散底色（动效 M02 的卡片部分）：完成打卡时，从花苞按钮中心向外铺满项目浅色；撤销时收回。
  * 放在卡片内部最底层，卡片需要 overflow: hidden。
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -10,6 +10,7 @@ import { curves, useMotionReduced } from '@/ui/motion';
 import { duration } from '@/ui/tokens';
 
 export interface RippleFillProps {
+  contextKey?: string;
   filled: boolean;
   color: string;
   /** 扩散中心（相对卡片左上角） */
@@ -19,21 +20,24 @@ export interface RippleFillProps {
   reach: number;
 }
 
-export function RippleFill({ filled, color, originX, originY, reach }: RippleFillProps) {
+export function RippleFill({ filled, color, originX, originY, reach, contextKey }: RippleFillProps) {
   const reduced = useMotionReduced();
   const progress = useSharedValue(filled ? 1 : 0);
-  const first = useRef(true);
+  const previous = useRef({ contextKey, filled });
 
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { contextKey, filled };
+    if (before.contextKey !== contextKey) {
+      progress.value = filled ? 1 : 0;
       return;
     }
+    if (before.filled === filled) return;
     progress.value = withTiming(filled ? 1 : 0, {
       duration: reduced ? duration.reduced : filled ? duration.slow : duration.base,
       easing: filled ? curves.enter : curves.exit,
     });
-  }, [filled, progress, reduced]);
+  }, [contextKey, filled, progress, reduced]);
 
   const size = reach * 2;
   const style = useAnimatedStyle(() =>

@@ -58,5 +58,16 @@ export function dataRevisionKey(domains: readonly DataDomain[]): string {
   return domains.map((domain) => revisions[domain]).join(':');
 }
 
-events.subscribe((event) => invalidateDataDomains(domainsForDataEvent(event)));
+let lastCheckin: { revision: number; projectId: string; date: string } | null = null;
+
+export function checkinChangeAt(revision: number) {
+  return lastCheckin?.revision === revision ? lastCheckin : null;
+}
+
+events.subscribe((event) => {
+  if (event.type === 'checkinChanged') {
+    lastCheckin = { revision: getDataRevisions().checkins + 1, projectId: event.projectId, date: event.date };
+  }
+  invalidateDataDomains(domainsForDataEvent(event));
+});
 clock.subscribe(() => invalidateDataDomains(['clock']));

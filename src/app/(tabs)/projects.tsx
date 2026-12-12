@@ -14,11 +14,13 @@ import { ProjectListCard } from '@/features/projects/ProjectListCard';
 import { SortList } from '@/features/projects/SortList';
 import { projectService } from '@/services/projectService';
 import { getProjectGroups, type ProjectSummary } from '@/services/queries';
+import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { RoundIconButton } from '@/ui/components/TopBar';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space, tabHeaderHeight } from '@/ui/tokens';
 
@@ -30,7 +32,8 @@ export default function ProjectsScreen() {
   const { colors } = useTheme();
   const [group, setGroup] = useState<Group>('active');
   const [sorting, setSorting] = useState(false);
-  const groups = useLiveQuery(getProjectGroups, [], ['projects', 'checkins', 'clock']);
+  const weekStart = usePrefs((state) => state.weekStart);
+  const groups = useLiveQuery(getProjectGroups, [weekStart], ['projects', 'checkins', 'clock']);
   const list = groups[group];
   const canSort = group === 'active' && groups.active.filter((s) => s.status === 'active').length > 1;
 
@@ -103,24 +106,27 @@ export default function ProjectsScreen() {
           </Animated.View>
         </ScrollView>
       ) : (
-        <FlatList
-          data={list}
-          keyExtractor={(item) => item.project.id}
-          renderItem={renderItem}
-          ListEmptyComponent={empty}
-          initialNumToRender={6}
-          maxToRenderPerBatch={6}
-          windowSize={5}
-          removeClippedSubviews
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-        />
+        <ContentTransition value={group} style={styles.body}>
+          <FlatList
+            data={list}
+            keyExtractor={(item) => item.project.id}
+            renderItem={renderItem}
+            ListEmptyComponent={empty}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            removeClippedSubviews
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.content}
+          />
+        </ContentTransition>
       )}
     </DotPaper>
   );
 }
 
 const styles = StyleSheet.create({
+  body: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

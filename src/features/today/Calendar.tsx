@@ -134,14 +134,25 @@ const WeekRows = memo(function WeekRows({
   const from = rows[0][0];
   const to = rows[rows.length - 1][6];
   const marks = useLiveQuery(() => getDayMarks(from, to), [from, to], ['projects', 'checkins', 'clock']);
+  const cells = useMemo(
+    () =>
+      rows.map((week) =>
+        week.map((date) => ({
+          date,
+          label: formatMonthDayWeekday(date),
+          press: () => onSelect(date),
+        })),
+      ),
+    [rows, onSelect],
+  );
   const popDate = useCelebration((s) => s.popDate);
   const monthEnd = month !== null ? endOfMonth(month) : null;
 
   return (
     <View style={styles.rows}>
-      {rows.map((week) => (
-        <View key={week[0]} style={styles.week}>
-          {week.map((date) => {
+      {cells.map((week) => (
+        <View key={week[0].date} style={styles.week}>
+          {week.map(({ date, label, press }) => {
             const outside = month !== null && (date < month || date > monthEnd!);
             const renderCell = (bloomGrowth: SharedValue<number> | null) => (
               <DayCell
@@ -153,8 +164,8 @@ const WeekRows = memo(function WeekRows({
                 isOutsideMonth={outside}
                 isFuture={date > today}
                 bloomGrowth={bloomGrowth}
-                onPress={() => onSelect(date)}
-                accessibilityLabel={formatMonthDayWeekday(date)}
+                onPress={press}
+                accessibilityLabel={label}
               />
             );
             return popDate === date && marks.get(date) === 'bloom' ? (
@@ -260,7 +271,7 @@ export function Calendar({
     if (mode === 'week') setShownMonth(startOfMonth(selected));
   }, [mode, selected]);
 
-  const rows = weeksOfMonth(shownMonth, weekStart);
+  const rows = useMemo(() => weeksOfMonth(shownMonth, weekStart), [shownMonth, weekStart]);
   const rowCount = rows.length;
   const selectedRowIndex = Math.max(
     0,

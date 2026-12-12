@@ -22,6 +22,7 @@ import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 
 import { events } from './events';
+import { projectEntities } from './projectData';
 
 const log = createLogger('project');
 
@@ -221,13 +222,13 @@ export const projectService = {
   },
 
   unseenGraduations(): ProjectEntity[] {
-    return projectRepo.listEntities().filter((project) => project.status === 'graduated' && !project.graduationSeen);
+    return projectEntities().filter((project) => project.status === 'graduated' && !project.graduationSeen);
   },
 
   /** 截止日期过完的项目自动毕业，返回本次毕业的项目 */
   autoGraduate(): ProjectEntity[] {
     const today = clock.today();
-    const graduated = projectRepo.listEntities().filter((p) => needsAutoGraduation(p, today));
+    const graduated = projectEntities().filter((p) => needsAutoGraduation(p, today));
     if (graduated.length === 0) return [];
     getDatabase().withTransactionSync(() => {
       for (const project of graduated) {

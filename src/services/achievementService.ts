@@ -7,10 +7,13 @@
  */
 import {
   METRIC_GROUPS,
+  combineProjectMetrics,
   computeMetrics,
   groupsForTrigger,
   planSettle,
+  projectMetricsOf,
   type AchievementInput,
+  type AchievementProject,
   type MetricGroup,
   type Metrics,
   type SettlePlan,
@@ -18,13 +21,14 @@ import {
 import { achievementRepo, type StoredUnlock } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
-import { projectRepo } from '@/data/repositories/projectRepo';
+import type { DailyCounts, ProjectSnapshot } from '@/domain/types';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 
 import { events } from './events';
+import { projectData, resetProjectData } from './projectData';
 
 const log = createLogger('achievement');
 
@@ -36,39 +40,62 @@ const BASELINE_KEY = 'achievement_baseline_at';
 
 const ALL_GROUPS: ReadonlySet<MetricGroup> = new Set(METRIC_GROUPS);
 
-function loadInput(groups: ReadonlySet<MetricGroup>): AchievementInput {
+const perProject = new WeakMap<
+  ProjectSnapshot,
+  { counts: DailyCounts; key: string; metrics: ReturnType<typeof projectMetricsOf> }
+>();
+
+function metricsFor(groups: ReadonlySet<MetricGroup>): Metrics {
   const { weekStart, dayEndHour } = usePrefs.getState();
-  const entities = projectRepo.listEntities();
-  const live = new Set(entities.map((p) => p.id));
-  const counts = checkinRepo.countsByProject();
-  return {
+  const needsProjects = [...groups].some((group) => group !== 'mood' && group !== 'counters');
+  const items = needsProjects ? projectData().items : [];
+  const input: AchievementInput = {
     today: clock.today(),
     settings: { weekStart },
     dayEndHour,
-    projects: entities.map((p) => ({
+    projects: items.map(({ project: p, counts }) => ({
       project: p,
       iconId: p.iconId,
-      counts: counts.get(p.id) ?? new Map(),
+      counts,
       reminderTimes: p.reminders.filter((r) => r.enabled).map((r) => r.time),
       hasReminder: p.reminders.length > 0,
       rerun: p.previousProjectId !== null,
     })),
-    // 打卡明细和心情只在对应分组要算时才读；已删除项目的记录不算
-    checkins: groups.has('checkins')
-      ? checkinRepo
-          .listAll()
-          .filter((c) => live.has(c.projectId))
-          .map((c) => ({
-            projectId: c.projectId,
-            date: c.date,
-            checkedAt: c.checkedAt,
-            hasNote: c.note !== null,
-            source: c.source,
-          }))
-      : [],
+    checkins: [],
     moods: groups.has('mood') ? achievementRepo.listMoodFacts() : [],
-    counters: achievementRepo.counters(),
+    counters: groups.has('counters')
+      ? achievementRepo.counters()
+      : { backupExports: 0, pauseResumes: 0, maxUndosInDay: 0 },
   };
+  if (!groups.has('checkins') || items.length === 0) return computeMetrics(input, groups);
+  const key = `${input.today}:${weekStart}:${dayEndHour}:${getDataRevisions().clock}`;
+  const dates = new Set<string>();
+  const parts: ReturnType<typeof projectMetricsOf>[] = [];
+  const missing: AchievementProject[] = [];
+  for (const item of input.projects) {
+    const { project, counts } = item;
+    for (const date of counts.keys()) dates.add(date);
+    const cached = perProject.get(project);
+    if (cached?.key === key && cached.counts === counts) parts.push(cached.metrics);
+    else missing.push(item);
+  }
+  const ids = missing.filter((item) => item.counts.size > 0).map((item) => item.project.id);
+  const facts = ids.length ? checkinRepo.achievementFacts(ids) : null;
+  for (const item of missing) {
+    const { project, counts } = item;
+    const metrics = projectMetricsOf({
+      ...input,
+      projects: [item],
+      checkins: facts?.get(project.id) ?? [],
+    });
+    perProject.set(project, { key, counts, metrics });
+    parts.push(metrics);
+  }
+  const remaining = new Set(groups);
+  remaining.delete('checkins');
+  remaining.delete('streaks');
+  remaining.delete('graduation');
+  return { ...combineProjectMetrics(parts, dates), ...computeMetrics(input, remaining) };
 }
 
 let presentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -109,7 +136,7 @@ function settle(groups: ReadonlySet<MetricGroup>, silent: boolean): SettlePlan |
   try {
     const now = clock.now();
     const plan = planSettle({
-      metrics: computeMetrics(loadInput(groups), groups),
+      metrics: metricsFor(groups),
       owned: achievementRepo.listUnlocks(),
       now,
       dayEndHour: usePrefs.getState().dayEndHour,
@@ -148,6 +175,8 @@ export const achievementService = {
 
   /** 静默结算：首次升级到本期、导入备份后。新徽章全部进补发卡 */
   settleSilently(): SettlePlan | null {
+    resetProjectData();
+    galleryCache = null;
     const plan = settle(ALL_GROUPS, true);
     if (plan) metaRepo.set(BASELINE_KEY, String(clock.now()));
     return plan;
@@ -166,7 +195,7 @@ export const achievementService = {
 
   /** 成就馆的进度条：当前各项指标的数值（只读，不改任何状态） */
   progress(): Metrics {
-    return computeMetrics(loadInput(ALL_GROUPS), ALL_GROUPS);
+    return this.gallerySnapshot().progress;
   },
 
   /** 成就馆一次读取完整展示数据，并按相关修订复用结果。 */
@@ -179,7 +208,7 @@ export const achievementService = {
         snapshot: {
           unlocks,
           owned: new Set(unlocks.map((unlock) => unlock.id)),
-          progress: computeMetrics(loadInput(ALL_GROUPS), ALL_GROUPS),
+          progress: metricsFor(ALL_GROUPS),
         },
       };
     }

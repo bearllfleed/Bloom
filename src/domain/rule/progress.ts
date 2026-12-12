@@ -3,10 +3,21 @@
  * 负责：某天打了几次/目标几次；某周/某月达标了没有，以及不完整周期的目标折算。
  * 不负责：连续与完成率（见 stats/）。
  */
-import { addDays, compareDates, diffDays, eachDay, endOfMonth, endOfWeek, startOfMonth, startOfWeek } from '../date';
+import {
+  addDays,
+  compareDates,
+  diffDays,
+  eachDay,
+  endOfMonth,
+  endOfWeek,
+  maxDate,
+  minDate,
+  startOfMonth,
+  startOfWeek,
+} from '../date';
 import type { DailyCounts, FrequencyRule, LocalDate, ProjectSnapshot, RuleSettings } from '../types';
 import { dayTargetOf, isDayCompleted, isRequiredKind, periodTypeOf } from './frequency';
-import { isInActiveRange, ruleOn, visibilityOn } from './visibility';
+import { isInActiveRange, lastActiveDate, ruleOn, visibilityOn } from './visibility';
 
 export interface DayProgress {
   count: number;
@@ -43,6 +54,11 @@ export function previousPeriod(period: Period, settings: RuleSettings): Period {
 
 /** 周期内的有效天数：在项目起止范围内且未暂停的天数 */
 export function effectiveDaysIn(project: ProjectSnapshot, period: Period): number {
+  if (!project.pauses.length) {
+    const start = maxDate(period.start, project.startDate);
+    const end = minDate(period.end, lastActiveDate(project) ?? period.end);
+    return start > end ? 0 : diffDays(start, end) + 1;
+  }
   return eachDay(period.start, period.end).filter((d) => isInActiveRange(project, d).visible).length;
 }
 
@@ -114,17 +130,25 @@ export function isPeriodMet(
   counts: DailyCounts,
   today: LocalDate,
 ): boolean | null {
-  if (effectiveDaysIn(project, period) === 0) return null;
   const rule = ruleForPeriod(project, period);
-  if (periodTypeOf(rule) === period.type) return periodProgressFor(project, rule, period, counts).met;
+  if (periodTypeOf(rule) === period.type) {
+    const progress = periodProgressFor(project, rule, period, counts);
+    return progress.effectiveDays === 0 ? null : progress.met;
+  }
+  if (effectiveDaysIn(project, period) === 0) return null;
 
   const lastDay = compareDates(period.end, today) <= 0 ? period.end : today;
   if (compareDates(period.start, lastDay) > 0) return false;
   const days = eachDay(period.start, lastDay);
   const completedOn = (d: LocalDate) => isDayCompleted(ruleOn(project.ruleVersions, d), counts.get(d) ?? 0);
   if (isRequiredKind(rule.kind)) {
-    const planDays = days.filter((d) => visibilityOn(project, d).visible);
-    return planDays.length > 0 && planDays.every(completedOn);
+    let planned = false;
+    for (const date of days) {
+      if (!visibilityOn(project, date).visible) continue;
+      planned = true;
+      if (!completedOn(date)) return false;
+    }
+    return planned;
   }
-  return days.filter((d) => isInActiveRange(project, d).visible).some(completedOn);
+  return days.some((date) => isInActiveRange(project, date).visible && completedOn(date));
 }

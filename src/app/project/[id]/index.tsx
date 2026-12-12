@@ -3,8 +3,8 @@
  * "更多"菜单：暂停（或继续）/ 删除。
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMonthDay } from '@/domain/date';
@@ -23,12 +23,14 @@ import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { HeatGrid } from '@/ui/components/HeatGrid';
 import { projectColorOf } from '@/ui/components/ProjectBadge';
 import { StatTile } from '@/ui/components/StatTile';
 import { StickerCard } from '@/ui/components/StickerCard';
 import { RoundIconButton, TopBar } from '@/ui/components/TopBar';
 import { Icon } from '@/ui/icons/Icon';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
@@ -39,13 +41,31 @@ function unitOf(unit: string, projectUnit: string): string {
   return '天';
 }
 
+function ProjectYear({ cells, color }: { cells: ReturnType<typeof projectYearCells>; color: string }) {
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const available = width - 2 * (inset.page + inset.card + StyleSheet.hairlineWidth);
+  const columns = Math.max(1, Math.floor((available + 2) / 10));
+  const rows = useMemo(() => {
+    const levels = cells.map(({ state }) => ({ level: state === 'done' ? 1 : state === 'missed' ? 0 : null }));
+    return Array.from({ length: Math.ceil(levels.length / columns) }, (_, index) =>
+      levels.slice(index * columns, (index + 1) * columns),
+    );
+  }, [cells, columns]);
+  return (
+    <View style={styles.yearHeat}>
+      <HeatGrid rows={rows} palette={[colors.weak, color]} cell={8} gapX={2} gapY={2} />
+    </View>
+  );
+}
+
 export default function ProjectDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const weekStart = usePrefs((s) => s.weekStart);
-  const summary = useLiveQuery(() => getProjectSummary(id), [id], ['projects', 'checkins', 'clock']);
+  const summary = useLiveQuery(() => getProjectSummary(id), [id, weekStart], ['projects', 'checkins', 'clock']);
   const recent = useLiveQuery(() => getRecentRecords(id, 5), [id], ['checkins']);
   const notes = useLiveQuery(() => projectNotes(id, 3), [id], ['checkins']);
   const [view, setView] = useState<'month' | 'year'>('month');
@@ -216,37 +236,26 @@ export default function ProjectDetailScreen() {
             value={view}
             onChange={setView}
           />
-          {view === 'month' ? (
-            <StickerCard>
-              <ProjectCalendar
-                projectId={project.id}
-                today={clock.today()}
-                weekStart={weekStart}
-                flowerColor={color.base}
-                unit={project.unit}
-              />
-            </StickerCard>
-          ) : (
-            <StickerCard>
-              <AppText variant="title3">
-                {year} · {yearCells.filter((cell) => cell.state === 'done').length} 天
-              </AppText>
-              <View style={styles.yearHeat}>
-                {yearCells.map((cell) => (
-                  <View
-                    key={cell.date}
-                    style={[
-                      styles.yearCell,
-                      {
-                        backgroundColor:
-                          cell.state === 'done' ? color.base : cell.state === 'missed' ? colors.weak : 'transparent',
-                      },
-                    ]}
-                  />
-                ))}
-              </View>
-            </StickerCard>
-          )}
+          <ContentTransition value={view}>
+            {view === 'month' ? (
+              <StickerCard>
+                <ProjectCalendar
+                  projectId={project.id}
+                  today={clock.today()}
+                  weekStart={weekStart}
+                  flowerColor={color.base}
+                  unit={project.unit}
+                />
+              </StickerCard>
+            ) : (
+              <StickerCard>
+                <AppText variant="title3">
+                  {year} · {yearCells.filter((cell) => cell.state === 'done').length} 天
+                </AppText>
+                <ProjectYear cells={yearCells} color={color.base} />
+              </StickerCard>
+            )}
+          </ContentTransition>
 
           {project.noteEnabled || notes.total > 0 ? (
             <>
@@ -353,7 +362,6 @@ const styles = StyleSheet.create({
   recentNote: { flex: 1 },
   vine: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   leaf: { width: 14, height: 10, borderRadius: 6 },
-  yearHeat: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space.sm },
-  yearCell: { width: 8, height: 8, borderRadius: 2 },
+  yearHeat: { marginTop: space.sm },
   note: { gap: 2, paddingVertical: 6 },
 });

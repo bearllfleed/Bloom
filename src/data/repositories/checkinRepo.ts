@@ -2,6 +2,7 @@
  * 打卡记录仓储：写入、撤销、删除与恢复、备注、按项目与日期统计、打卡记录分页。
  */
 import type { CheckinRecord, DailyCounts, LocalDate } from '@/domain/types';
+import type { AchievementCheckin } from '@/domain/achievement';
 import { clock } from '@/platform/clock';
 import { newId } from '@/utils/id';
 
@@ -182,12 +183,35 @@ export const checkinRepo = {
   },
 
   /** 习惯统计用：归属日期和实际打卡时刻 */
-  listInstants(): { projectId: string; date: LocalDate; checkedAt: number }[] {
-    return getDatabase()
-      .getAllSync<{ project_id: string; date: string; checked_at: number }>(
-        'SELECT project_id, date, checked_at FROM checkins',
-      )
-      .map((row) => ({ projectId: row.project_id, date: row.date, checkedAt: row.checked_at }));
+  listInstants(): { date: LocalDate; checkedAt: number }[] {
+    return getDatabase().getAllSync<{ date: LocalDate; checkedAt: number }>(
+      `SELECT date, checked_at AS checkedAt FROM checkins
+         WHERE project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+    );
+  },
+
+  achievementFacts(projectIds: string[]): Map<string, AchievementCheckin[]> {
+    const result = new Map<string, AchievementCheckin[]>();
+    if (!projectIds.length) return result;
+    const filter = projectIds.length <= 900 ? ` WHERE project_id IN (${projectIds.map(() => '?').join(',')})` : '';
+    const rows = getDatabase().getAllSync<
+      Pick<CheckinRow, 'project_id' | 'date' | 'checked_at' | 'source'> & { has_note: number }
+    >(
+      `SELECT project_id, date, checked_at, note IS NOT NULL AS has_note, source FROM checkins${filter}`,
+      filter ? projectIds : [],
+    );
+    for (const row of rows) {
+      const facts = result.get(row.project_id) ?? [];
+      facts.push({
+        projectId: row.project_id,
+        date: row.date,
+        checkedAt: row.checked_at,
+        hasNote: row.has_note === 1,
+        source: row.source,
+      });
+      result.set(row.project_id, facts);
+    }
+    return result;
   },
 
   listAll(): CheckinRecord[] {

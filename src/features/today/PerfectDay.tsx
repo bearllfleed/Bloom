@@ -3,7 +3,7 @@
  * 横幅 4 秒后自动收起，点一下或上滑可提前关闭。减弱动态时只显示横幅。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -51,34 +51,38 @@ export function useDayFlight() {
   const insets = useSafeAreaInsets();
   const [path, setPath] = useState<FlightPath | null>(null);
   const generation = useRef(0);
-  const cancel = () => {
+  const cancel = useCallback(() => {
     generation.current++;
     setPath(null);
-  };
+  }, []);
   useEffect(() => {
     if (!allowed) cancel();
     if (!path) return;
     const timer = setTimeout(cancel, 820);
     return () => clearTimeout(timer);
-  }, [allowed, path]);
-  const start = (card: ComponentRef<typeof View>, color: string) => {
-    if (!allowed || !mark.current || !root.current) return;
-    const token = ++generation.current;
-    root.current.measureInWindow((left, top, width, height) => {
-      mark.current?.measureInWindow((markX, markY, markWidth, markHeight) => {
-        const toX = markX + markWidth / 2 - left;
-        const toY = markY + markHeight / 2 - top;
-        if (!markWidth || toX < inset.page || toX > width - inset.page || toY < insets.top + 64 || toY > height) return;
-        card.measureInWindow((cardX, cardY, cardWidth, cardHeight) => {
-          if (token !== generation.current || !cardWidth) return;
-          const fromX = cardX + cardWidth - inset.card - 26 - left;
-          const fromY = cardY + cardHeight / 2 - top;
-          if (fromY > height || fromY <= toY) return;
-          setPath({ fromX, fromY, toX, toY, color });
+  }, [allowed, cancel, path]);
+  const start = useCallback(
+    (card: ComponentRef<typeof View>, color: string) => {
+      if (!allowed || !mark.current || !root.current) return;
+      const token = ++generation.current;
+      root.current.measureInWindow((left, top, width, height) => {
+        mark.current?.measureInWindow((markX, markY, markWidth, markHeight) => {
+          const toX = markX + markWidth / 2 - left;
+          const toY = markY + markHeight / 2 - top;
+          if (!markWidth || toX < inset.page || toX > width - inset.page || toY < insets.top + 64 || toY > height)
+            return;
+          card.measureInWindow((cardX, cardY, cardWidth, cardHeight) => {
+            if (token !== generation.current || !cardWidth) return;
+            const fromX = cardX + cardWidth - inset.card - 26 - left;
+            const fromY = cardY + cardHeight / 2 - top;
+            if (fromY > height || fromY <= toY) return;
+            setPath({ fromX, fromY, toX, toY, color });
+          });
         });
       });
-    });
-  };
+    },
+    [allowed, insets.top],
+  );
   return { root, mark, start, cancel, path };
 }
 

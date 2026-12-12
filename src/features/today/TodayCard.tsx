@@ -4,7 +4,7 @@
  * - 完成后底色从花苞中心圆形扩散为项目浅色（M02 卡片部分）。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
@@ -42,7 +42,7 @@ export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): st
   return project.motto;
 }
 
-export function TodayCard({
+export const TodayCard = memo(function TodayCard({
   item,
   date,
   today,
@@ -112,6 +112,7 @@ export function TodayCard({
       >
         <View style={styles.body} onLayout={(e) => setSize(e.nativeEvent.layout)}>
           <RippleFill
+            contextKey={date}
             filled={state.bloomed}
             color={tint}
             originX={size.width - inset.card - BUTTON / 2}
@@ -130,6 +131,7 @@ export function TodayCard({
             ) : null}
           </View>
           <BloomButton
+            contextKey={date}
             completed={state.bloomed}
             segments={state.segments ?? undefined}
             met={state.met}
@@ -150,7 +152,7 @@ export function TodayCard({
       </StickerCard>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   body: {

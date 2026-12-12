@@ -2,12 +2,11 @@
  * 统计页：总览、月、年。没有记录时请人先去打卡。
  */
 import { useRouter } from 'expo-router';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, G, Rect } from 'react-native-svg';
 
 import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMonth, weekdayChar } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
@@ -35,6 +34,7 @@ import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FlowerMark } from '@/ui/components/FlowerMark';
+import { HeatGrid } from '@/ui/components/HeatGrid';
 import { projectColorOf } from '@/ui/components/ProjectBadge';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StatTile } from '@/ui/components/StatTile';
@@ -42,6 +42,8 @@ import { StickerCard } from '@/ui/components/StickerCard';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
+import { ContentTransition } from '@/ui/motion/ContentTransition';
+import { ActiveRegion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { duration, heatColors, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
 
@@ -148,21 +150,21 @@ export function StatsView() {
             value={tab}
             onChange={handleTabChange}
           />
-          {mounted.overview ? (
-            <View style={tab === 'overview' ? undefined : styles.hidden}>
+          <ContentTransition value={tab}>
+            <ActiveRegion active={tab === 'overview'}>
               <Overview />
-            </View>
-          ) : null}
-          {mounted.month ? (
-            <View style={tab === 'month' ? undefined : styles.hidden}>
-              <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} />
-            </View>
-          ) : null}
-          {mounted.year ? (
-            <View style={tab === 'year' ? undefined : styles.hidden}>
-              <YearPanel today={bounds.today} min={bounds.min} />
-            </View>
-          ) : null}
+            </ActiveRegion>
+            {mounted.month ? (
+              <ActiveRegion active={tab === 'month'}>
+                <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} />
+              </ActiveRegion>
+            ) : null}
+            {mounted.year ? (
+              <ActiveRegion active={tab === 'year'}>
+                <YearPanel today={bounds.today} min={bounds.min} />
+              </ActiveRegion>
+            ) : null}
+          </ContentTransition>
         </ScrollView>
       )}
     </View>
@@ -338,36 +340,7 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
   const cell = Math.max(1, (gridWidth - 30 * HEAT_GAP_X) / 31);
   const stepX = cell + HEAT_GAP_X;
   const stepY = Math.max(14, cell + HEAT_GAP_Y);
-  const gridHeight = 12 * stepY;
   const palette = heatColors[scheme];
-  const grid = useMemo(
-    () =>
-      rows.map((row, month) => {
-        const y = month * stepY + (stepY - cell) / 2;
-        return (
-          <G key={month}>
-            {row.map((item, day) => {
-              if (!item || item.level === null) return null;
-              const x = day * stepX;
-              return (
-                <G key={item.date}>
-                  <Rect x={x} y={y} width={cell} height={cell} rx={2} fill={palette[item.level]} />
-                  {item.perfect ? (
-                    <Circle
-                      cx={x + cell / 2}
-                      cy={y + cell / 2}
-                      r={Math.max(1.6, cell * 0.22)}
-                      fill={themeColors.onPrimary}
-                    />
-                  ) : null}
-                </G>
-              );
-            })}
-          </G>
-        );
-      }),
-    [rows, cell, stepY, stepX, palette, themeColors.onPrimary],
-  );
   const pick = (positionX: number, positionY: number) => {
     const month = Math.floor(positionY / stepY);
     const day = Math.floor(positionX / stepX);
@@ -400,9 +373,14 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
             onPress={({ nativeEvent }) => pick(nativeEvent.locationX, nativeEvent.locationY)}
           >
             {gridWidth > 0 && (
-              <Svg pointerEvents="none" width={gridWidth} height={gridHeight}>
-                {grid}
-              </Svg>
+              <HeatGrid
+                rows={rows}
+                palette={palette}
+                centerColor={themeColors.onPrimary}
+                cell={cell}
+                gapX={HEAT_GAP_X}
+                gapY={stepY - cell}
+              />
             )}
             {selection && selected?.planned ? (
               <View
@@ -669,7 +647,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: inset.page, gap: space.lg, paddingBottom: space.giant },
   stack: { gap: space.lg },
   tiles: { flexDirection: 'row', gap: space.sm },
-  hidden: { display: 'none' },
   heatWrap: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.sm },
   heatGrid: { flex: 1 },
   heatFooter: {

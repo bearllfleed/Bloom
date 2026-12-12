@@ -84,7 +84,7 @@ describe('成就馆共享快照', () => {
     expect(mockCounters).toHaveBeenCalledTimes(1);
   });
 
-  it('相关域修订后重建快照', () => {
+  it('心情变化重建成就快照，但不会重新加载项目与打卡次数', () => {
     const service = loadAchievementService();
 
     service.gallerySnapshot();
@@ -92,8 +92,8 @@ describe('成就馆共享快照', () => {
     service.gallerySnapshot();
 
     expect(mockAchievementListUnlocks).toHaveBeenCalledTimes(2);
-    expect(mockAchievementProjects).toHaveBeenCalledTimes(2);
-    expect(mockAchievementCounts).toHaveBeenCalledTimes(2);
+    expect(mockAchievementProjects).toHaveBeenCalledTimes(1);
+    expect(mockAchievementCounts).toHaveBeenCalledTimes(1);
     expect(mockListMoodFacts).toHaveBeenCalledTimes(2);
   });
 });
