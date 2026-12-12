@@ -48,8 +48,8 @@ function inspectPng(relativePath: string): PngInspection {
       minY = Math.min(minY, y);
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
-      if (red === 255 && green === 248 && blue === 243) creamPixels += 1;
-      if (red === 63 && green === 42 && blue === 51) outlinePixels += 1;
+      if (red === 245 && green === 246 && blue === 244) creamPixels += 1;
+      if (red === 26 && green === 29 && blue === 28) outlinePixels += 1;
     }
   }
 
@@ -121,10 +121,10 @@ describe('splash 视觉资源', () => {
     expect(splash?.[1]).toMatchObject({
       image: './assets/images/splash-icon.png',
       imageWidth: 160,
-      backgroundColor: '#FFF8F3',
+      backgroundColor: '#F5F6F4',
       dark: {
         image: './assets/images/splash-icon-dark.png',
-        backgroundColor: '#211A1E',
+        backgroundColor: '#121413',
       },
     });
   });

@@ -78,7 +78,7 @@ function weeksBetween(min: LocalDate, max: LocalDate, weekStart: WeekStart): Loc
 /** 花从花苞长到盛开的时长；growth 用线性推进，分段缓动已经在 bloom.ts 的曲线里 */
 const BLOOM_MS = 650;
 
-/** 完美日时这一格的花弹一下，同时从花苞重新长开（M05 的日历部分）；growth 只在播放期间交给子节点 */
+/** 完美日时这一格的标记弹一下；仅在 popDate 命中时由 WeekRows 按需挂载，避免 42 格各挂 2 个 SharedValue */
 function PoppingCell({
   date,
   children,
@@ -92,9 +92,9 @@ function PoppingCell({
   const growth = useSharedValue(1);
   const [blooming, setBlooming] = useState(false);
   const reduced = useMotionReduced();
-  const seen = useRef(popToken);
+  const seen = useRef(-1);
   useEffect(() => {
-    if (popToken === seen.current) return;
+    if (popToken === 0 || popToken === seen.current) return;
     seen.current = popToken;
     if (popDate !== date || reduced) return;
     growth.value = 0;
@@ -109,38 +109,52 @@ function PoppingCell({
 }
 
 interface RowsProps {
-  rows: LocalDate[][];
   month: LocalDate | null;
+  weekStartDate?: LocalDate;
+  weekStart: WeekStart;
   selected: LocalDate;
   today: LocalDate;
   onSelect: (date: LocalDate) => void;
 }
 
-const WeekRows = memo(function WeekRows({ rows, month, selected, today, onSelect }: RowsProps) {
+const WeekRows = memo(function WeekRows({ month, weekStartDate, weekStart, selected, today, onSelect }: RowsProps) {
+  const rows = useMemo(
+    () => (month !== null ? weeksOfMonth(month, weekStart) : [eachDay(weekStartDate!, addDays(weekStartDate!, 6))]),
+    [month, weekStart, weekStartDate],
+  );
   const from = rows[0][0];
   const to = rows[rows.length - 1][6];
   const marks = useLiveQuery(() => getDayMarks(from, to), [from, to], ['projects', 'checkins', 'clock']);
+  const popDate = useCelebration((s) => s.popDate);
+  const monthEnd = month !== null ? endOfMonth(month) : null;
+
   return (
     <View style={styles.rows}>
       {rows.map((week) => (
         <View key={week[0]} style={styles.week}>
-          {week.map((date) => (
-            <PoppingCell key={date} date={date}>
-              {(bloomGrowth) => (
-                <DayCell
-                  day={Number(date.slice(8))}
-                  mark={marks.get(date) ?? 'none'}
-                  isToday={date === today}
-                  isSelected={date === selected}
-                  isOutsideMonth={month !== null && (date < month || date > endOfMonth(month))}
-                  isFuture={date > today}
-                  bloomGrowth={bloomGrowth}
-                  onPress={() => onSelect(date)}
-                  accessibilityLabel={formatMonthDayWeekday(date)}
-                />
-              )}
-            </PoppingCell>
-          ))}
+          {week.map((date) => {
+            const outside = month !== null && (date < month || date > monthEnd!);
+            const renderCell = (bloomGrowth: SharedValue<number> | null) => (
+              <DayCell
+                day={Number(date.slice(8))}
+                mark={marks.get(date) ?? 'none'}
+                isToday={date === today}
+                isSelected={date === selected}
+                isOutsideMonth={outside}
+                isFuture={date > today}
+                bloomGrowth={bloomGrowth}
+                onPress={() => onSelect(date)}
+                accessibilityLabel={formatMonthDayWeekday(date)}
+              />
+            );
+            return popDate === date ? (
+              <PoppingCell key={date} date={date}>
+                {renderCell}
+              </PoppingCell>
+            ) : (
+              <View key={date}>{renderCell(null)}</View>
+            );
+          })}
         </View>
       ))}
     </View>
@@ -388,16 +402,11 @@ export function Calendar({
               onViewableItemsChanged={onMonthViewable}
               viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
               windowSize={3}
+              maxToRenderPerBatch={2}
               initialNumToRender={1}
               renderItem={({ item }) => (
                 <View style={{ width }}>
-                  <WeekRows
-                    rows={weeksOfMonth(item, weekStart)}
-                    month={item}
-                    selected={selected}
-                    today={today}
-                    onSelect={onSelect}
-                  />
+                  <WeekRows month={item} weekStart={weekStart} selected={selected} today={today} onSelect={onSelect} />
                 </View>
               )}
             />
@@ -420,12 +429,14 @@ export function Calendar({
               }}
               onMomentumScrollEnd={(e) => onWeekSettled(Math.round(e.nativeEvent.contentOffset.x / width))}
               windowSize={3}
+              maxToRenderPerBatch={2}
               initialNumToRender={1}
               renderItem={({ item }) => (
                 <View style={{ width }}>
                   <WeekRows
-                    rows={[eachDay(item, addDays(item, 6))]}
                     month={null}
+                    weekStartDate={item}
+                    weekStart={weekStart}
                     selected={selected}
                     today={today}
                     onSelect={onSelect}

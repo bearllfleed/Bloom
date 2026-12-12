@@ -50,6 +50,16 @@ export interface MenuSpec {
   items: MenuItem[];
   /** 菜单展开位置（屏幕坐标） */
   anchorY: number;
+  /** 可选水平锚点（屏幕左侧坐标）；设置后左对齐贴靠并在屏幕内夹紧 */
+  anchorX?: number;
+  /** 触发元素高度（可选），向下放不下时据此完整翻到触发元素上方 */
+  anchorHeight?: number;
+  onClose?: () => void;
+}
+
+export interface MenuOptions {
+  anchorX?: number;
+  anchorHeight?: number;
   onClose?: () => void;
 }
 
@@ -148,8 +158,19 @@ export const overlay = {
     closing?.onClosed?.();
   },
 
-  openMenu(items: MenuItem[], anchorY: number, onClose?: () => void) {
-    useOverlayStore.setState({ menu: { id: nextId++, items, anchorY, onClose } });
+  openMenu(items: MenuItem[], anchorY: number, onCloseOrOptions?: (() => void) | MenuOptions) {
+    const options: MenuOptions =
+      typeof onCloseOrOptions === 'function' ? { onClose: onCloseOrOptions } : (onCloseOrOptions ?? {});
+    useOverlayStore.setState({
+      menu: {
+        id: nextId++,
+        items,
+        anchorY,
+        anchorX: options.anchorX,
+        anchorHeight: options.anchorHeight,
+        onClose: options.onClose,
+      },
+    });
   },
 
   closeMenu() {

@@ -22,7 +22,7 @@ export function RoundIconButton({ icon, onPress, label }: { icon: UiIconName; on
       hitSlop={4}
       style={({ pressed }) => [
         styles.round,
-        { backgroundColor: colors.card, borderBottomColor: colors.cardEdge, opacity: pressed ? 0.7 : 1 },
+        { backgroundColor: colors.card, borderColor: colors.cardEdge, opacity: pressed ? 0.7 : 1 },
       ]}
     >
       <Icon name={icon} size={22} />
@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderBottomWidth: 3,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },

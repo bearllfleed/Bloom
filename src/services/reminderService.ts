@@ -86,6 +86,6 @@ export const reminderService = {
   },
 
   async sendTest(): Promise<void> {
-    await notifications.scheduleIn(5, '朵朵来敲门啦', '提醒一切正常');
+    await notifications.scheduleIn(5, '测试提醒', '通知服务工作正常');
   },
 };

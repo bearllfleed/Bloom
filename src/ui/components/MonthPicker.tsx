@@ -96,7 +96,7 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
               >
                 <AppText
                   variant="callout"
-                  color={selected ? '#3F2A33' : disabled || !inMonth ? colors.hairline : colors.text}
+                  color={selected ? colors.onPrimary : disabled || !inMonth ? colors.hairline : colors.text}
                 >
                   {Number(date.slice(8))}
                 </AppText>

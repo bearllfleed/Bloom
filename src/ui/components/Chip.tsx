@@ -45,7 +45,7 @@ export function Chip({
 
   useEffect(() => {
     if (selected && !wasSelected.current) {
-      scale.value = withSequence(withTiming(1.08, { duration: 90 }), withSpring(1, springs.gentle));
+      scale.value = withSequence(withTiming(1.04, { duration: 80 }), withSpring(1, springs.gentle));
     }
     wasSelected.current = selected;
   }, [scale, selected]);

@@ -77,7 +77,7 @@ function DayMoodList({ moods }: { moods: readonly MoodEntity[] }) {
   const { colors } = useTheme();
   if (moods.length === 0) return null;
   return (
-    <View style={[styles.moodCard, { backgroundColor: colors.card, borderBottomColor: colors.cardEdge }]}>
+    <View style={[styles.moodCard, { backgroundColor: colors.card, borderColor: colors.cardEdge }]}>
       {moods.map((item, index) => {
         const projectSummary = item.projects.map((p) => p.projectNameSnapshot).join(' · ');
         const headline = item.text || projectSummary || (item.face ? moodCopy.faces[item.face] : moodCopy.dayRead);
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
   },
   moodCard: {
     borderRadius: radius.card,
-    borderBottomWidth: 3,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   moodRow: {

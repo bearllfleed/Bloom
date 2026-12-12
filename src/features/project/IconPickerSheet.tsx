@@ -4,7 +4,7 @@
  * - 点图标出现选中外圈并轻弹，200ms 后面板关闭；
  * - 搜索匹配中文名和关键词，无结果时朵朵疑惑 + "没找到，换个词试试"。
  */
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -32,6 +32,7 @@ const RECENT_KEY = 'recentIcons';
 const RECENT_MAX = 10;
 const CELL = 64;
 const CLOSE_DELAY_MS = 200;
+const PROGRAMMATIC_LOCK_MS = 700;
 
 export function recentIcons(): string[] {
   return kv.getJSON<string[]>(RECENT_KEY) ?? [];
@@ -81,9 +82,26 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState(value);
-  const [active, setActive] = useState<string>('recent');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const chipsScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const offsets = useRef<Record<string, number>>({});
+  const chipLayouts = useRef<Record<string, { x: number; width: number }>>({});
+  const chipsViewportWidth = useRef(0);
+  const listViewportHeight = useRef(0);
+  const listContentHeight = useRef(0);
+  /** 程序滚动锁定：防止点击 Tab 后滚动途经中间分组或撞底回弹时，onScroll 把高亮强行拉回 */
+  const programmaticScroll = useRef<{ active: boolean; settled: boolean; targetY: number }>({
+    active: false,
+    settled: true,
+    targetY: 0,
+  });
+  const unlockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unlockTimer.current) clearTimeout(unlockTimer.current);
+    };
+  }, []);
 
   const sections = useMemo<Section[]>(() => {
     const q = query.trim();
@@ -104,6 +122,23 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
       : byCategory;
   }, [query]);
 
+  const [active, setActive] = useState<string>(() => sections[0]?.id ?? 'health');
+
+  const scrollChipIntoView = useCallback((id: string) => {
+    const layout = chipLayouts.current[id];
+    const viewport = chipsViewportWidth.current;
+    if (!layout || viewport <= 0) return;
+    const x = Math.max(0, layout.x + layout.width / 2 - viewport / 2);
+    chipsScroll.current?.scrollTo({ x, animated: true });
+  }, []);
+
+  useEffect(() => {
+    if (!query && !sections.some((s) => s.id === active)) {
+      const first = sections[0]?.id ?? 'health';
+      setActive(first);
+    }
+  }, [active, query, sections]);
+
   const pick = (id: string) => {
     haptics.selection();
     setPicked(id);
@@ -113,10 +148,41 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
     }, CLOSE_DELAY_MS);
   };
 
+  const handleChipPress = (id: string) => {
+    setActive(id);
+    scrollChipIntoView(id);
+    const rawOffset = offsets.current[id] ?? 0;
+    const maxScrollY = Math.max(0, listContentHeight.current - listViewportHeight.current);
+    const targetY = maxScrollY > 0 ? Math.min(rawOffset, maxScrollY) : rawOffset;
+    if (unlockTimer.current) clearTimeout(unlockTimer.current);
+    programmaticScroll.current = {
+      active: true,
+      settled: false,
+      targetY,
+    };
+    unlockTimer.current = setTimeout(() => {
+      programmaticScroll.current.settled = true;
+      unlockTimer.current = null;
+    }, PROGRAMMATIC_LOCK_MS);
+    scroll.current?.scrollTo({ y: targetY, animated: true });
+  };
+
   const onScroll = (y: number) => {
-    let current = sections[0]?.id ?? 'recent';
-    for (const s of sections) if ((offsets.current[s.id] ?? Infinity) <= y + 8) current = s.id;
-    if (current !== active) setActive(current);
+    if (programmaticScroll.current.active) {
+      const movedAway = Math.abs(y - programmaticScroll.current.targetY) > 20;
+      if (!programmaticScroll.current.settled || !movedAway) return;
+      programmaticScroll.current.active = false;
+    }
+    let current = sections[0]?.id ?? 'health';
+    for (const s of sections) if ((offsets.current[s.id] ?? Infinity) <= y + 12) current = s.id;
+    const maxScrollY = Math.max(0, listContentHeight.current - listViewportHeight.current);
+    if (maxScrollY > 0 && y >= maxScrollY - 4 && sections.length > 0) {
+      current = sections[sections.length - 1].id;
+    }
+    if (current !== active) {
+      setActive(current);
+      scrollChipIntoView(current);
+    }
   };
 
   const chips = [
@@ -135,22 +201,28 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
       />
       {!query ? (
         <ScrollView
+          ref={chipsScroll}
           horizontal
           style={styles.chipsScroll}
           showsHorizontalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={styles.chips}
+          onLayout={(e) => {
+            chipsViewportWidth.current = e.nativeEvent.layout.width;
+          }}
         >
           {chips.map((c) => (
-            <Chip
+            <View
               key={c.id}
-              label={c.name}
-              selected={active === c.id}
-              onPress={() => {
-                setActive(c.id);
-                scroll.current?.scrollTo({ y: offsets.current[c.id] ?? 0, animated: true });
+              onLayout={(e) => {
+                chipLayouts.current[c.id] = {
+                  x: e.nativeEvent.layout.x,
+                  width: e.nativeEvent.layout.width,
+                };
               }}
-            />
+            >
+              <Chip label={c.name} selected={active === c.id} onPress={() => handleChipPress(c.id)} />
+            </View>
           ))}
         </ScrollView>
       ) : null}
@@ -160,7 +232,16 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
         contentContainerStyle={styles.body}
         contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={32}
+        scrollEventThrottle={16}
+        onLayout={(e) => {
+          listViewportHeight.current = e.nativeEvent.layout.height;
+        }}
+        onContentSizeChange={(_w, h) => {
+          listContentHeight.current = h;
+        }}
+        onScrollBeginDrag={() => {
+          programmaticScroll.current.active = false;
+        }}
         onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
       >
         {sections.map((section) => (
@@ -199,7 +280,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   chipsScroll: { flexGrow: 0 },
   chips: { gap: space.sm, paddingVertical: space.md },
-  body: { paddingBottom: space.xxl },
+  body: { paddingBottom: 120 },
   sectionTitle: { marginTop: space.md, marginBottom: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: '20%', alignItems: 'center', marginBottom: space.sm },

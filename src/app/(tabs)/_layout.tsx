@@ -21,7 +21,7 @@ export default function TabsLayout() {
   return (
     <Tabs activityEnabled options={{ screenLayout: focusGateLayout }}>
       <View style={[styles.body, { backgroundColor: colors.background }]}>
-        <TabSlot />
+        <TabSlot detachInactiveScreens={false} />
       </View>
       <TabList
         style={{

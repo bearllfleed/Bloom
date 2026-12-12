@@ -1,26 +1,17 @@
 /**
- * 开关（设计规范第 8 节、动效 M26）：52×32。
- * 关：弱色轨道 + 白色圆钮，圆钮里是花苞；开：莓果色轨道，圆钮滑动并旋转 90°，花苞变为盛开。
+ * 开关：50×30 现代胶囊开关（已移除花朵装饰）。
  */
 import { useEffect } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import Animated, {
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptics } from '@/platform/haptics';
 import { springs } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
-import { BudGlyph, FlowerGlyph } from './FlowerMark';
-
-const W = 52;
-const H = 32;
-const KNOB = 26;
+const W = 50;
+const H = 30;
+const KNOB = 24;
 const PAD = (H - KNOB) / 2;
 
 export interface CandySwitchProps {
@@ -42,10 +33,8 @@ export function CandySwitch({ value, onValueChange, disabled = false, accessibil
     backgroundColor: interpolateColor(on.value, [0, 1], [colors.hairline, colors.accent]),
   }));
   const knob = useAnimatedStyle(() => ({
-    transform: [{ translateX: on.value * (W - KNOB - PAD * 2) }, { rotate: `${on.value * 90}deg` }],
+    transform: [{ translateX: on.value * (W - KNOB - PAD * 2) }],
   }));
-  const budStyle = useAnimatedStyle(() => ({ opacity: withTiming(on.value < 0.5 ? 1 : 0, { duration: 120 }) }));
-  const bloomStyle = useAnimatedStyle(() => ({ opacity: withTiming(on.value >= 0.5 ? 1 : 0, { duration: 120 }) }));
 
   return (
     <Pressable
@@ -61,14 +50,7 @@ export function CandySwitch({ value, onValueChange, disabled = false, accessibil
       style={{ opacity: disabled ? 0.4 : 1 }}
     >
       <Animated.View style={[styles.track, track]}>
-        <Animated.View style={[styles.knob, knob]}>
-          <Animated.View style={[styles.glyph, budStyle]}>
-            <BudGlyph size={18} />
-          </Animated.View>
-          <Animated.View style={[styles.glyph, bloomStyle]}>
-            <FlowerGlyph size={18} petal={colors.accent} />
-          </Animated.View>
-        </Animated.View>
+        <Animated.View style={[styles.knob, knob]} />
       </Animated.View>
     </Pressable>
   );
@@ -83,9 +65,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
     shadowOpacity: 0.12,
-    shadowRadius: 2,
+    shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
-  glyph: { position: 'absolute', left: (KNOB - 18) / 2, top: (KNOB - 18) / 2 },
 });

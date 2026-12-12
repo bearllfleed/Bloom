@@ -1,7 +1,7 @@
 /**
  * 此文件由 scripts/svg-build.ts 根据 assets/svg 生成，请勿手改。
  */
-import Svg, { Path, Circle, Rect } from 'react-native-svg';
+import Svg, { Path, Circle, Rect, G } from 'react-native-svg';
 
 export interface UiIconProps {
   size?: number;
@@ -731,14 +731,35 @@ function TabAchievements({ size = 24, color, accent, active = false }: UiIconPro
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {active ? <Circle cx="12" cy="15" r="5.5" fill={accent ?? '#FFC7DB'} stroke="none" /> : null}
-      <Path d="m8 3 2.6 6.4M16 3l-2.6 6.4" />
-      <Circle cx="12" cy="15" r="5.5" />
-      <Path d="m12 12.6.8 1.6 1.7.2-1.3 1.2.4 1.7-1.6-.9-1.6.9.4-1.7-1.3-1.2 1.7-.2z" />
+      {!active ? (
+        <G>
+          <Path d="M6.5 4h11v5.2a5.5 5.5 0 0 1-11 0z" fill={color} fillOpacity=".12" />
+          <Path d="M6.5 6H4.2a1.7 1.7 0 0 0-1.7 1.7v.8a3.2 3.2 0 0 0 3.2 3.2h1M17.5 6h2.3a1.7 1.7 0 0 1 1.7 1.7v.8a3.2 3.2 0 0 1-3.2 3.2h-1" />
+          <Path d="M12 14.8v4.7m-3.6 1h7.2" />
+          <Path d="m12 7.2.7 1.4 1.5.2-1.1 1 .3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1 1.5-.2z" strokeWidth="1.5" />
+        </G>
+      ) : null}
+      {active ? (
+        <G>
+          <Path
+            d="M6.2 5.8h-2a1.7 1.7 0 0 0-1.7 1.7v.9a3.4 3.4 0 0 0 3.4 3.4h1m10.9-6h2a1.7 1.7 0 0 1 1.7 1.7v.9a3.4 3.4 0 0 1-3.4 3.4h-1"
+            stroke={color}
+            strokeWidth="2.1"
+          />
+          <Path d="M6 3.6h12v5.8a6 6 0 0 1-12 0z" fill={color} stroke="none" />
+          <Rect x="10.8" y="14.6" width="2.4" height="4.8" rx="1" fill={color} stroke="none" />
+          <Rect x="7.8" y="18.6" width="8.4" height="2.6" rx="1.3" fill={color} stroke="none" />
+          <Path
+            d="m12 6.8.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"
+            fill={accent ?? '#FFFFFF'}
+            stroke="none"
+          />
+        </G>
+      ) : null}
     </Svg>
   );
 }
@@ -751,15 +772,38 @@ function TabMe({ size = 24, color, accent, active = false }: UiIconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {active ? <Circle cx="12" cy="14.5" r="6" fill={accent ?? '#FFC7DB'} stroke="none" /> : null}
-      <Path d="M9.4 9.2c-1-3-.9-5.6.2-5.9s1.9 2.4 2 5.4m3 .5c1-3 .9-5.6-.2-5.9s-1.9 2.4-2 5.4" />
-      <Circle cx="12" cy="14.5" r="6" />
-      <Path d="M10 14v.01m4-.01v.01" />
-      <Path d="M11 16.6q1 .8 2 0" />
+      {!active ? (
+        <G>
+          <Circle cx="12" cy="8" r="4" fill={color} fillOpacity=".12" />
+          <Path
+            d="M4.5 19.6c0-3.7 3.4-6.2 7.5-6.2s7.5 2.5 7.5 6.2a1.4 1.4 0 0 1-1.4 1.4H5.9a1.4 1.4 0 0 1-1.4-1.4"
+            fill={color}
+            fillOpacity=".12"
+          />
+        </G>
+      ) : null}
+      {active ? (
+        <G>
+          <Circle cx="12" cy="7.8" r="4.3" fill={color} stroke="none" />
+          <Path
+            d="M4 19.3c0-3.9 3.6-6.5 8-6.5s8 2.6 8 6.5a1.9 1.9 0 0 1-1.9 1.9H5.9A1.9 1.9 0 0 1 4 19.3"
+            fill={color}
+            fillOpacity=".88"
+            stroke="none"
+          />
+          <Path
+            d="M10.2 6.8a1.8 1.8 0 0 1 2.2-1.2"
+            fill="none"
+            stroke={accent ?? '#FFFFFF'}
+            strokeWidth="1.4"
+            opacity=".55"
+          />
+        </G>
+      ) : null}
     </Svg>
   );
 }
@@ -772,18 +816,30 @@ function TabProjects({ size = 24, color, accent, active = false }: UiIconProps) 
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {active ? (
-        <Path d="M6.5 13.5h11l-1.3 6.2a1 1 0 0 1-1 .8H8.8a1 1 0 0 1-1-.8z" fill={accent ?? '#FFC7DB'} stroke="none" />
+      {!active ? (
+        <G>
+          <Rect x="4" y="4" width="16" height="17" rx="3.8" fill={color} fillOpacity=".1" stroke="none" />
+          <Rect x="4" y="4" width="16" height="17" rx="3.8" />
+          <Path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" />
+          <Path d="m7.8 10 1.4 1.4 2.6-2.8m2 1.4h2.8m-8.8 5.2 1.4 1.4 2.6-2.8m2 1.4h2.8" />
+        </G>
       ) : null}
-      <Path d="M6.5 13.5h11l-1.3 6.2a1 1 0 0 1-1 .8H8.8a1 1 0 0 1-1-.8z" />
-      <Path d="M5 13.5h14" />
-      <Path d="M12 13.5V8" />
-      <Path d="M12 10.5c-2.6 0-4.2-1.6-4.2-3.8 2.6 0 4.2 1.6 4.2 3.8" />
-      <Path d="M12 9c0-2.3 1.6-4 4-4 0 2.3-1.7 4-4 4" />
+      {active ? (
+        <G>
+          <Rect x="6.5" y="2.2" width="11" height="3.2" rx="1.6" fill={color} fillOpacity=".45" stroke="none" />
+          <Rect x="3.5" y="4.2" width="17" height="17.2" rx="4" fill={color} stroke="none" />
+          <Path
+            d="m7.6 10.3 1.5 1.5 2.7-2.9m2.2 1.4h2.8m-9.2 5.2L9.1 17l2.7-2.9m2.2 1.4h2.8"
+            fill="none"
+            stroke={accent ?? '#FFFFFF'}
+            strokeWidth="2.1"
+          />
+        </G>
+      ) : null}
     </Svg>
   );
 }
@@ -796,18 +852,26 @@ function TabStats({ size = 24, color, accent, active = false }: UiIconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {active ? (
-        <Path d="M7.5 14h9l-1.1 6a1 1 0 0 1-1 .8H9.6a1 1 0 0 1-1-.8z" fill={accent ?? '#FFC7DB'} stroke="none" />
+      {!active ? (
+        <G>
+          <Rect x="3.2" y="12.2" width="4.4" height="7.8" rx="1.8" fill={color} fillOpacity=".12" />
+          <Rect x="9.8" y="5.5" width="4.4" height="14.5" rx="1.8" fill={color} fillOpacity=".12" />
+          <Rect x="16.4" y="9" width="4.4" height="11" rx="1.8" fill={color} fillOpacity=".12" />
+          <Path d="M2.5 20.8h19" />
+        </G>
       ) : null}
-      <Path d="M7.5 14h9l-1.1 6a1 1 0 0 1-1 .8H9.6a1 1 0 0 1-1-.8z" />
-      <Path d="M9.5 14v-4m2.5 4V6.5m2.5 7.5V8.5" />
-      <Circle cx="9.5" cy="8.6" r="1.4" />
-      <Circle cx="12" cy="5" r="1.4" />
-      <Circle cx="14.5" cy="7.1" r="1.4" />
+      {active ? (
+        <G>
+          <Rect x="3" y="11.8" width="4.8" height="8.6" rx="2.2" fill={color} fillOpacity=".52" stroke="none" />
+          <Rect x="9.6" y="4.2" width="4.8" height="16.2" rx="2.2" fill={color} stroke="none" />
+          <Rect x="16.2" y="8.4" width="4.8" height="12" rx="2.2" fill={color} fillOpacity=".78" stroke="none" />
+          <Circle cx="12" cy="7.2" r="1.2" fill={accent ?? '#FFFFFF'} stroke="none" />
+        </G>
+      ) : null}
     </Svg>
   );
 }
@@ -820,15 +884,27 @@ function TabToday({ size = 24, color, accent, active = false }: UiIconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {active ? <Rect x="3.5" y="5" width="17" height="15.5" rx="4" fill={accent ?? '#FFC7DB'} stroke="none" /> : null}
-      <Rect x="3.5" y="5" width="17" height="15.5" rx="4" />
-      <Path d="M8 3v4m8-4v4" />
-      <Path d="m9.5 11.2 1.25 1L12 10.6l1.25 1.6 1.25-1v1.6a2.5 2.5 0 0 1-5 0z" />
-      <Path d="M12 15.3v2" />
+      {!active ? (
+        <G>
+          <Path d="M3 9.2h18V17a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill={color} fillOpacity=".1" stroke="none" />
+          <Rect x="3" y="4.5" width="18" height="16.5" rx="4.2" />
+          <Path d="M3 9.5h18" />
+          <Path d="M8 2.6v3.2m8-3.2v3.2" />
+          <Path d="m8.8 15 2.2 2.2 4.4-4.6" />
+        </G>
+      ) : null}
+      {active ? (
+        <G>
+          <Rect x="2.6" y="4.5" width="18.8" height="16.8" rx="4.4" fill={color} stroke="none" />
+          <Path d="M8 2.4v3.2m8-3.2v3.2" stroke={color} strokeWidth="2.3" />
+          <Path d="M2.6 9.6h18.8" stroke={accent ?? '#FFFFFF'} strokeWidth="1.6" opacity=".35" />
+          <Path d="m8.4 15.1 2.4 2.4 4.8-5" fill="none" stroke={accent ?? '#FFFFFF'} strokeWidth="2.4" />
+        </G>
+      ) : null}
     </Svg>
   );
 }

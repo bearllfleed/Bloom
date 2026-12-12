@@ -3,7 +3,7 @@
  * 负责前后台切换（自动毕业、跨天刷新、彻底删除撤销期内的项目）和升级后的更新说明。
  * 启动失败时展示"数据升级没有成功"，可导出诊断日志。
  */
-import { Fredoka_500Medium, Fredoka_600SemiBold, useFonts } from '@expo-google-fonts/fredoka';
+import { Inter_500Medium, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
@@ -216,8 +216,8 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Fredoka_500Medium,
-    Fredoka_600SemiBold,
+    Inter_500Medium,
+    Inter_600SemiBold,
   });
   const [fontWaitExpired, setFontWaitExpired] = useState(false);
   const [boot, setBoot] = useState<BootResult | null>(null);

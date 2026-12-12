@@ -85,7 +85,7 @@ export function Stepper({ value, min, max, onChange, unit = '', accessibilityLab
         onPressOut={stopRepeat}
         style={[
           styles.button,
-          { backgroundColor: colors.card, borderBottomColor: colors.cardEdge, opacity: disabled ? 0.45 : 1 },
+          { backgroundColor: colors.card, borderColor: colors.cardEdge, opacity: disabled ? 0.45 : 1 },
         ]}
       >
         <Icon name={delta < 0 ? 'minus' : 'plus'} size={18} color={colors.text} />
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     width: BUTTON,
     height: BUTTON,
     borderRadius: BUTTON / 2,
-    borderBottomWidth: 3,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -58,6 +58,7 @@ export interface ProjectFormProps {
 }
 
 function ColorDots({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.dots}>
       {PROJECT_COLOR_IDS.map((id) => {
@@ -71,10 +72,10 @@ function ColorDots({ value, onChange }: { value: string; onChange: (id: string) 
             accessibilityState={{ selected }}
             hitSlop={4}
             onPress={() => onChange(id)}
-            style={[styles.dotRing, { borderColor: selected ? '#3F2A33' : 'transparent' }]}
+            style={[styles.dotRing, { borderColor: selected ? colors.text : 'transparent' }]}
           >
             <View style={[styles.dot, { backgroundColor: c.base }]}>
-              {selected ? <Icon name="check" size={14} color="#3F2A33" /> : null}
+              {selected ? <Icon name="check" size={14} color={c.onBase} /> : null}
             </View>
           </Pressable>
         );

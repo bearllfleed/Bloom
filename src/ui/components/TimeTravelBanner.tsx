@@ -50,7 +50,7 @@ export function TimeTravelBanner() {
       accessibilityLabel={`时间旅行中，当前模拟 ${label}，点击打开面板`}
     >
       <View style={styles.inner}>
-        <AppText variant="caption" color="#3F2A33">
+        <AppText variant="caption" color="#1A1D1C">
           模拟：{label}
         </AppText>
       </View>

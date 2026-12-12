@@ -1,10 +1,9 @@
 /**
- * 花藤进度（设计规范 7.1）：一条细藤、随收集进度长出的叶子和终点花苞。
- * 纯静态 SVG；只在进度变化时重绘，不参与循环动画。
+ * 收集进度条（已去花藤叶片）：干净的圆角进度轨道 + 里程碑节点。
  */
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { Circle, Rect } from 'react-native-svg';
 
-import { BADGE_PALETTE } from '@/ui/badges';
+import { useTheme } from '@/ui/theme/ThemeProvider';
 
 export interface VineProgressProps {
   ratio: number;
@@ -12,45 +11,35 @@ export interface VineProgressProps {
   height?: number;
 }
 
-const LEAVES = 12;
-const STEM = 'M4 20 C 40 4, 80 30, 120 14 S 200 26, 236 12';
-/** 叶子沿茎的近似位置（百分比） */
-const LEAF_T = [0.08, 0.16, 0.25, 0.34, 0.42, 0.51, 0.6, 0.69, 0.78, 0.87, 0.94];
+const STEPS = [0.25, 0.5, 0.75, 1] as const;
 
-export function VineProgress({ ratio, width, height = 28 }: VineProgressProps) {
+export function VineProgress({ ratio, width, height = 20 }: VineProgressProps) {
+  const { colors } = useTheme();
   const clamped = Math.max(0, Math.min(1, ratio));
-  const grown = Math.round(clamped * LEAVES);
-  const budOpen = clamped >= 0.999;
+  const cy = height / 2;
+  const pad = 6;
+  const trackW = Math.max(20, 240 - pad * 2);
+  const fillW = trackW * clamped;
+
   return (
     <Svg width={width} height={height} viewBox={`0 0 240 ${height}`} accessibilityElementsHidden>
-      <G>
-        <Path d={STEM} fill="none" stroke={BADGE_PALETTE.mint} strokeWidth={2.4} strokeLinecap="round" />
-        {Array.from({ length: grown }, (_, i) => {
-          const t = LEAF_T[Math.min(i, LEAF_T.length - 1)];
-          const x = 4 + t * 232;
-          // 叶片左右交替，沿茎的近似高度
-          const y = 17 - Math.sin(t * Math.PI * 2.2) * 5;
-          const dir = i % 2 === 0 ? -1 : 1;
-          return (
-            <Path
-              key={i}
-              d={`M${x} ${y} C ${x + dir * 6} ${y - 7}, ${x + dir * 12} ${y - 2}, ${x + dir * 4} ${y + 2} Z`}
-              fill={i < grown - 1 ? BADGE_PALETTE.mint : BADGE_PALETTE.success}
-            />
-          );
-        })}
-        <Path
-          d={
-            budOpen
-              ? 'M232 12 C 226 2, 240 0, 238 10 C 242 4, 250 10, 242 16 Z'
-              : 'M236 18 C 230 12, 234 4, 240 8 C 242 12, 240 16, 236 18 Z'
-          }
-          fill={budOpen ? BADGE_PALETTE.berry : BADGE_PALETTE.ink200}
-          stroke={BADGE_PALETTE.ink}
-          strokeWidth={1.4}
-          strokeLinejoin="round"
-        />
-      </G>
+      <Rect x={pad} y={cy - 3} width={trackW} height={6} rx={3} fill={colors.weak} />
+      {fillW > 0 ? <Rect x={pad} y={cy - 3} width={Math.max(6, fillW)} height={6} rx={3} fill={colors.accent} /> : null}
+      {STEPS.map((p) => {
+        const cx = pad + trackW * p;
+        const reached = clamped >= p - 0.001;
+        return (
+          <Circle
+            key={p}
+            cx={cx}
+            cy={cy}
+            r={p === 1 ? 4.5 : 3.5}
+            fill={reached ? colors.accent : colors.card}
+            stroke={reached ? colors.accent : colors.hairline}
+            strokeWidth={1.8}
+          />
+        );
+      })}
     </Svg>
   );
 }

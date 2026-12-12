@@ -54,7 +54,7 @@ function DayGroup({
   const router = useRouter();
   const { colors } = useTheme();
   return (
-    <View style={[styles.day, { backgroundColor: colors.card, borderBottomColor: colors.cardEdge }]}>
+    <View style={[styles.day, { backgroundColor: colors.card, borderColor: colors.cardEdge }]}>
       <View style={styles.dateCol}>
         <AppText variant="numberM">{Number(day.date.slice(8))}</AppText>
         <AppText variant="micro" tone="muted">
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   day: {
     flexDirection: 'row',
     borderRadius: radius.card,
-    borderBottomWidth: 4,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   dateCol: { width: 56, alignItems: 'center', paddingTop: 14, gap: 2 },

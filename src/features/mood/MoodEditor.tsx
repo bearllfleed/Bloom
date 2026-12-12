@@ -41,7 +41,7 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 
 import { MoodFacePicker } from './MoodFacePicker';
-import { MoodPhotoGrid, type PhotoTile } from './MoodPhotoGrid';
+import { MoodPhotoGrid, type AnchorRect, type PhotoTile } from './MoodPhotoGrid';
 import { PhotoViewer } from './PhotoViewer';
 import { moodHeading, moodProjectLabel } from './heading';
 
@@ -131,6 +131,7 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const sessionRef = useRef<ReturnType<typeof editSession> | null>(null);
   const gridAnchor = useRef<ComponentRef<typeof View>>(null);
+  const moreAnchor = useRef<ComponentRef<typeof View>>(null);
 
   const photos = useMemo(() => tiles.flatMap((tile) => (tile.status === 'ready' ? [tile.photo] : [])), [tiles]);
   const processing = tiles.some((tile) => tile.status === 'processing');
@@ -206,15 +207,17 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
     else if (result.kind === 'picked') addUris(result.uris);
   };
 
-  const openAddMenu = () => {
-    gridAnchor.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
-      overlay.openMenu(
-        [
-          { label: moodCopy.library, icon: 'photo', onPress: () => void addFromLibrary() },
-          { label: moodCopy.camera, icon: 'camera', onPress: () => void addFromCamera() },
-        ],
-        y + h / 2,
-      );
+  const openAddMenu = (anchor?: AnchorRect) => {
+    const items = [
+      { label: moodCopy.library, icon: 'photo' as const, onPress: () => void addFromLibrary() },
+      { label: moodCopy.camera, icon: 'camera' as const, onPress: () => void addFromCamera() },
+    ];
+    if (anchor && anchor.width > 0) {
+      overlay.openMenu(items, anchor.y, { anchorX: anchor.x, anchorHeight: anchor.height });
+      return;
+    }
+    gridAnchor.current?.measureInWindow((x: number, y: number, _w: number, h: number) => {
+      overlay.openMenu(items, y, { anchorX: x, anchorHeight: h });
     });
   };
 
@@ -295,10 +298,11 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
 
   const onMore = () => {
     if (!saved) return;
-    gridAnchor.current?.measureInWindow((_x: number, y: number, _w: number, _h: number) => {
+    moreAnchor.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
       overlay.openMenu(
         [{ label: moodCopy.delete, icon: 'trash', destructive: true, onPress: () => removeSaved(saved) }],
-        y + 20,
+        y,
+        { anchorHeight: h },
       );
     });
   };
@@ -317,7 +321,11 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
           {title}
         </AppText>
         <View style={[styles.titleSide, styles.titleRight]}>
-          {saved ? <RoundIconButton icon="more" label={moodCopy.more} onPress={onMore} /> : null}
+          {saved ? (
+            <View ref={moreAnchor} collapsable={false}>
+              <RoundIconButton icon="more" label={moodCopy.more} onPress={onMore} />
+            </View>
+          ) : null}
           <Pressable accessibilityRole="button" hitSlop={8} disabled={!canSave} onPress={save}>
             <AppText variant="title3" tone={canSave ? 'link' : 'muted'}>
               {moodCopy.save}

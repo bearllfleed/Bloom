@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#3F2A33" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M20 20h24c8 0 13 6 14 17 .7 7-3.5 12-8.5 11-3.5-.7-5.5-4-8.5-6H23c-3 2-5 5.3-8.5 6-5 1-9.2-4-8.5-11 1-11 6-17 14-17z" fill="#C6A2FF" stroke="none"/>
+  <path d="M44 20c8 0 13 6 14 17 .7 7-3.5 12-8.5 11-2.2-.4-3.8-1.8-5.5-3.4 4.2-.8 7-4.8 6.5-10.6-.6-7-3.5-11.8-7.5-14z" fill="#A27BEA" stroke="none"/>
+  <path d="M20 20h24c8 0 13 6 14 17 .7 7-3.5 12-8.5 11-3.5-.7-5.5-4-8.5-6H23c-3 2-5 5.3-8.5 6-5 1-9.2-4-8.5-11 1-11 6-17 14-17z"/>
+  <path d="M18 32h8M22 28v8" stroke="#FFFFFF" stroke-width="3.2"/>
+  <circle cx="43" cy="29" r="2.5" fill="#FFD66B" stroke-width="1.8"/>
+  <circle cx="48" cy="34" r="2.5" fill="#FF8FB8" stroke-width="1.8"/>
+  <circle cx="38" cy="34" r="2.5" fill="#7EDCC2" stroke-width="1.8"/>
+  <circle cx="43" cy="39" r="2.5" fill="#8FD0FF" stroke-width="1.8"/>
+  <path d="M29 24.5h6" stroke="#FFFFFF" stroke-width="2.2"/>
+  <g data-part="sparkle-a" data-origin="32 11">
+    <path d="M32 6.5c.6 2.9 1.6 3.9 4.5 4.5-2.9.6-3.9 1.6-4.5 4.5-.6-2.9-1.6-3.9-4.5-4.5 2.9-.6 3.9-1.6 4.5-4.5z" fill="#FFD66B" stroke-width="1.8"/>
+  </g>
+</svg>

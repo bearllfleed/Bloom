@@ -2,13 +2,14 @@
  * 日历日期格（设计规范第 8 节）：上方日期数字，下方花朵标记。
  * 状态：普通 / 今天（描边）/ 选中（莓果底）/ 非本月（淡色）/ 未来（不显示标记）。
  */
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { SharedValue } from 'react-native-reanimated';
 
 import type { FlowerMark as FlowerMarkKind } from '@/domain/stats';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { ON_PROJECT_COLOR, radius } from '@/ui/tokens';
+import { radius } from '@/ui/tokens';
 
 import { AppText } from './AppText';
 import { BloomingFlower } from './BloomingFlower';
@@ -32,7 +33,7 @@ export interface DayCellProps {
 export const DAY_CELL_WIDTH = 44;
 export const DAY_CELL_HEIGHT = 52;
 
-export function DayCell({
+export const DayCell = memo(function DayCell({
   day,
   mark,
   isToday = false,
@@ -46,7 +47,7 @@ export function DayCell({
 }: DayCellProps) {
   const { colors } = useTheme();
   const numberColor = isSelected
-    ? ON_PROJECT_COLOR
+    ? colors.onPrimary
     : isOutsideMonth
       ? colors.hairline
       : isToday
@@ -64,7 +65,7 @@ export function DayCell({
       style={[
         styles.cell,
         isSelected && { backgroundColor: colors.accent },
-        isToday && !isSelected && { borderWidth: 2, borderColor: colors.accent },
+        isToday && !isSelected && { borderWidth: 1.5, borderColor: colors.accent },
       ]}
     >
       <AppText variant="numberM" color={numberColor} style={styles.number}>
@@ -74,16 +75,16 @@ export function DayCell({
         {bloomGrowth && !isFuture ? (
           <BloomingFlower
             size={14}
-            petal={isSelected ? '#FFFFFF' : (flowerColor ?? colors.accent)}
+            petal={isSelected ? colors.onPrimary : (flowerColor ?? colors.accent)}
             growth={bloomGrowth}
           />
         ) : (
-          <FlowerMark mark={isFuture ? 'none' : mark} size={14} color={isSelected ? '#FFFFFF' : flowerColor} />
+          <FlowerMark mark={isFuture ? 'none' : mark} size={14} color={isSelected ? colors.onPrimary : flowerColor} />
         )}
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cell: {

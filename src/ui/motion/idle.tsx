@@ -32,6 +32,11 @@ export function useAppActive(): boolean {
   return useSyncExternalStore(subscribeAppState, isAppActive, isAppActive);
 }
 
+/** 当前所在页面是否在前台聚焦（导航外默认为 true） */
+export function useScreenActive(): boolean {
+  return use(ScreenActiveContext);
+}
+
 /** 此刻是否可以播放待机循环动画 */
 export function useIdleMotion(): boolean {
   const reduced = useMotionReduced();

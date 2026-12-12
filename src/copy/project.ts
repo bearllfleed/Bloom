@@ -1,26 +1,26 @@
 /**
- * 创建/编辑项目、频率与时长面板、图标选择、我的项目、项目详情、确认框（附录 C 第 7、8、12 节）。
+ * 创建/编辑项目、频率与时长面板、图标选择、我的项目、项目详情、确认框。
  */
 
 export const formCopy = {
-  newTitle: '新的小目标',
+  newTitle: '新建项目',
   editTitle: (name: string) => `编辑「${name}」`,
   namePlaceholder: '想坚持做点什么',
-  nameEmpty: '先给它起个名字吧',
+  nameEmpty: '请先输入项目名称',
   nameMax: 20,
-  changeIcon: '换个图标',
+  changeIcon: '更换图标',
   frequency: '打卡频率',
   startDate: '开始日期',
-  duration: '坚持多久',
+  duration: '坚持周期',
   motto: '给自己的一句话',
   mottoMax: 40,
   shuffle: '换一句',
   note: '打卡时记录成绩',
-  create: '种下它',
+  create: '创建项目',
   save: '保存',
   ruleChangeHint: '从今天起按新频率计算',
   earliestRecord: (dateLabel: string) => `最早的记录在 ${dateLabel}`,
-  graduatedLocked: '毕业后不能再改啦',
+  graduatedLocked: '已毕业的项目不支持修改',
   close: '关闭',
 } as const;
 
@@ -42,40 +42,40 @@ export const frequencyCopy = {
   customUnitTitle: '自定义单位',
   customUnitMax: 2,
   needOneDay: '至少选一天',
-  monthEnd: '没有这一天的月份，会在当月最后一天打卡',
-  done: '好的',
+  monthEnd: '没有这一天的月份，会在当月最后一天顺延',
+  done: '确定',
 } as const;
 
 export const UNIT_OPTIONS = ['次', '杯', '页', '组', '个', '遍'] as const;
 
 export const scheduleCopy = {
   startTitle: '从哪天开始',
-  durationTitle: '坚持多久',
+  durationTitle: '坚持周期',
   today: '今天',
   tomorrow: '明天',
   nextMonday: '下周一',
   pickDate: '选日期',
   pickEnd: '选截止日期',
-  passed: '已经过去啦',
-  tooFar: '最多只能提前 1 年哦',
-  done: '好的',
+  passed: '这个日期已经过去了',
+  tooFar: '最多提前 1 年',
+  done: '确定',
 } as const;
 
 export const iconPickerCopy = {
   search: '搜索，如 跑步',
   recent: '最近',
   recentTitle: '最近使用',
-  empty: '没找到，换个词试试',
+  empty: '没有找到相关图标',
 } as const;
 
 export const confirmCopy = {
-  discardTitle: '放弃这次编辑吗',
+  discardTitle: '放弃本次编辑？',
   discardConfirm: '放弃',
   discardCancel: '继续编辑',
   deleteTitle: (name: string) => `删除「${name}」？`,
   deleteMessage: (n: number) => `会同时删除 ${n} 条打卡记录`,
   deleteConfirm: '删除',
-  deleteCancel: '再想想',
+  deleteCancel: '取消',
 } as const;
 
 export const projectsCopy = {
@@ -85,10 +85,10 @@ export const projectsCopy = {
   groupActive: '进行中',
   groupPaused: '已暂停',
   groupGraduated: '已毕业',
-  emptyActive: '种下第一颗种子',
-  emptyActiveAction: '去种花',
-  emptyPaused: '没有在休息的项目',
-  emptyGraduated: '坚持到截止日期，就能在这里拿到毕业证书',
+  emptyActive: '还没有进行中的项目',
+  emptyActiveAction: '新建项目',
+  emptyPaused: '没有暂停中的项目',
+  emptyGraduated: '完成有截止日期的项目后，会在这里留存结业记录',
   monthDone: '本月完成',
   streak: '当前连续',
   bestStreak: '最长连续',
@@ -99,7 +99,7 @@ export const projectsCopy = {
   startsIn: (n: number) => `${n} 天后`,
   startsOn: (date: string) => `${date} 开始`,
   pausedFor: (n: number) => `已暂停 ${n} 天`,
-  pausedTomorrow: '明天起休息',
+  pausedTomorrow: '明天起暂停',
   graduatedRibbon: '已毕业',
   journey: (day: number, total: number) => `第 ${day}/${total} 天`,
   edit: '编辑',
@@ -112,7 +112,7 @@ export const detailCopy = {
   more: '更多',
   recent: '最近打卡',
   seeAll: '查看全部',
-  noRecent: '还没有打卡，今天种下第一朵花吧',
+  noRecent: '还没有打卡记录，今天就可以开始',
   checkIn: '打卡',
   checkAgain: '再打一次',
   completed: (done: number, target: number) => `已完成 ${done}/${target}`,
@@ -124,11 +124,11 @@ export const historyCopy = {
   title: '打卡记录',
   all: '全部',
   monthTitle: (label: string, n: number) => `${label} · 共 ${n} 次`,
-  empty: '还没有打卡记录，去今天种下第一朵花吧',
+  empty: '还没有打卡记录，去今日页完成第一次打卡',
   emptyAction: '去打卡',
   emptyFiltered: '这个项目还没有记录',
   delete: '删除',
-  detailTitle: '这条记录',
+  detailTitle: '记录详情',
   project: '项目',
   belongsTo: '归属日期',
   checkedAt: '打卡时间',
@@ -142,13 +142,13 @@ export const historyCopy = {
 } as const;
 
 export const meCopy = {
-  companion: (n: number) => `陪伴你的第 ${n} 天`,
-  noNickname: '还没有名字',
+  companion: (n: number) => `已使用 ${n} 天`,
+  noNickname: '未设置昵称',
   edit: '编辑',
-  editTitle: '我的资料',
-  nicknamePlaceholder: '怎么称呼你呢',
+  editTitle: '个人资料',
+  nicknamePlaceholder: '怎么称呼你',
   nicknameMax: 10,
-  avatar: '选个头像',
+  avatar: '选择头像',
   save: '保存',
   history: '打卡记录',
   about: '关于 Bloom',
@@ -156,14 +156,14 @@ export const meCopy = {
 } as const;
 
 export const welcomeCopy = {
-  title: '你好呀，我是朵朵',
-  message: '以后由我陪你，一天开一朵小花',
-  placeholder: '怎么称呼你呢',
-  start: '开始种花',
+  title: '欢迎使用 Bloom',
+  message: '陪你温和而稳定地建立日常节奏',
+  placeholder: '怎么称呼你',
+  start: '开始使用',
 } as const;
 
 export const changelogCopy = {
-  title: '这次更新了什么',
-  ok: '知道啦',
+  title: '更新说明',
+  ok: '知道了',
   entry: '更新说明',
 } as const;

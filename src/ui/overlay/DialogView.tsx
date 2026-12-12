@@ -1,5 +1,5 @@
 /**
- * 确认框（设计规范第 8 节）：居中卡片，朵朵小表情 + 标题 + 一句说明 + 两个按钮。
+ * 确认框：居中卡片，标题 + 说明 + 两个操作按钮（已移除插画）。
  * 危险操作的确认按钮用危险色文字；点遮罩等同"取消"。
  */
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -8,7 +8,6 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { overlay, type DialogSpec } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, space, spring } from '@/ui/tokens';
@@ -40,7 +39,6 @@ export function DialogView({ dialog }: { dialog: DialogSpec }) {
         accessibilityViewIsModal
         style={[styles.card, { backgroundColor: colors.card }]}
       >
-        <Duoduo size={72} mood={dialog.destructive ? 'puzzled' : 'expectant'} />
         <AppText variant="title3" align="center">
           {dialog.title}
         </AppText>

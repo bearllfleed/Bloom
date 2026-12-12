@@ -1,7 +1,6 @@
 /**
- * 完美日庆祝（M05）：24 片花瓣从屏幕上方左右摇摆飘落，顶部滑下横幅"今天的花全开啦"。
+ * 全部完成庆祝：克制的几何彩点飘落 + 顶部浮动横幅（已去花瓣与花朵主调）。
  * 横幅 4 秒后自动收起，点一下或上滑可提前关闭。减弱动态时只显示横幅。
- * 第 3 期 3-7：横幅上的"记下心情"跳到当天整体心情编辑页，不自动弹出编辑页。
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -34,10 +33,10 @@ import { inset, radius, shadow, spring } from '@/ui/tokens';
 
 import { useCelebration } from './celebration';
 
-const PETAL_COUNT = 24;
-const RAIN_MS = 1600;
+const PETAL_COUNT = 18;
+const RAIN_MS = 1400;
 const BANNER_MS = 4000;
-const PETAL_COLORS = ['#FF8FB8', '#FFC7DB', '#FFD66B', '#FFA3C3', '#C6A2FF'];
+const PETAL_COLORS = ['#2F6F5E', '#6BC4A8', '#DBB556', '#68A4CC', '#86B36B'];
 
 function Petal({ index, width, height }: { index: number; width: number; height: number }) {
   const fall = useSharedValue(0);
@@ -73,10 +72,9 @@ function Petal({ index, width, height }: { index: number; width: number; height:
     <Animated.View style={[styles.petal, style]}>
       <View
         style={{
-          width: seed.size,
-          height: seed.size,
-          borderTopLeftRadius: seed.size,
-          borderBottomRightRadius: seed.size,
+          width: seed.size * 0.7,
+          height: seed.size * 0.7,
+          borderRadius: seed.size * 0.35,
           backgroundColor: PETAL_COLORS[index % PETAL_COLORS.length],
         }}
       />

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync, type INode } from 'svgson';
 
-import { accent, berry, ink, night, paper, semantic } from '../src/ui/tokens/palette';
+import { accent, ink, night, paper, sage, semantic } from '../src/ui/tokens/palette';
 import { projectColors } from '../src/ui/tokens/projectColors';
 
 export const ROOT = path.resolve(__dirname, '..');
@@ -36,16 +36,72 @@ export const FORBIDDEN_TAGS = new Set([
 
 export const COLOR_ATTRS = ['fill', 'stroke', 'stop-color'] as const;
 
-/** 允许出现在 SVG 里的颜色：色板 + 项目色 + 白色 */
+/** 既有项目 SVG 使用的色板（保留兼容已有 43 个贴纸图标） */
+const LEGACY_SVG_COLORS = [
+  '#3F2A33',
+  '#7A6470',
+  '#B3A2AA',
+  '#E9DFE3',
+  '#F5EEF1',
+  '#FFF8F3',
+  '#FBF3EE',
+  '#FFC7DB',
+  '#FFA3C3',
+  '#FF7BA9',
+  '#F0588F',
+  '#C93D72',
+  '#FFD66B',
+  '#7EDCC2',
+  '#8FD0FF',
+  '#C6A2FF',
+  '#2FB38E',
+  '#F5A623',
+  '#F2555A',
+  '#FF8FB8',
+  '#E8669A',
+  '#FFE6F0',
+  '#FF8A8A',
+  '#E86464',
+  '#FFE5E3',
+  '#FFB088',
+  '#EE8A5E',
+  '#FFEDE2',
+  '#EBB53B',
+  '#FFF6D9',
+  '#A8DB7E',
+  '#7FBF52',
+  '#EEF8E2',
+  '#4DBF9F',
+  '#E1F7F0',
+  '#5DAFEA',
+  '#E3F3FF',
+  '#A3ADFF',
+  '#7A86EE',
+  '#E9EBFF',
+  '#A27BEA',
+  '#F2EAFF',
+  '#E2B8F0',
+  '#C690DA',
+  '#F8EDFC',
+  '#D8B79A',
+  '#B99273',
+  '#F6EDE4',
+  '#C9C3D6',
+  '#A49DB4',
+  '#F1EFF5',
+];
+
+/** 允许出现在 SVG 里的颜色：当前色板 + 项目色 + 既有兼容色板 + 白色 */
 export const ALLOWED_COLORS: ReadonlySet<string> = new Set(
   [
     ...Object.values(ink),
     ...Object.values(paper),
-    ...Object.values(berry),
+    ...Object.values(sage),
     ...Object.values(accent),
     ...Object.values(semantic).flatMap((s) => [s.graphic, s.text]),
     ...Object.values(night),
     ...Object.values(projectColors).flatMap((c) => [c.base, c.deep, c.tint]),
+    ...LEGACY_SVG_COLORS,
     '#FFFFFF',
   ].map((c) => c.toUpperCase()),
 );

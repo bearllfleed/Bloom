@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#3F2A33" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M23 24v-6a9 9 0 0 1 18 0v6" stroke-width="2.8"/>
+  <g data-part="leaf" data-origin="43 22">
+    <path d="M39 24c1-6 6-10 11-10-1 6-5 10-11 10z" fill="#7FBF52"/>
+  </g>
+  <path d="M14 23h36l3 27a5 5 0 0 1-5 5H16a5 5 0 0 1-5-5z" fill="#A8DB7E" stroke="none"/>
+  <path d="M43 23h7l3 27a5 5 0 0 1-5 5h-5l1-32z" fill="#7FBF52" stroke="none"/>
+  <path d="M14 23h36l3 27a5 5 0 0 1-5 5H16a5 5 0 0 1-5-5z"/>
+  <circle cx="24" cy="30" r="2" fill="#3F2A33" stroke="none"/>
+  <circle cx="40" cy="30" r="2" fill="#3F2A33" stroke="none"/>
+  <path d="M17.5 34l-.8 8" stroke="#FFFFFF" stroke-width="2.5"/>
+  <circle cx="16.5" cy="45.5" r="1.2" fill="#FFFFFF" stroke="none"/>
+  <rect x="26" y="37" width="12" height="8" rx="3" fill="#EEF8E2" stroke-width="2"/>
+  <g data-part="sparkle-a" data-origin="12 14">
+    <path d="M12 9.5c.6 2.9 1.6 3.9 4.5 4.5-2.9.6-3.9 1.6-4.5 4.5-.6-2.9-1.6-3.9-4.5-4.5 2.9-.6 3.9-1.6 4.5-4.5z" fill="#FFD66B" stroke-width="1.8"/>
+  </g>
+</svg>

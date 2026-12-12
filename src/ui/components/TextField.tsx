@@ -109,7 +109,7 @@ export function TextField({
 const styles = StyleSheet.create({
   box: {
     borderRadius: radius.input,
-    borderWidth: 2,
+    borderWidth: 1.5,
     paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: 'row',

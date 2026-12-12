@@ -18,7 +18,7 @@ if (outputDirIndex >= 0 && !process.argv[outputDirIndex + 1]) {
 }
 const outputDir =
   outputDirIndex >= 0 ? path.resolve(process.argv[outputDirIndex + 1]) : path.join(root, 'assets/images');
-const cream = '#FFF8F3';
+const cream = '#F5F6F4';
 const white = '#FFFFFF';
 const maxOutputDimension = 1024;
 const contentScale = 1.2;

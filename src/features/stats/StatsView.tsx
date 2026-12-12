@@ -2,9 +2,10 @@
  * 统计页：总览、月、年。没有记录时请人先去打卡。
  */
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, G, Rect } from 'react-native-svg';
 
 import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMonth, weekdayChar } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
@@ -101,9 +102,19 @@ export function StatsView() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('overview');
+  const [mounted, setMounted] = useState<Record<Tab, boolean>>({ overview: true, month: false, year: false });
   const weekStart = usePrefs((s) => s.weekStart);
   const bounds = useLiveQuery(statsBounds, [weekStart], ['projects', 'checkins', 'clock']);
   const startStatsTrace = useCommitPerfTrace('interaction.stats', tab);
+
+  const handleTabChange = useCallback(
+    (next: Tab) => {
+      startStatsTrace();
+      setMounted((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+      setTab(next);
+    },
+    [startStatsTrace],
+  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -132,21 +143,31 @@ export function StatsView() {
               { value: 'year', label: statsCopy.year },
             ]}
             value={tab}
-            onChange={(next) => {
-              startStatsTrace();
-              setTab(next);
-            }}
+            onChange={handleTabChange}
           />
-          {tab === 'overview' ? <Overview /> : null}
-          {tab === 'month' ? <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} /> : null}
-          {tab === 'year' ? <YearPanel today={bounds.today} min={bounds.min} /> : null}
+          {mounted.overview ? (
+            <View style={tab === 'overview' ? undefined : styles.hidden}>
+              <Overview />
+            </View>
+          ) : null}
+          {mounted.month ? (
+            <View style={tab === 'month' ? undefined : styles.hidden}>
+              <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} />
+            </View>
+          ) : null}
+          {mounted.year ? (
+            <View style={tab === 'year' ? undefined : styles.hidden}>
+              <YearPanel today={bounds.today} min={bounds.min} />
+            </View>
+          ) : null}
         </ScrollView>
       )}
     </View>
   );
 }
 
-function Overview() {
+const Overview = memo(function Overview() {
+  const { colors } = useTheme();
   const weekStart = usePrefs((s) => s.weekStart);
   const data = useLiveQuery(getStatsOverview, [weekStart], ['projects', 'checkins', 'clock']);
   const { year } = parseLocalDate(data.today);
@@ -203,7 +224,9 @@ function Overview() {
               style={styles.barCol}
               onPress={() => setCaption(statsCopy.weekPoint(point.week, point.count))}
             >
-              <View style={[styles.bar, { height: 8 + (point.count / maxWeek) * 72 }]} />
+              <View
+                style={[styles.bar, { height: 8 + (point.count / maxWeek) * 72, backgroundColor: colors.accentSoft }]}
+              />
             </Pressable>
           ))}
         </View>
@@ -219,7 +242,15 @@ function Overview() {
                 const peak = index + 1 === data.habit!.peakWeekday;
                 return (
                   <View key={WEEKDAYS[index]} style={styles.barCol}>
-                    <View style={[styles.habitBar, { height: 8 + (count / max) * 56 }, peak && styles.habitPeak]} />
+                    <View
+                      style={[
+                        styles.habitBar,
+                        {
+                          height: 8 + (count / max) * 56,
+                          backgroundColor: peak ? colors.accent : colors.accentSoft,
+                        },
+                      ]}
+                    />
                     <AppText variant="micro" tone="muted">
                       {WEEKDAYS[index]}
                     </AppText>
@@ -239,52 +270,85 @@ function Overview() {
       </StickerCard>
     </View>
   );
-}
+});
 
-function YearHeat({ rows, onPick }: { rows: (HeatCell | null)[][]; onPick: (cell: HeatCell) => void }) {
-  const { scheme } = useTheme();
+const HEAT_GAP_X = 1;
+const HEAT_GAP_Y = 2;
+
+/** 单张 SVG 绘制全年 12×31 热力图，并用点击坐标反算对应日期（将 365+ 原生节点降为 1 个 SVG） */
+const YearHeat = memo(function YearHeat({
+  rows,
+  onPick,
+}: {
+  rows: (HeatCell | null)[][];
+  onPick: (cell: HeatCell) => void;
+}) {
+  const { scheme, colors: themeColors } = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.max(6, Math.floor((width - inset.page * 2 - 36 - 30) / 31));
-  const colors = heatColors[scheme];
+  const stepX = cell + HEAT_GAP_X;
+  const stepY = cell + HEAT_GAP_Y;
+  const gridWidth = 31 * stepX - HEAT_GAP_X;
+  const gridHeight = 12 * stepY - HEAT_GAP_Y;
+  const palette = heatColors[scheme];
+
   return (
-    <View style={styles.heat}>
-      {rows.map((row, month) => (
-        <View key={month} style={styles.heatRow}>
-          <AppText variant="micro" tone="muted" style={styles.monthLabel}>
-            {month + 1}月
-          </AppText>
-          {row.map((item, day) => {
-            if (!item) return <View key={day} style={{ width: cell, height: cell }} />;
-            const perfect = item.perfect;
+    <View style={styles.heatWrap}>
+      <View style={styles.monthLabels}>
+        {rows.map((_, month) => (
+          <View key={month} style={[styles.monthLabelBox, { height: stepY }]}>
+            <AppText variant="micro" tone="muted" style={styles.monthLabel}>
+              {month + 1}月
+            </AppText>
+          </View>
+        ))}
+      </View>
+      <Pressable
+        onPress={(event) => {
+          const { locationX, locationY } = event.nativeEvent;
+          const monthIdx = Math.floor(locationY / stepY);
+          const dayIdx = Math.floor(locationX / stepX);
+          const item = rows[monthIdx]?.[dayIdx];
+          if (item) onPick(item);
+        }}
+      >
+        <Svg width={gridWidth} height={gridHeight}>
+          {rows.map((row, month) => {
+            const y = month * stepY;
             return (
-              <Pressable
-                key={item.date}
-                onPress={() => onPick(item)}
-                style={[
-                  styles.heatCell,
-                  {
-                    width: cell,
-                    height: cell,
-                    backgroundColor: item.level === null ? 'transparent' : colors[item.level],
-                  },
-                ]}
-              >
-                {perfect ? <FlowerMark mark="bloom" size={cell} /> : null}
-              </Pressable>
+              <G key={month}>
+                {row.map((item, day) => {
+                  if (!item || item.level === null) return null;
+                  const x = day * stepX;
+                  return (
+                    <G key={item.date}>
+                      <Rect x={x} y={y} width={cell} height={cell} rx={2} fill={palette[item.level]} />
+                      {item.perfect ? (
+                        <Circle
+                          cx={x + cell / 2}
+                          cy={y + cell / 2}
+                          r={Math.max(1.6, cell * 0.22)}
+                          fill={themeColors.onPrimary}
+                        />
+                      ) : null}
+                    </G>
+                  );
+                })}
+              </G>
             );
           })}
-        </View>
-      ))}
+        </Svg>
+      </Pressable>
     </View>
   );
-}
+});
 
 function LegendDot({ level }: { level: number }) {
   const { scheme } = useTheme();
   return <View style={[styles.legendDot, { backgroundColor: heatColors[scheme][level] }]} />;
 }
 
-function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today: LocalDate }) {
+const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today: LocalDate }) {
   const [month, setMonth] = useState(startOfMonth(today));
   const weekStart = usePrefs((s) => s.weekStart);
   const { stats, cells } = useLiveQuery(
@@ -377,9 +441,9 @@ function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today
       ) : null}
     </View>
   );
-}
+});
 
-function YearPanel({ today, min }: { today: LocalDate; min: LocalDate }) {
+const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; min: LocalDate }) {
   const [year, setYear] = useState(parseLocalDate(today).year);
   const weekStart = usePrefs((s) => s.weekStart);
   const { stats, heat } = useLiveQuery(
@@ -432,14 +496,15 @@ function YearPanel({ today, min }: { today: LocalDate; min: LocalDate }) {
       </StickerCard>
       <Ranking items={stats.ranking} />
       <StickerCard>
-        <AppText variant="title3">{year} 的花园</AppText>
+        <AppText variant="title3">{year} 年度热力</AppText>
         <YearHeat rows={heat} onPick={() => undefined} />
       </StickerCard>
     </View>
   );
-}
+});
 
 function Ranking({ items }: { items: { id: string; name: string; iconId: string; colorId: string; rate: number }[] }) {
+  const { colors } = useTheme();
   if (items.length === 0) return null;
   return (
     <StickerCard>
@@ -453,7 +518,7 @@ function Ranking({ items }: { items: { id: string; name: string; iconId: string;
               <AppText variant="callout" numberOfLines={1}>
                 {item.name}
               </AppText>
-              <View style={styles.track}>
+              <View style={[styles.track, { backgroundColor: colors.weak }]}>
                 <View
                   style={[styles.fill, { width: `${Math.round(item.rate * 100)}%`, backgroundColor: color.deep }]}
                 />
@@ -503,17 +568,17 @@ const styles = StyleSheet.create({
   content: { padding: inset.page, gap: space.lg, paddingBottom: space.giant },
   stack: { gap: space.lg },
   tiles: { flexDirection: 'row', gap: space.sm },
-  heat: { gap: 2, marginTop: space.sm },
-  heatRow: { flexDirection: 'row', alignItems: 'center', gap: 1 },
-  monthLabel: { width: 28 },
-  heatCell: { borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
+  hidden: { display: 'none' },
+  heatWrap: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.sm },
+  monthLabels: { width: 28 },
+  monthLabelBox: { justifyContent: 'center' },
+  monthLabel: { width: 28, fontSize: 10, lineHeight: 12 },
   legend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: space.sm },
   legendDot: { width: 8, height: 8, borderRadius: 2 },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 100, marginTop: space.sm },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
-  bar: { width: 8, borderRadius: 4, backgroundColor: '#FFB3CF' },
-  habitBar: { width: 8, borderRadius: 4, backgroundColor: '#FFD9E7' },
-  habitPeak: { backgroundColor: '#FF7BA9' },
+  bar: { width: 8, borderRadius: 4 },
+  habitBar: { width: 8, borderRadius: 4 },
   yearBar: { width: 10, borderRadius: 4 },
   switcher: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   weekHead: { flexDirection: 'row', flexWrap: 'wrap' },
@@ -523,7 +588,7 @@ const styles = StyleSheet.create({
   rateTile: { flex: 1, gap: 2 },
   rank: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
   rankBody: { flex: 1, gap: 4 },
-  track: { height: 6, borderRadius: radius.small, backgroundColor: '#F5EEF1', overflow: 'hidden' },
+  track: { height: 6, borderRadius: radius.small, overflow: 'hidden' },
   fill: { height: 6, borderRadius: radius.small },
   dayList: { gap: space.sm, paddingBottom: space.md },
   dayMoodRow: {

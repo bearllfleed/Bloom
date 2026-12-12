@@ -1,6 +1,6 @@
 /**
  * 创建/编辑表单的草稿：默认值、模板预填、从已有项目带出、是否有改动。
- * 默认值见第 1 期 1-3：每天 1 次、今天开始、一直坚持、小花图标、草莓色、随机鼓励语、不记成绩、单位"次"。
+ * 默认值：每天 1 次、今天开始、一直坚持、星星图标、鼠尾草色、随机鼓励语、不记成绩、单位"次"。
  */
 import { addDays, diffDays } from '@/domain/date';
 import { endDateForPreset, isSameRule, type DurationPreset } from '@/domain/project';
@@ -19,8 +19,8 @@ const REMINDER_DEFAULTS = {
 export function defaultDraft(today: string): ProjectDraft {
   return {
     name: '',
-    iconId: 'collect/flower',
-    colorId: 'strawberry',
+    iconId: 'collect/star',
+    colorId: 'mint',
     motto: randomEncouragement(),
     unit: '次',
     noteEnabled: false,

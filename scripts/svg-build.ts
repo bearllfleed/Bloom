@@ -101,14 +101,23 @@ function buildUiIcon(asset: SvgAsset): { name: string; code: string } {
   const body = tree.children
     .map((child) =>
       emitNode(child, (node, children) => {
-        const isAccent = node.attributes.class === 'accent';
+        const cls = node.attributes.class;
+        const isAccent = cls === 'accent';
+        const isCutout = cls === 'cutout';
+        const isActiveOnly = cls === 'active';
+        const isInactiveOnly = cls === 'inactive';
         const attrs = convertAttrs(node, (key, value) => {
           if (value === 'currentColor') return '{color}';
           if (isAccent && key === 'fill') return `{accent ?? ${JSON.stringify(value)}}`;
+          if (isCutout && (key === 'fill' || key === 'stroke') && value !== 'none') {
+            return `{accent ?? ${JSON.stringify(value)}}`;
+          }
           return value;
         });
         const el = element(node.name, attrs, children);
-        return isAccent ? `{active ? ${el} : null}` : el;
+        if (isAccent || isActiveOnly) return `{active ? ${el} : null}`;
+        if (isInactiveOnly) return `{!active ? ${el} : null}`;
+        return el;
       }),
     )
     .join('\n      ');

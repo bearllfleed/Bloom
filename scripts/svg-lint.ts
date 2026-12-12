@@ -64,12 +64,13 @@ function lintAsset(asset: SvgAsset) {
       const value = node.attributes[attr];
       if (value !== undefined) checkColor(asset, attr, value);
     }
-    const isAccent = node.attributes.class === 'accent';
+    const cls = node.attributes.class;
+    const isAccent = cls === 'accent' || cls === 'cutout';
     if (asset.kind === 'ui' && node !== root && !isAccent) {
       for (const attr of ['fill', 'stroke'] as const) {
         const value = node.attributes[attr];
         if (value && value !== 'none' && value !== 'currentColor') {
-          report(asset, `界面图标中只有 class="accent" 的形状可以有自定义颜色（发现 ${attr}="${value}"）`);
+          report(asset, `界面图标中只有 class="accent" / "cutout" 的形状可以有自定义颜色（发现 ${attr}="${value}"）`);
         }
       }
     }

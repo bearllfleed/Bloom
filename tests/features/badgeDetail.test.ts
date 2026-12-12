@@ -16,8 +16,8 @@ describe('徽章详情', () => {
       unlockedAt: new Date(2026, 10, 22, 10, 0).getTime(),
       reason: '早睡',
     });
-    expect(info.name).toBe('一周花开');
-    expect(info.seriesLine).toBe('小花 · 连续绽放系列');
+    expect(info.name).toBe('一周连胜');
+    expect(info.seriesLine).toBe('进阶 · 连续坚持系列');
     expect(info.earnedLine).toBe('11月22日 因「早睡」获得');
     expect(info.remaining).toBeNull();
     expect(info.ratio).toBeNull();
@@ -49,7 +49,7 @@ describe('徽章详情', () => {
       unlockedAt: new Date(2027, 0, 1).getTime(),
       reason: null,
     });
-    expect(info.name).toBe('新年第一朵花');
+    expect(info.name).toBe('新年首日');
     expect(info.condition).toBe('1月1日 完成打卡');
     expect(info.earnedLine).toBe('1月1日');
   });

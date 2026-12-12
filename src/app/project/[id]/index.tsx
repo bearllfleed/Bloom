@@ -131,10 +131,10 @@ export default function ProjectDetailScreen() {
           <View style={[styles.head, { backgroundColor: color.base }]}>
             <ProjectIcon id={project.iconId} size={64} sticker idle />
             <View style={styles.headText}>
-              <AppText variant="title2" color="#3F2A33" numberOfLines={1}>
+              <AppText variant="title2" color={color.onBase} numberOfLines={1}>
                 {project.name}
               </AppText>
-              <AppText variant="caption" color="#3F2A33" numberOfLines={2}>
+              <AppText variant="caption" color={color.onBase} numberOfLines={2}>
                 {project.motto ? `${project.motto} · ${summary.ruleText}` : summary.ruleText}
               </AppText>
             </View>

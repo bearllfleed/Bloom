@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#3F2A33" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g data-part="wave" data-origin="30 32">
+    <path d="M10 26h26a6 6 0 1 0-6-6" stroke="#4DBF9F" stroke-width="5"/>
+    <path d="M10 26h26a6 6 0 1 0-6-6" stroke="#3F2A33" stroke-width="2.5"/>
+    <path d="M8 35h37a6.5 6.5 0 1 1-6.5 6.5" stroke="#7EDCC2" stroke-width="5"/>
+    <path d="M8 35h37a6.5 6.5 0 1 1-6.5 6.5" stroke="#3F2A33" stroke-width="2.5"/>
+    <path d="M13 44h18a4.5 4.5 0 1 1-4.5 4.5" stroke="#4DBF9F" stroke-width="4.5"/>
+    <path d="M13 44h18a4.5 4.5 0 1 1-4.5 4.5" stroke="#3F2A33" stroke-width="2.5"/>
+  </g>
+  <g data-part="leaf" data-origin="48 19">
+    <path d="M43 23c1-6 6-10 12-10-1 6-5 11-12 10z" fill="#A8DB7E"/>
+    <path d="M45 21l6-5" stroke="#7FBF52" stroke-width="1.6"/>
+  </g>
+  <g data-part="sparkle-a" data-origin="15 15">
+    <path d="M15 11c.5 2.4 1.4 3.3 4 4-2.6.5-3.5 1.4-4 4-.5-2.6-1.4-3.5-4-4 2.6-.7 3.5-1.6 4-4z" fill="#FFD66B" stroke-width="1.6"/>
+  </g>
+</svg>

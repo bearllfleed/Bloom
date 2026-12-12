@@ -35,9 +35,9 @@ jest.mock('react', () => {
     },
   };
 });
-jest.mock('@expo-google-fonts/fredoka', () => ({
-  Fredoka_500Medium: {},
-  Fredoka_600SemiBold: {},
+jest.mock('@expo-google-fonts/inter', () => ({
+  Inter_500Medium: {},
+  Inter_600SemiBold: {},
   useFonts: () => [mockFontsLoaded, mockFontError],
 }));
 jest.mock('expo-router', () => {

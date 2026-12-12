@@ -29,8 +29,8 @@ describe('成就展示', () => {
   });
 
   it('隐藏徽章未获得时完全遮蔽名称', () => {
-    expect(badgeDisplayName({ id: 'A68', name: '新年第一朵花', hidden: true }, false)).toBe('神秘徽章');
-    expect(badgeDisplayName({ id: 'A68', name: '新年第一朵花', hidden: true }, true)).toBe('新年第一朵花');
+    expect(badgeDisplayName({ id: 'A68', name: '新年首日', hidden: true }, false)).toBe('神秘徽章');
+    expect(badgeDisplayName({ id: 'A68', name: '新年首日', hidden: true }, true)).toBe('新年首日');
   });
 });
 

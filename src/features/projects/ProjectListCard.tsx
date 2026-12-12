@@ -1,12 +1,12 @@
 /**
- * 我的项目卡片（第 1 期 1-5）：项目色头部 + 破出头部的贴纸图标 + 右侧累计大数字，
- * 下方本月完成 / 当前连续 / 完成率，有截止日期时显示花藤进度，底行状态与开关。
+ * 我的项目卡片：项目色头部 + 贴纸图标 + 右侧累计大数字，
+ * 下方本月完成 / 当前连续 / 完成率，有截止日期时显示里程碑进度条，底行状态与开关。
  * - 未开始：大数字位置显示"3 天后"，无开关；
- * - 已暂停：整卡灰度、右上角睡觉的朵朵、"已暂停 5 天"，开关为关；
+ * - 已暂停：整卡灰度、右上角暂停角标、"已暂停 5 天"，开关为关；
  * - 已毕业：右上角缎带，底行起止日期与完成率，无开关。
  */
 import { useRouter } from 'expo-router';
-import { useRef, type ComponentRef } from 'react';
+import { memo, useRef, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { formatDotDate, formatDotMonthDay, formatMonthDay } from '@/domain/date';
@@ -18,8 +18,8 @@ import { CandySwitch } from '@/ui/components/CandySwitch';
 import { projectColorOf } from '@/ui/components/ProjectBadge';
 import { RollingNumber } from '@/ui/components/RollingNumber';
 import { StickerCard } from '@/ui/components/StickerCard';
+import { Icon } from '@/ui/icons/Icon';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, projectColors, space } from '@/ui/tokens';
 
@@ -48,7 +48,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
-/** 花藤进度：一根藤上长着叶子，已走过的部分为项目深色 */
+/** 里程碑进度条：已走过的部分为项目深色 */
 function Vine({ day, total, color, track }: { day: number; total: number; color: string; track: string }) {
   const ratio = total > 0 ? Math.min(1, day / total) : 0;
   return (
@@ -58,7 +58,7 @@ function Vine({ day, total, color, track }: { day: number; total: number; color:
         {[0.25, 0.5, 0.75].map((p) => (
           <View
             key={p}
-            style={[styles.leaf, { left: `${p * 100}%`, backgroundColor: ratio >= p ? '#7EDCC2' : track }]}
+            style={[styles.milestoneDot, { left: `${p * 100}%`, backgroundColor: ratio >= p ? color : track }]}
           />
         ))}
       </View>
@@ -69,7 +69,7 @@ function Vine({ day, total, color, track }: { day: number; total: number; color:
   );
 }
 
-export function ProjectListCard({ summary }: { summary: ProjectSummary }) {
+export const ProjectListCard = memo(function ProjectListCard({ summary }: { summary: ProjectSummary }) {
   const router = useRouter();
   const { colors } = useTheme();
   const anchor = useRef<ComponentRef<typeof View>>(null);
@@ -135,13 +135,16 @@ export function ProjectListCard({ summary }: { summary: ProjectSummary }) {
           <ProjectIcon id={project.iconId} size={56} sticker mono={paused} />
         </View>
         {paused ? (
-          <View style={styles.corner} pointerEvents="none">
-            <Duoduo size={52} mood="sleepy" pose="sleep" />
+          <View style={[styles.pausedTag, { backgroundColor: colors.card }]} pointerEvents="none">
+            <Icon name="moon" size={12} color={colors.textSecondary} />
+            <AppText variant="micro" tone="secondary">
+              {projectsCopy.groupPaused}
+            </AppText>
           </View>
         ) : null}
         {graduated ? (
           <View style={[styles.ribbon, { backgroundColor: colors.accent }]} pointerEvents="none">
-            <AppText variant="micro" color="#3F2A33">
+            <AppText variant="micro" color={colors.onPrimary}>
               {projectsCopy.graduatedRibbon}
             </AppText>
           </View>
@@ -198,12 +201,22 @@ export function ProjectListCard({ summary }: { summary: ProjectSummary }) {
       </StickerCard>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   band: { height: BAND },
   sticker: { position: 'absolute', left: inset.card, top: BAND - 28 },
-  corner: { position: 'absolute', right: 6, top: 0 },
+  pausedTag: {
+    position: 'absolute',
+    right: inset.card,
+    top: 10,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   ribbon: {
     position: 'absolute',
     right: -28,
@@ -222,14 +235,13 @@ const styles = StyleSheet.create({
   vineRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   vine: { flex: 1, height: 6, borderRadius: 3 },
   vineFill: { height: 6, borderRadius: 3 },
-  leaf: {
+  milestoneDot: {
     position: 'absolute',
-    top: -4,
-    width: 10,
-    height: 7,
-    borderTopLeftRadius: 7,
-    borderBottomRightRadius: 7,
-    marginLeft: -5,
+    top: -1,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: -4,
   },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   footerText: { flex: 1 },

@@ -1,45 +1,22 @@
 /**
- * 会生长的花（日历格完美日庆祝用）：growth 从 0 到 1，由 bloom.ts 的分段曲线驱动。
- * growth = 1 时画面与 FlowerGlyph（outlined）完全一致，播完直接换回静态花不会跳。
- * 14px 的格子里画不下茎和叶，所以只用 budProgress / petalProgress / centerProgress。
+ * 动画完成标记（日历格全天完成庆祝用）：growth 从 0 到 1，驱动圆环光晕与对勾圆徽弹入。
+ * 保持 BloomingFlower 导出名以兼容 DayCell。
  */
 import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, G } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
-import { budProgress, centerProgress, petalProgress } from '@/ui/motion/bloom';
-
-import { INK, LEMON, PETAL_CENTERS } from './FlowerMark';
+import { centerProgress, clamp01 } from '@/ui/motion/bloom';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-const CENTER = 12;
-const PETAL_R = 4.6;
-const CENTER_R = 3.2;
-
-interface PartProps {
-  growth: SharedValue<number>;
-  color: string;
-}
-
-/** 第 index 片花瓣：从花心位置长出来，沿径向移到自己的位置并变大 */
-function Petal({ index, growth, color }: PartProps & { index: number }) {
-  const [px, py] = PETAL_CENTERS[index];
-  const props = useAnimatedProps(() => {
-    const p = petalProgress(growth.value, index);
-    return { cx: CENTER + (px - CENTER) * p, cy: CENTER + (py - CENTER) * p, r: PETAL_R * p };
-  });
-  return <AnimatedCircle animatedProps={props} fill={color} />;
-}
-
-/** 花苞：先于花瓣出现，后面被花瓣和花心盖住 */
-function Bud({ growth, color }: PartProps) {
-  const props = useAnimatedProps(() => ({ r: CENTER_R * budProgress(growth.value) }));
-  return <AnimatedCircle animatedProps={props} cx={CENTER} cy={CENTER} fill={color} />;
-}
-
-function Center({ growth }: { growth: SharedValue<number> }) {
-  const props = useAnimatedProps(() => ({ r: CENTER_R * centerProgress(growth.value) }));
-  return <AnimatedCircle animatedProps={props} cx={CENTER} cy={CENTER} fill={LEMON} />;
+function isLightHex(hex: string): boolean {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return false;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 190;
 }
 
 export interface BloomingFlowerProps {
@@ -49,15 +26,36 @@ export interface BloomingFlowerProps {
 }
 
 export function BloomingFlower({ size, petal, growth }: BloomingFlowerProps) {
+  const checkColor = isLightHex(petal) ? '#2F6F5E' : '#FFFFFF';
+  const badgeProps = useAnimatedProps(() => {
+    const p = clamp01(growth.value * 1.45);
+    return { r: 9.5 * p };
+  });
+  const checkProps = useAnimatedProps(() => {
+    const p = centerProgress(growth.value);
+    return { opacity: p };
+  });
+  const haloProps = useAnimatedProps(() => {
+    const g = clamp01(growth.value);
+    return {
+      r: 8 + g * 3.5,
+      opacity: g > 0 && g < 1 ? (1 - g) * 0.45 : 0,
+    };
+  });
+
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G stroke={INK} strokeWidth={1.4}>
-        <Bud growth={growth} color={petal} />
-        {PETAL_CENTERS.map((_, i) => (
-          <Petal key={i} index={i} growth={growth} color={petal} />
-        ))}
-        <Center growth={growth} />
-      </G>
+      <AnimatedCircle animatedProps={haloProps} cx={12} cy={12} fill="none" stroke={petal} strokeWidth={1.6} />
+      <AnimatedCircle animatedProps={badgeProps} cx={12} cy={12} fill={petal} />
+      <AnimatedPath
+        animatedProps={checkProps}
+        d="M8.2 12.2l2.6 2.6 5-5.2"
+        fill="none"
+        stroke={checkColor}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }

@@ -5,7 +5,7 @@
  * - 快速点一下打开图片查看；按住 240ms 后拖动调整顺序，拖起时原位留浅色占位；
  * - 满 5 张隐藏"＋"。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -197,9 +197,16 @@ function PhotoCell({
   );
 }
 
+export interface AnchorRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface GridProps {
   tiles: readonly PhotoTile[];
-  onAdd: () => void;
+  onAdd: (anchor?: AnchorRect) => void;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
   onReorder: (from: number, to: number) => void;
@@ -211,6 +218,7 @@ export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOp
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   const [drag, setDrag] = useState<{ key: string; left: number; top: number } | null>(null);
+  const addAnchor = useRef<ComponentRef<typeof View>>(null);
   const dragLeft = useSharedValue(0);
   const dragTop = useSharedValue(0);
   const dragIndex = useSharedValue(0);
@@ -261,14 +269,22 @@ export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOp
           />
         ))}
         {tiles.length < MAX_MOOD_PHOTOS ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={moodCopy.pickPhoto}
-            onPress={onAdd}
-            style={[styles.add, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}
-          >
-            <Icon name="plus" size={26} color={colors.textMuted} />
-          </Pressable>
+          <View ref={addAnchor} collapsable={false}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={moodCopy.pickPhoto}
+              onPress={() => {
+                if (addAnchor.current) {
+                  addAnchor.current.measureInWindow((x, y, w, h) => onAdd({ x, y, width: w, height: h }));
+                } else {
+                  onAdd();
+                }
+              }}
+              style={[styles.add, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}
+            >
+              <Icon name="plus" size={26} color={colors.textMuted} />
+            </Pressable>
+          </View>
         ) : null}
       </View>
       {drag ? (

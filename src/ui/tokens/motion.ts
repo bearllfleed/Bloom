@@ -26,13 +26,13 @@ export const easing = {
 
 export const spring = {
   /** 按压 */
-  press: { damping: 18, stiffness: 420, mass: 0.6 },
-  /** 弹跳 */
-  bouncy: { damping: 11, stiffness: 260, mass: 1 },
+  press: { damping: 20, stiffness: 420, mass: 0.6 },
+  /** 弹跳（收敛阻尼，保留利落弹性） */
+  bouncy: { damping: 18, stiffness: 300, mass: 0.9 },
   /** 柔和 */
-  gentle: { damping: 20, stiffness: 180, mass: 1 },
+  gentle: { damping: 22, stiffness: 220, mass: 1 },
   /** 稳落：几乎无回弹，用于面板滑入等大位移 */
-  soft: { damping: 26, stiffness: 180, mass: 1 },
+  soft: { damping: 26, stiffness: 200, mass: 1 },
 } as const;
 
 /** 页面进入：淡入上移的距离与子元素间隔 */

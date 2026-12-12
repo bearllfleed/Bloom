@@ -11,8 +11,8 @@ export const tabLabels = {
 } as const;
 
 export const placeholderCopy = {
-  /** 第 0 期页签占位（仅开发期出现，第 1 期起替换为正式页面） */
-  comingSoon: '这里快要开花了',
+  /** 占位文案 */
+  comingSoon: '即将上线',
 } as const;
 
 export const trustCopy = {

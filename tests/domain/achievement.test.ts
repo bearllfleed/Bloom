@@ -85,7 +85,7 @@ describe('徽章定义表', () => {
   });
 
   test('按编号查找', () => {
-    expect(achievementById('A01')?.name).toBe('种下种子');
+    expect(achievementById('A01')?.name).toBe('迈出起点');
     expect(achievementById('A99')).toBeNull();
   });
 });
@@ -422,7 +422,7 @@ describe('结算计划', () => {
   const base = { owned: [] as OwnedUnlock[], now: NOW, dayEndHour: 0 as const, silent: false };
   const owned = (id: string, unlockedAt: number, reissue = false): OwnedUnlock => ({ id, unlockedAt, reissue });
 
-  test('新安装第一次创建项目并打卡：依次是种下种子、第一朵花', () => {
+  test('新安装第一次创建项目并打卡：依次是迈出起点、首次完成', () => {
     expect(planSettle({ ...base, metrics: { projectsCreated: 1, totalCheckins: 1 } })).toEqual({
       ids: ['A01', 'A02'],
       presentation: 'popup',

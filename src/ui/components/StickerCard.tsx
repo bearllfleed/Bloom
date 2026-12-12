@@ -1,6 +1,6 @@
 /**
- * 贴纸卡片（设计规范第 8 节）：白底、圆角 20、底部 4px 厚边、浮起阴影。
- * 可点击时按下缩小到 0.98；长按时放大到 1.03 并加深阴影（长按菜单的"抬起"）。
+ * 现代卡片容器：纯白/浮层底、圆角 16、极细描边与轻量阴影（已移除底部厚边）。
+ * 可点击时按下轻缩到 0.98；长按时轻抬到 1.02。
  */
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 
 import { springs } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { edge, inset, radius, shadow } from '@/ui/tokens';
+import { inset, radius, shadow } from '@/ui/tokens';
 
 export interface StickerCardProps {
   children: ReactNode;
@@ -44,7 +44,7 @@ export function StickerCard({
         styles.card,
         {
           backgroundColor: background ?? colors.card,
-          borderBottomColor: edgeColor ?? colors.cardEdge,
+          borderColor: edgeColor ?? colors.cardEdge,
           padding,
           shadowColor: colors.shadow,
         },
@@ -86,7 +86,7 @@ export function StickerCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: radius.card,
-    borderBottomWidth: edge.height,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     shadowOffset: { width: 0, height: shadow.raised.offsetY },
     shadowRadius: shadow.raised.blur / 2,

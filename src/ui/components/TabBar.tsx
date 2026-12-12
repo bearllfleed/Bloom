@@ -1,7 +1,7 @@
 /**
- * 自绘标签栏（第 0 期文档 2.1）：高 64 + 安全区，白底 96%，顶部分隔线；
- * 选中图标双色填充并弹跳，文字莓果色；再次点当前页签由 resetOnFocus 处理。
+ * 自绘底部标签栏：高 64 + 安全区，无胶囊背景，选中态通过更大更饱满的实心主色图标凸显。
  */
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,11 +14,8 @@ import { AppText } from '@/ui/components/AppText';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { springs } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius } from '@/ui/tokens';
 
 export const TAB_BAR_HEIGHT = 64;
-const PILL_WIDTH = 56;
-const PILL_HEIGHT = 32;
 
 export type TabKey = keyof typeof tabLabels;
 
@@ -32,12 +29,19 @@ const TAB_ICONS: Record<TabKey, UiIconName> = {
 
 export type TabButtonProps = { tab: TabKey } & TabTriggerSlotProps;
 
-export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProps) {
+/** 仅在成就页签挂载时订阅未读徽章状态，避免其余 4 个页签产生多余订阅 */
+function AchievementsDot({ accent, card }: { accent: string; card: string }) {
+  const hasNew = useNewBadges((s) => s.ids.length > 0);
+  if (!hasNew) return null;
+  return (
+    <View accessibilityLabel="有新徽章" style={[styles.badgeDot, { backgroundColor: accent, borderColor: card }]} />
+  );
+}
+
+export const TabButton = memo(function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProps) {
   const { colors } = useTheme();
   const scale = useSharedValue(1);
   const bounce = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  // 有还没看过的新徽章时，"成就"页签右上角显示莓果圆点（3-5）
-  const hasNew = useNewBadges((s) => s.ids.length > 0);
 
   return (
     <Pressable
@@ -45,11 +49,7 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
       onPressIn={(e) => {
         onPressIn?.(e);
         if (!isFocused) {
-          scale.value = withSequence(
-            withSpring(0.92, springs.press),
-            withSpring(1.04, springs.gentle),
-            withSpring(1, springs.gentle),
-          );
+          scale.value = withSequence(withSpring(0.92, springs.press), withSpring(1, springs.gentle));
           haptics.selection();
         }
       }}
@@ -58,22 +58,15 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
       accessibilityLabel={tabLabels[tab]}
       style={styles.item}
     >
-      <Animated.View style={bounce}>
-        <View style={[styles.pill, { backgroundColor: isFocused ? colors.accentSofter : 'transparent' }]}>
-          <Icon
-            name={TAB_ICONS[tab]}
-            size={28}
-            active={!!isFocused}
-            accent={colors.accent}
-            color={isFocused ? colors.link : colors.textSecondary}
-          />
-          {tab === 'achievements' && hasNew ? (
-            <View
-              accessibilityLabel="有新徽章"
-              style={[styles.badgeDot, { backgroundColor: colors.accent, borderColor: colors.card }]}
-            />
-          ) : null}
-        </View>
+      <Animated.View style={[styles.iconBox, bounce]}>
+        <Icon
+          name={TAB_ICONS[tab]}
+          size={28}
+          active={!!isFocused}
+          accent={colors.onPrimary}
+          color={isFocused ? colors.accent : colors.textSecondary}
+        />
+        {tab === 'achievements' ? <AchievementsDot accent={colors.accent} card={colors.card} /> : null}
       </Animated.View>
       <AppText
         variant="micro"
@@ -84,7 +77,7 @@ export function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProp
       </AppText>
     </Pressable>
   );
-}
+});
 
 export function TabBarShell({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
@@ -112,15 +105,14 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 6,
   },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  pill: {
-    width: PILL_WIDTH,
-    height: PILL_HEIGHT,
-    borderRadius: radius.pill(PILL_HEIGHT),
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  iconBox: {
+    width: 34,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 12, lineHeight: 16 },
+  label: { fontSize: 11, lineHeight: 14 },
   focusedLabel: { fontWeight: '700' },
-  badgeDot: { position: 'absolute', right: 12, top: 3, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
+  badgeDot: { position: 'absolute', right: 1, top: 0, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
 });

@@ -4,7 +4,7 @@
  * 本文件是纯数据，不依赖 React、主题或原生模块，测试可直接引用。
  */
 import type { BadgeTier } from '@/domain/achievement/catalog';
-import { accent, berry, ink, paper, semantic } from '@/ui/tokens/palette';
+import { accent, ink, paper, sage, semantic } from '@/ui/tokens/palette';
 import { projectColors } from '@/ui/tokens/projectColors';
 
 export type BadgeMode = 'static' | 'idle' | 'celebrate';
@@ -16,11 +16,11 @@ export interface BadgeTierColors {
   deep: string;
   /** 底座的浅色内芯 */
   soft: string;
-  /** 固定的可可色墨线 */
+  /** 深墨线 */
   ink: string;
 }
 
-/** 蜜桃铜、薄荷银、柠檬金与多彩四个等级（设计规范 7.3） */
+/** 铜、银、金与典藏四个等级 */
 export const BADGE_TIER_COLORS: Record<BadgeTier, BadgeTierColors> = {
   bud: {
     primary: projectColors.peach.base,
@@ -41,14 +41,14 @@ export const BADGE_TIER_COLORS: Record<BadgeTier, BadgeTierColors> = {
     ink: ink[900],
   },
   rainbow: {
-    primary: berry[500],
-    deep: berry[600],
-    soft: berry[100],
+    primary: sage[500],
+    deep: sage[600],
+    soft: sage[100],
     ink: ink[900],
   },
 };
 
-/** 未获得：底座填墨 100、图案墨 200（设计规范 3-5） */
+/** 未获得：底座填墨 100、图案墨 200 */
 export const BADGE_LOCKED_COLORS: BadgeTierColors = {
   primary: ink[100],
   deep: ink[200],
@@ -64,9 +64,9 @@ export const BADGE_PALETTE = {
   ink100: ink[100],
   paper: paper.base,
   white: paper.card,
-  berry: berry[500],
-  berryDeep: berry[600],
-  berrySoft: berry[100],
+  berry: accent.coral,
+  berryDeep: '#B8566A',
+  berrySoft: '#F8EBEE',
   lemon: accent.lemon,
   mint: accent.mint,
   soda: accent.soda,

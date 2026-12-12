@@ -67,6 +67,11 @@ interface StatsSnapshot {
   items: { project: ProjectEntity; counts: DailyCounts }[];
   instants: ReturnType<typeof checkinRepo.listInstants> | null;
   unlocks: { revision: number; value: StoredUnlock[] } | null;
+  heatByYear: Map<number, (HeatCell | null)[][]>;
+  overview: ReturnType<typeof computeOverview> | null;
+  monthBundle: Map<LocalDate, { stats: ReturnType<typeof getMonthStats>; cells: ReturnType<typeof monthCells> }>;
+  yearBundle: Map<string, { stats: ReturnType<typeof getYearStats>; heat: (HeatCell | null)[][] }>;
+  bounds: { min: LocalDate; max: LocalDate; today: LocalDate; hasRecords: boolean } | null;
 }
 
 let snapshotCache: StatsSnapshot | null = null;
@@ -87,6 +92,11 @@ function bundle(): StatsSnapshot {
       items: entities.map((project) => ({ project, counts: counts.get(project.id) ?? new Map() })),
       instants: null,
       unlocks: null,
+      heatByYear: new Map(),
+      overview: null,
+      monthBundle: new Map(),
+      yearBundle: new Map(),
+      bounds: null,
     };
   }
   return snapshotCache;
@@ -130,7 +140,10 @@ function rateBetween(
 }
 
 export function heatOfYear(year: number): (HeatCell | null)[][] {
-  const { items, today } = bundle();
+  const snapshot = bundle();
+  const cached = snapshot.heatByYear.get(year);
+  if (cached) return cached;
+  const { items, today } = snapshot;
   const rows: (HeatCell | null)[][] = [];
   for (let month = 1; month <= 12; month++) {
     const days = Array.from({ length: 31 }, (_, index) => {
@@ -149,10 +162,11 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
     });
     rows.push(days);
   }
+  snapshot.heatByYear.set(year, rows);
   return rows;
 }
 
-export function getOverview() {
+function computeOverview() {
   const { entities, counts, settings, today } = bundle();
   let recordDays = new Set<string>();
   let total = 0;
@@ -205,6 +219,12 @@ export function getOverview() {
     };
   }
   return { active, recordDays: recordDays.size, total, best, weeks, habit, today, hasRecords: total > 0 };
+}
+
+export function getOverview() {
+  const snapshot = bundle();
+  snapshot.overview ??= computeOverview();
+  return snapshot.overview;
 }
 
 function localDateOf(ms: number): LocalDate {
@@ -389,33 +409,47 @@ export function getYearStats(year: number) {
 }
 
 export function statsBounds() {
-  const { counts, today } = bundle();
+  const snapshot = bundle();
+  if (snapshot.bounds) return snapshot.bounds;
+  const { counts, today } = snapshot;
   let first: LocalDate | null = null;
   counts.forEach((daily) => {
     daily.forEach((n, date) => {
       if (n > 0 && date <= today && (!first || date < first)) first = date;
     });
   });
-  return {
+  snapshot.bounds = {
     min: first ? startOfMonth(first) : startOfMonth(today),
     max: startOfMonth(today),
     today,
     hasRecords: first !== null,
   };
+  return snapshot.bounds;
 }
 
-/** 统计页活动面板的单次主查询。共享 snapshot 保证同修订周期不重复加载仓储。 */
+/** 统计页活动面板的单次主查询。共享 snapshot 与结果缓存，同修订周期切换页签零重复计算。 */
 export function getStatsOverview() {
   const overview = getOverview();
   return { ...overview, heat: heatOfYear(parseLocalDate(overview.today).year) };
 }
 
 export function getStatsMonth(month: LocalDate) {
-  return { stats: getMonthStats(month), cells: monthCells(month) };
+  const snapshot = bundle();
+  const cached = snapshot.monthBundle.get(month);
+  if (cached) return cached;
+  const result = { stats: getMonthStats(month), cells: monthCells(month) };
+  snapshot.monthBundle.set(month, result);
+  return result;
 }
 
 export function getStatsYear(year: number) {
-  return { stats: getYearStats(year), heat: heatOfYear(year) };
+  const snapshot = bundle();
+  const key = `${year}:${getDataRevisions().achievements}`;
+  const cached = snapshot.yearBundle.get(key);
+  if (cached) return cached;
+  const result = { stats: getYearStats(year), heat: heatOfYear(year) };
+  snapshot.yearBundle.set(key, result);
+  return result;
 }
 
 export function projectMonthDone(projectId: string, month: LocalDate): { value: number; unit: 'days' | 'times' } {

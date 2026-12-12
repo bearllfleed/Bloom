@@ -1,18 +1,14 @@
 /**
- * 花朵三态（设计规范 7.4，签名元素）：小圆点 → 花苞 → 盛开。
- * 用在日历格、热力图完美日、小组件等所有表示"某一天完成情况"的地方。
+ * 三态进度标记（小圆点 → 进行中圆环 → 已完成实心圆勾）。
+ * 保持 FlowerMark / FlowerGlyph / BudGlyph 导出名以兼容现有日历、统计与设置页调用。
  */
 import Svg, { Circle, G, Path } from 'react-native-svg';
 
 import type { FlowerMark as FlowerMarkKind } from '@/domain/stats';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
-export const INK = '#3F2A33';
-export const LEMON = '#FFD66B';
-const MINT = '#7EDCC2';
-const BUD = '#FFC7DB';
-
-/** 5 片花瓣的中心点（视图框 24×24，花心在 12,12） */
+export const INK = '#1A1D1C';
+export const LEMON = '#DBB556';
 export const PETAL_CENTERS = [
   [12, 6.4],
   [17.33, 10.27],
@@ -25,35 +21,51 @@ interface GlyphProps {
   size: number;
   petal: string;
   center?: string;
-  /** 是否画可可色墨线（极小尺寸如加载动画里可以不画） */
   outlined?: boolean;
 }
 
-/** 盛开的花 */
-export function FlowerGlyph({ size, petal, center = LEMON, outlined = false }: GlyphProps) {
-  const stroke = outlined ? INK : 'none';
+function isLightHex(hex: string): boolean {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return false;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 190;
+}
+
+/** 已完成徽标：实心圆 + 清晰对勾 */
+export function FlowerGlyph({ size, petal, center, outlined = false }: GlyphProps) {
+  const checkColor = center ?? (isLightHex(petal) ? '#2F6F5E' : '#FFFFFF');
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G stroke={stroke} strokeWidth={1.4}>
-        {PETAL_CENTERS.map(([cx, cy]) => (
-          <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={4.6} fill={petal} />
-        ))}
-        <Circle cx={12} cy={12} r={3.2} fill={center} />
+      <G>
+        <Circle
+          cx={12}
+          cy={12}
+          r={9.5}
+          fill={petal}
+          stroke={outlined ? 'rgba(26,29,28,0.12)' : 'none'}
+          strokeWidth={1.2}
+        />
+        <Path
+          d="M8.2 12.2l2.6 2.6 5-5.2"
+          fill="none"
+          stroke={checkColor}
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </G>
     </Svg>
   );
 }
 
-/** 花苞 */
-export function BudGlyph({ size, petal = BUD }: { size: number; petal?: string }) {
+/** 进行中标记：空心圆环 + 中心圆点 */
+export function BudGlyph({ size, petal = '#2F6F5E' }: { size: number; petal?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G stroke={INK} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round">
-        <Path d="M12 16.5V21" fill="none" />
-        <Path d="M12 3.5C15.5 7 16.5 12 12 16.5 7.5 12 8.5 7 12 3.5Z" fill={petal} />
-        <Path d="M12 16.5C9 17 6.5 15.5 5.5 12.5 8.5 12.5 11 14 12 16.5Z" fill={MINT} />
-        <Path d="M12 16.5C15 17 17.5 15.5 18.5 12.5 15.5 12.5 13 14 12 16.5Z" fill={MINT} />
-      </G>
+      <Circle cx={12} cy={12} r={7.5} fill="none" stroke={petal} strokeWidth={2.2} />
+      <Circle cx={12} cy={12} r={2.8} fill={petal} />
     </Svg>
   );
 }
@@ -61,7 +73,7 @@ export function BudGlyph({ size, petal = BUD }: { size: number; petal?: string }
 export interface FlowerMarkProps {
   mark: FlowerMarkKind;
   size?: number;
-  /** 盛开花瓣颜色；默认品牌莓果色，项目详情里传项目颜色 */
+  /** 完成态颜色；默认主题强调色，项目详情里传项目颜色 */
   color?: string;
 }
 
@@ -71,10 +83,10 @@ export function FlowerMark({ mark, size = 14, color }: FlowerMarkProps) {
   if (mark === 'dot') {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">
-        <Circle cx={12} cy={12} r={4.2} fill={colors.missedDot} />
+        <Circle cx={12} cy={12} r={3.6} fill={colors.missedDot} />
       </Svg>
     );
   }
-  if (mark === 'bud') return <BudGlyph size={size} />;
-  return <FlowerGlyph size={size} petal={color ?? colors.accent} outlined />;
+  if (mark === 'bud') return <BudGlyph size={size} petal={color ?? colors.accent} />;
+  return <FlowerGlyph size={size} petal={color ?? colors.accent} />;
 }

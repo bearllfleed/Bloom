@@ -1,21 +1,21 @@
 /**
- * 今日页、提示与撤销条、不可打卡原因（附录 C 第 4–6 节）。
+ * 今日页、提示与撤销条、不可打卡原因。
  */
 import type { CheckInBlockReason } from '@/domain/rule';
 
 export const todayCopy = {
   backToToday: '回到今天',
-  allDone: '今天的花全开啦',
-  allDoneOther: '这天的花全开啦',
-  perfectBanner: '今天的花全开啦',
-  emptyNoProjects: '种下第一颗种子',
-  emptyNoProjectsAction: '去种花',
+  allDone: '今日目标已全部完成',
+  allDoneOther: '这一天已全部完成',
+  perfectBanner: '今日目标已全部完成',
+  emptyNoProjects: '还没有习惯项目',
+  emptyNoProjectsAction: '新建项目',
   emptyRestDay: '今天没有安排，好好休息一下',
   emptyRestDayOther: '这天没有安排，好好休息一下',
-  emptyRestDayAction: '看看全部项目',
-  emptyBeforeAll: '那时候还没有种下小花',
+  emptyRestDayAction: '查看全部项目',
+  emptyBeforeAll: '这一天还没有创建项目',
   menuUndo: '撤销一次',
-  menuNote: '写成绩',
+  menuNote: '记录成绩',
   menuDetail: '查看详情',
   history: '打卡记录',
   newProject: '新建项目',
@@ -43,35 +43,35 @@ export function listTitle(opts: {
 
 export const toastCopy = {
   undo: '撤销',
-  checkedIn: (name: string) => `${name} · 打好卡啦`,
+  checkedIn: (name: string) => `${name} · 已打卡`,
   multiCheckedIn: (name: string, n: number, total: number, unit: string) => `${name} · ${n}/${total} ${unit}`,
   timesCheckedIn: (name: string, n: number, unit: string) => `${name} · 本次第 ${n} ${unit}`,
-  paused: (name: string) => `「${name}」先休息一下`,
-  resumed: (name: string) => `「${name}」回来啦`,
+  paused: (name: string) => `「${name}」已暂停`,
+  resumed: (name: string) => `「${name}」已恢复`,
   deletedProject: (name: string) => `已删除「${name}」`,
-  deletedRecord: '删掉了一条记录',
-  noteSaved: '记下啦',
-  saved: '改好啦',
-  futureStart: (name: string, dateLabel: string) => `「${name}」会在 ${dateLabel} 开始`,
-  writeFailed: '没打上，再试一次',
-  tooLong: (n: number) => `最多 ${n} 字哦`,
+  deletedRecord: '已删除这条记录',
+  noteSaved: '已保存',
+  saved: '已保存',
+  futureStart: (name: string, dateLabel: string) => `「${name}」将于 ${dateLabel} 开始`,
+  writeFailed: '操作未成功，请再试一次',
+  tooLong: (n: number) => `最多 ${n} 字`,
 } as const;
 
 export const blockReasonCopy: Record<CheckInBlockReason, string> = {
-  future: '还没到这一天哦',
-  beforeStart: '这天还没开始',
-  afterEnd: '这天已经毕业啦',
-  afterGraduation: '这天已经毕业啦',
-  paused: '这天在暂停中',
-  notPlanDay: '这天不在计划里',
-  dailyFull: '今天已经打满啦',
+  future: '还没到这一天',
+  beforeStart: '这天项目还未开始',
+  afterEnd: '这个项目已结束',
+  afterGraduation: '这个项目已毕业',
+  paused: '这天处于暂停中',
+  notPlanDay: '不在计划日内',
+  dailyFull: '今日次数已达上限',
 };
 
 export const noteCopy = {
-  title: (name: string) => `今天的成绩 · ${name}`,
-  titleOn: (dateLabel: string, name: string) => `${dateLabel}的成绩 · ${name}`,
+  title: (name: string) => `今日记录 · ${name}`,
+  titleOn: (dateLabel: string, name: string) => `${dateLabel}的记录 · ${name}`,
   placeholder: '记下今天的数据或感受',
   skip: '跳过',
-  save: '记下来',
+  save: '保存',
   maxLength: 200,
 } as const;

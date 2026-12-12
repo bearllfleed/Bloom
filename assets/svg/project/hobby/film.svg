@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#3F2A33" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g data-part="clapper" data-origin="11 26">
+    <path d="M10 21l40-9 2 9-40 9z" fill="#C6A2FF"/>
+    <path d="M20 18.8l3.5 8.5M32 16l3.5 8.5M44 13.3l3.5 8.5" stroke="#FFFFFF" stroke-width="3"/>
+    <path d="M10 21l40-9 2 9-40 9z"/>
+  </g>
+  <rect x="11" y="28" width="42" height="26" rx="5" fill="#C6A2FF" stroke="none"/>
+  <path d="M46 28h2a5 5 0 0 1 5 5v16a5 5 0 0 1-5 5h-2z" fill="#A27BEA" stroke="none"/>
+  <rect x="11" y="28" width="42" height="26" rx="5"/>
+  <rect x="11" y="28" width="42" height="7" rx="2" fill="#F2EAFF"/>
+  <path d="M21 28l-3 7M32 28l-3 7M43 28l-3 7" stroke-width="2.2"/>
+  <path d="M28 40.5l9 4.5-9 4.5z" fill="#FFD66B" stroke-width="2"/>
+  <path d="M15.5 39.5v5" stroke="#FFFFFF" stroke-width="2.2"/>
+  <g data-part="sparkle-a" data-origin="53 11">
+    <path d="M53 7c.5 2.4 1.4 3.3 4 4-2.6.5-3.5 1.4-4 4-.5-2.6-1.4-3.5-4-4 2.6-.7 3.5-1.6 4-4z" fill="#FFD66B" stroke-width="1.6"/>
+  </g>
+</svg>

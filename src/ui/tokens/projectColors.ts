@@ -1,6 +1,5 @@
 /**
- * 项目卡片 12 种颜色（设计规范 3.5）。
- * 彩色块上的文字一律用可可色 #3F2A33，深浅模式相同。
+ * 项目卡片 12 种颜色（低饱和现代莫兰迪/植物色系，兼容已有 colorId）。
  */
 
 export const PROJECT_COLOR_IDS = [
@@ -22,28 +21,30 @@ export type ProjectColorId = (typeof PROJECT_COLOR_IDS)[number];
 
 export interface ProjectColor {
   name: string;
-  /** 卡片头部色块、盛开花瓣 */
+  /** 卡片头部色块、完成态填充 */
   base: string;
-  /** 厚边、进度、分段环 */
+  /** 进度、分段环、深一阶强调 */
   deep: string;
-  /** 完成后的卡片底（浅色模式）；深色模式用 base 的 18% 叠加 */
+  /** 完成后的卡片底（浅色模式）；深色模式用 base 的透明叠加 */
   tint: string;
+  /** 落在 base 彩色块上的高对比文字色 */
+  onBase: string;
 }
 
 export const projectColors: Record<ProjectColorId, ProjectColor> = {
-  strawberry: { name: '草莓', base: '#FF8FB8', deep: '#E8669A', tint: '#FFE6F0' },
-  cherry: { name: '樱桃', base: '#FF8A8A', deep: '#E86464', tint: '#FFE5E3' },
-  peach: { name: '蜜桃', base: '#FFB088', deep: '#EE8A5E', tint: '#FFEDE2' },
-  lemon: { name: '柠檬', base: '#FFD66B', deep: '#EBB53B', tint: '#FFF6D9' },
-  matcha: { name: '抹茶', base: '#A8DB7E', deep: '#7FBF52', tint: '#EEF8E2' },
-  mint: { name: '薄荷', base: '#7EDCC2', deep: '#4DBF9F', tint: '#E1F7F0' },
-  soda: { name: '汽水', base: '#8FD0FF', deep: '#5DAFEA', tint: '#E3F3FF' },
-  blueberry: { name: '蓝莓', base: '#A3ADFF', deep: '#7A86EE', tint: '#E9EBFF' },
-  grape: { name: '葡萄', base: '#C6A2FF', deep: '#A27BEA', tint: '#F2EAFF' },
-  taro: { name: '芋泥', base: '#E2B8F0', deep: '#C690DA', tint: '#F8EDFC' },
-  milktea: { name: '奶茶', base: '#D8B79A', deep: '#B99273', tint: '#F6EDE4' },
-  cloud: { name: '云朵', base: '#C9C3D6', deep: '#A49DB4', tint: '#F1EFF5' },
+  strawberry: { name: '莓红', base: '#D9788C', deep: '#B8566A', tint: '#F8EBEE', onBase: '#FFFFFF' },
+  cherry: { name: '陶土', base: '#D67A6E', deep: '#B5584C', tint: '#F8ECEA', onBase: '#FFFFFF' },
+  peach: { name: '杏桃', base: '#DC9C72', deep: '#BA7A50', tint: '#F9F0EA', onBase: '#1A1D1C' },
+  lemon: { name: '琥珀', base: '#DBB556', deep: '#B89234', tint: '#F9F4E6', onBase: '#1A1D1C' },
+  matcha: { name: '苔绿', base: '#86B36B', deep: '#648F4B', tint: '#EEF4EA', onBase: '#1A1D1C' },
+  mint: { name: '鼠尾草', base: '#5FAEA0', deep: '#3F8C7E', tint: '#E9F4F2', onBase: '#1A1D1C' },
+  soda: { name: '晴空', base: '#68A4CC', deep: '#4682AA', tint: '#EAF2F7', onBase: '#FFFFFF' },
+  blueberry: { name: '靛蓝', base: '#7788C9', deep: '#5667A8', tint: '#ECEFF7', onBase: '#FFFFFF' },
+  grape: { name: '紫藤', base: '#9C84C7', deep: '#7A63A6', tint: '#F2EFF7', onBase: '#FFFFFF' },
+  taro: { name: '丁香', base: '#B28CB8', deep: '#8F6A96', tint: '#F4EFF5', onBase: '#FFFFFF' },
+  milktea: { name: '亚麻', base: '#B89B82', deep: '#967A62', tint: '#F4F0EC', onBase: '#1A1D1C' },
+  cloud: { name: '雾灰', base: '#9EA6AA', deep: '#7D8589', tint: '#EFF1F2', onBase: '#1A1D1C' },
 };
 
-/** 彩色块上的文字色 */
-export const ON_PROJECT_COLOR = '#3F2A33';
+/** 默认彩色块上的文字色 */
+export const ON_PROJECT_COLOR = '#1A1D1C';

@@ -1,54 +1,59 @@
 /**
- * 原始色板（设计规范第 3 节）。
+ * 原始色板（现代轻植手账）：
  * 只在 tokens 内部使用；组件一律通过 colors.ts 的语义变量取色，以支持深色模式。
  */
 
 export const ink = {
-  900: '#3F2A33',
-  600: '#7A6470',
-  400: '#B3A2AA',
-  200: '#E9DFE3',
-  100: '#F5EEF1',
+  900: '#1A1D1C',
+  600: '#5E6663',
+  400: '#8A928E',
+  200: '#E3E6E2',
+  100: '#EEF0ED',
 } as const;
 
 export const paper = {
-  base: '#FFF8F3',
+  base: '#F5F6F4',
   card: '#FFFFFF',
-  sunken: '#FBF3EE',
+  sunken: '#ECEEEB',
 } as const;
 
-export const berry = {
-  50: '#FFF2F7',
-  100: '#FFE3EE',
-  200: '#FFC7DB',
-  300: '#FFA3C3',
-  500: '#FF7BA9',
-  600: '#F0588F',
-  700: '#C93D72',
+/** 主强调色：鼠尾草森绿 */
+export const sage = {
+  50: '#EDF4F1',
+  100: '#DFEDE8',
+  200: '#B8DACD',
+  300: '#74B8A4',
+  500: '#2F6F5E',
+  600: '#24574A',
+  700: '#1D473C',
+  dark: '#6BC4A8',
+  darkDeep: '#52A88D',
 } as const;
 
+/** 保留点缀色给徽章与部分统计图表 */
 export const accent = {
-  lemon: '#FFD66B',
-  mint: '#7EDCC2',
-  soda: '#8FD0FF',
-  grape: '#C6A2FF',
+  lemon: '#DBB556',
+  mint: '#5FAEA0',
+  soda: '#68A4CC',
+  grape: '#9C84C7',
+  coral: '#D9788C',
 } as const;
 
 export const semantic = {
-  success: { graphic: '#2FB38E', text: '#1F8A6C' },
-  warning: { graphic: '#F5A623', text: '#B8740A' },
-  danger: { graphic: '#F2555A', text: '#C8333A' },
+  success: { graphic: '#279E7B', text: '#1B755B' },
+  warning: { graphic: '#D9911A', text: '#9E6506' },
+  danger: { graphic: '#D6454A', text: '#B52F34' },
 } as const;
 
-/** 深色模式"夜晚花园"的原始色（设计规范 3.8） */
+/** 深色模式原始色 */
 export const night = {
-  base: '#211A1E',
-  card: '#2C2328',
-  sunken: '#261F23',
-  text: '#F7EEF2',
-  textSecondary: '#C9B8C0',
-  textMuted: '#8C7A83',
-  hairline: '#3D3238',
-  weak: '#33292E',
-  edge: '#1A1417',
+  base: '#121413',
+  card: '#1B1E1D',
+  sunken: '#232725',
+  text: '#F1F3F2',
+  textSecondary: '#A1AAA6',
+  textMuted: '#6F7874',
+  hairline: '#2B302E',
+  weak: '#252A28',
+  edge: '#2A2F2D',
 } as const;

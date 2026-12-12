@@ -15,8 +15,9 @@ const BASE_ID = 'com.bloom.habit';
 const suffix = variant === 'production' ? '' : `.${variant === 'development' ? 'dev' : 'preview'}`;
 const displayName = variant === 'production' ? 'Bloom' : variant === 'preview' ? 'Bloom 内测' : 'Bloom 开发';
 
-const PAPER = '#FFF8F3';
-const NIGHT = '#211A1E';
+const PAPER = '#F5F6F4';
+const NIGHT = '#121413';
+const ACCENT = '#2F6F5E';
 const enableRemoteNotifications = process.env.BLOOM_LOCAL_IOS_PERSONAL_TEAM !== '1';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -82,7 +83,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     adaptiveIcon: {
-      backgroundColor: '#FF8FB8',
+      backgroundColor: ACCENT,
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -96,7 +97,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        color: '#FF8FB8',
+        color: ACCENT,
         enableRemoteNotifications,
       },
     ],

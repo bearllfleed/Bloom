@@ -25,12 +25,12 @@ export const inset = {
 } as const;
 
 export const radius = {
-  card: 20,
-  small: 12,
-  input: 14,
-  sheet: 28,
-  badgeCell: 20,
-  menu: 16,
+  card: 16,
+  small: 10,
+  input: 12,
+  sheet: 24,
+  badgeCell: 16,
+  menu: 14,
   /** 胶囊：高度的一半，调用处按高度计算 */
   pill: (height: number) => height / 2,
 } as const;
@@ -41,17 +41,16 @@ export function nestedRadius(outer: number, padding: number): number {
 }
 
 export const shadow = {
-  raised: { offsetY: 2, blur: 8, opacity: 0.06 },
-  lifted: { offsetY: 8, blur: 20, opacity: 0.1 },
-  overlay: { offsetY: 16, blur: 40, opacity: 0.16 },
+  raised: { offsetY: 2, blur: 10, opacity: 0.04 },
+  lifted: { offsetY: 6, blur: 18, opacity: 0.08 },
+  overlay: { offsetY: 14, blur: 36, opacity: 0.14 },
 } as const;
 
-/** 糖果按键厚边 */
+/** 已移除糖果厚边，保留常量零值以兼容现有引用 */
 export const edge = {
-  height: 4,
-  pressedHeight: 1,
-  /** 按下时整体下沉的距离 */
-  pressDepth: 3,
+  height: 0,
+  pressedHeight: 0,
+  pressDepth: 0,
 } as const;
 
 export const hitTarget = 44;

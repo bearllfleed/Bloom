@@ -1,8 +1,8 @@
 /**
- * 数字滚动（动效 M16）：每位数字独立纵向滚动到新值。
- * 用于数据块、步进器、计数等所有会变化的数字。
+ * 数字滚动（动效 M16）：静止态仅渲染单个 AppText（避免每位挂载 10 个 Text + SharedValue），
+ * 仅在数值实际变化时临时启用按位纵向滚动，动画结束后回到单节点。
  */
-import { useEffect } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -23,21 +23,21 @@ export interface RollingNumberProps {
 }
 
 function Digit({
-  digit,
+  fromDigit,
+  toDigit,
   lineHeight,
   variant,
   tone,
   color,
   durationMs,
-}: { digit: number; lineHeight: number } & Required<Pick<RollingNumberProps, 'variant' | 'durationMs'>> &
+}: { fromDigit: number; toDigit: number; lineHeight: number } & Required<
+  Pick<RollingNumberProps, 'variant' | 'durationMs'>
+> &
   Pick<RollingNumberProps, 'tone' | 'color'>) {
-  const reduced = useMotionReduced();
-  const offset = useSharedValue(-digit * lineHeight);
+  const offset = useSharedValue(-fromDigit * lineHeight);
   useEffect(() => {
-    offset.value = reduced
-      ? -digit * lineHeight
-      : withTiming(-digit * lineHeight, { duration: durationMs, easing: curves.standard });
-  }, [digit, durationMs, lineHeight, offset, reduced]);
+    offset.value = withTiming(-toDigit * lineHeight, { duration: durationMs, easing: curves.standard });
+  }, [toDigit, durationMs, lineHeight, offset]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   return (
     <View style={{ height: lineHeight, overflow: 'hidden' }}>
@@ -52,15 +52,50 @@ function Digit({
   );
 }
 
-export function RollingNumber({ value, variant = 'numberL', tone, color, durationMs = 600 }: RollingNumberProps) {
+export const RollingNumber = memo(function RollingNumber({
+  value,
+  variant = 'numberL',
+  tone,
+  color,
+  durationMs = 600,
+}: RollingNumberProps) {
+  const reduced = useMotionReduced();
+  const normalized = Math.max(0, Math.round(value));
+  const prevRef = useRef(normalized);
+  const [roll, setRoll] = useState<{ from: number; to: number } | null>(null);
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = normalized;
+    if (prev === normalized || reduced) {
+      setRoll(null);
+      return;
+    }
+    setRoll({ from: prev, to: normalized });
+    const timer = setTimeout(() => setRoll(null), durationMs + 60);
+    return () => clearTimeout(timer);
+  }, [durationMs, normalized, reduced]);
+
+  if (!roll) {
+    return (
+      <AppText variant={variant} tone={tone} color={color}>
+        {normalized}
+      </AppText>
+    );
+  }
+
   const lineHeight = type[variant].lineHeight;
-  const chars = String(Math.max(0, Math.round(value))).split('');
+  const toChars = String(roll.to).split('');
+  const fromStr = String(roll.from).padStart(toChars.length, '0');
+  const fromChars = fromStr.slice(-toChars.length).split('');
+
   return (
-    <View style={styles.row} accessible accessibilityLabel={String(value)}>
-      {chars.map((c, i) => (
+    <View style={styles.row} accessible accessibilityLabel={String(normalized)}>
+      {toChars.map((c, i) => (
         <Digit
-          key={`${chars.length - i}`}
-          digit={Number(c)}
+          key={`${toChars.length - i}`}
+          fromDigit={Number(fromChars[i])}
+          toDigit={Number(c)}
           lineHeight={lineHeight}
           variant={variant}
           tone={tone}
@@ -70,7 +105,7 @@ export function RollingNumber({ value, variant = 'numberL', tone, color, duratio
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },

@@ -62,7 +62,7 @@ function MoodNote({
         onPress={onPress}
         style={[
           styles.note,
-          { backgroundColor: colors.card, borderBottomColor: colors.cardEdge, shadowColor: colors.shadow },
+          { backgroundColor: colors.card, borderColor: colors.cardEdge, shadowColor: colors.shadow },
         ]}
       >
         <View style={[styles.tape, { backgroundColor: colors.accentSoft }]} />
@@ -177,13 +177,13 @@ const styles = StyleSheet.create({
   noteWrap: { borderRadius: radius.card + 2 },
   note: {
     borderRadius: radius.card,
-    borderBottomWidth: 4,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: inset.card,
     paddingTop: space.lg,
     gap: space.sm,
     shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
-    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOpacity: 0.04,
     elevation: 1,
   },
   tape: {

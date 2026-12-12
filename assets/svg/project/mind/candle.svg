@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#3F2A33" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <g data-part="flame" data-origin="32 21">
+    <path d="M32 10c-4 5-6 8.5-6 11.5a6 6 0 0 0 12 0c0-3-2-6.5-6-11.5z" fill="#FFD66B"/>
+    <path d="M32 16c-1.8 2.2-2.6 3.8-2.6 5.2a2.6 2.6 0 0 0 5.2 0c0-1.4-.8-3-2.6-5.2z" fill="#FFB088" stroke="none"/>
+  </g>
+  <path d="M32 27v4" stroke-width="2.2"/>
+  <rect x="17" y="31" width="30" height="23" rx="6" fill="#7EDCC2" stroke="none"/>
+  <path d="M40 31h1a6 6 0 0 1 6 6v11a6 6 0 0 1-6 6h-1z" fill="#4DBF9F" stroke="none"/>
+  <rect x="17" y="31" width="30" height="23" rx="6"/>
+  <rect x="23" y="38" width="18" height="9" rx="2.5" fill="#FFFFFF" stroke-width="2"/>
+  <path d="M27 42.5h10" stroke="#4DBF9F" stroke-width="2"/>
+  <path d="M21 35v3" stroke="#FFFFFF" stroke-width="2.4"/>
+  <g data-part="sparkle-a" data-origin="13 18">
+    <path d="M13 13.5c.6 2.9 1.6 3.9 4.5 4.5-2.9.6-3.9 1.6-4.5 4.5-.6-2.9-1.6-3.9-4.5-4.5 2.9-.6 3.9-1.6 4.5-4.5z" fill="#FFD66B" stroke-width="1.8"/>
+  </g>
+  <g data-part="sparkle-b" data-origin="51 20">
+    <path d="M51 17c.4 1.9 1.1 2.6 3 3-1.9.4-2.6 1.1-3 3-.4-1.9-1.1-2.6-3-3 1.9-.4 2.6-1.1 3-3z" fill="#FFD66B" stroke-width="1.5"/>
+  </g>
+</svg>

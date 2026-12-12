@@ -1,11 +1,11 @@
 /**
- * 我的项目（第 1 期 1-5）：进行中 / 已暂停 / 已毕业 三组；进行中可排序。
- * 暂停/继续后卡片飞出当前组，分段控件上的数字同步变化；删除后卡片飘走（M13）。
+ * 我的项目：进行中 / 已暂停 / 已毕业 三组；进行中可排序。
+ * 使用 FlatList 虚拟化列表，切换分组不再触发全量 Keyframe 退出与布局弹簧重算。
  */
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, Keyframe, LinearTransition } from 'react-native-reanimated';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { projectsCopy } from '@/copy/project';
@@ -13,33 +13,41 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { ProjectListCard } from '@/features/projects/ProjectListCard';
 import { SortList } from '@/features/projects/SortList';
 import { projectService } from '@/services/projectService';
-import { getProjectGroups } from '@/services/queries';
+import { getProjectGroups, type ProjectSummary } from '@/services/queries';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
-import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space, spring } from '@/ui/tokens';
+import { inset, space } from '@/ui/tokens';
 
 type Group = 'active' | 'paused' | 'graduated';
-
-/** M13 删除飘走：缩小到 0.9、向右上飘走并淡出 */
-const flyAway = new Keyframe({
-  0: { opacity: 1, transform: [{ scale: 1 }, { translateX: 0 }, { translateY: 0 }] },
-  100: { opacity: 0, transform: [{ scale: 0.9 }, { translateX: 80 }, { translateY: -40 }] },
-}).duration(300);
 
 export default function ProjectsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
-  const reduced = useMotionReduced();
   const [group, setGroup] = useState<Group>('active');
   const [sorting, setSorting] = useState(false);
   const groups = useLiveQuery(getProjectGroups, [], ['projects', 'checkins', 'clock']);
   const list = groups[group];
   const canSort = group === 'active' && groups.active.filter((s) => s.status === 'active').length > 1;
+
+  const options = useMemo(
+    () => [
+      { value: 'active' as const, label: `${projectsCopy.groupActive} ${groups.active.length}` },
+      { value: 'paused' as const, label: `${projectsCopy.groupPaused} ${groups.paused.length}` },
+      { value: 'graduated' as const, label: `${projectsCopy.groupGraduated} ${groups.graduated.length}` },
+    ],
+    [groups.active.length, groups.graduated.length, groups.paused.length],
+  );
+
+  const handleGroupChange = useCallback((next: Group) => {
+    setGroup(next);
+    setSorting(false);
+  }, []);
+
+  const renderItem = useCallback(({ item }: { item: ProjectSummary }) => <ProjectListCard summary={item} />, []);
 
   const empty =
     group === 'active' ? (
@@ -73,21 +81,10 @@ export default function ProjectsScreen() {
         ) : null}
       </View>
       <View style={styles.segment}>
-        <SegmentedControl
-          options={[
-            { value: 'active', label: `${projectsCopy.groupActive} ${groups.active.length}` },
-            { value: 'paused', label: `${projectsCopy.groupPaused} ${groups.paused.length}` },
-            { value: 'graduated', label: `${projectsCopy.groupGraduated} ${groups.graduated.length}` },
-          ]}
-          value={group}
-          onChange={(g) => {
-            setGroup(g);
-            setSorting(false);
-          }}
-        />
+        <SegmentedControl options={options} value={group} onChange={handleGroupChange} />
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        {sorting && group === 'active' ? (
+      {sorting && group === 'active' ? (
+        <ScrollView contentContainerStyle={styles.content}>
           <Animated.View entering={FadeIn.duration(160)}>
             <SortList
               projects={groups.active.filter((s) => s.status === 'active').map((s) => s.project)}
@@ -98,28 +95,21 @@ export default function ProjectsScreen() {
               }}
             />
           </Animated.View>
-        ) : list.length === 0 ? (
-          empty
-        ) : (
-          list.map((summary) => (
-            <Animated.View
-              key={summary.project.id}
-              layout={
-                reduced
-                  ? undefined
-                  : LinearTransition.springify()
-                      .damping(spring.gentle.damping)
-                      .stiffness(spring.gentle.stiffness)
-                      .mass(spring.gentle.mass)
-              }
-              entering={reduced ? undefined : FadeIn.duration(200)}
-              exiting={reduced ? undefined : flyAway}
-            >
-              <ProjectListCard summary={summary} />
-            </Animated.View>
-          ))
-        )}
-      </ScrollView>
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={list}
+          keyExtractor={(item) => item.project.id}
+          renderItem={renderItem}
+          ListEmptyComponent={empty}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        />
+      )}
     </DotPaper>
   );
 }
