@@ -19,6 +19,16 @@ jest.mock('@/data/db/client', () => ({
     getAllSync: (sql: string, args: string[] = []) => mockDatabase.prepare(sql).all(...args),
     getFirstSync: (sql: string, args: string[] = []) => mockDatabase.prepare(sql).get(...args),
     runSync: (sql: string, args: string[] = []) => mockDatabase.prepare(sql).run(...args),
+    withTransactionSync: (task: () => void) => {
+      mockDatabase.exec('BEGIN');
+      try {
+        task();
+        mockDatabase.exec('COMMIT');
+      } catch (error) {
+        mockDatabase.exec('ROLLBACK');
+        throw error;
+      }
+    },
   }),
 }));
 jest.mock('@/platform/clock', () => ({

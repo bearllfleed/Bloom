@@ -294,6 +294,13 @@ describe('项目类指标', () => {
     expect(metricsOf(input({ projects }))).toMatchObject({ projectsCreated: 2, remindersSet: 1, reruns: 1 });
   });
 
+  test('暂停结束次日也可能首次达到活跃项目和分类峰值', () => {
+    const resumed = makeProject({ pauses: [{ startDate: '2026-11-01', endDate: '2026-11-16' }] });
+    const overlap = makeProject({ startDate: '2026-11-15', endDate: '2026-11-17' });
+    const projects = [project(resumed), project(withId(overlap, 'second'), new Map(), { iconId: 'collect/star' })];
+    expect(metricsOf(input({ projects }))).toMatchObject({ maxActiveProjects: 2, maxActiveCategories: 2 });
+  });
+
   test('同时进行中的项目和分类：暂停的、还没开始的不算', () => {
     const projects = [
       project(makeProject(), new Map(), { iconId: 'health/apple' }),

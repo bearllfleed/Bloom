@@ -24,6 +24,7 @@ import { files } from '@/platform/files';
 import { createLogger } from '@/platform/logger';
 import { notifications } from '@/platform/notifications';
 import { flushPerfTrace, perfTrace } from '@/platform/perfTrace';
+import { releaseSounds } from '@/platform/sound';
 import { createStartupCommitGate } from '@/platform/startupCommit';
 import { backupErrorText, parseBackup, stageBackup } from '@/services/backupService';
 import { markChangelogSeen, pendingChangelog } from '@/services/changelogService';
@@ -99,7 +100,9 @@ function useLifecycle() {
         onForeground();
         useTodayStore.getState().syncWithClock();
       } else if (state === 'background') {
+        releaseSounds();
         onBackground();
+        flushPerfTrace(perfLog, { buildId: `${appVersion}(${appBuild})/${appVariant}` });
       }
     });
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -117,6 +120,7 @@ function useLifecycle() {
     scheduleMidnight();
     const unsubscribe = clock.subscribe(scheduleMidnight);
     return () => {
+      releaseSounds();
       sub.remove();
       unsubscribe();
       if (timer) clearTimeout(timer);

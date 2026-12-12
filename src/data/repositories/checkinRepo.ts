@@ -8,16 +8,21 @@ import { newId } from '@/utils/id';
 
 import { getDatabase } from '../db/client';
 import { toCheckin, type CheckinRow } from '../db/rows';
+import { metaRepo, PENDING_CHECKINS } from './metaRepo';
 
 export const checkinRepo = {
   /** 写入一条打卡记录；date 为归属日期，checked_at 为此刻（补卡时两者不同，见需求 5.5） */
   insert(projectId: string, date: LocalDate, source: CheckinRow['source'] = 'app'): string {
     const id = newId();
     const now = clock.now();
-    getDatabase().runSync(
-      'INSERT INTO checkins (id, project_id, date, checked_at, source, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, projectId, date, now, source, now],
-    );
+    const database = getDatabase();
+    database.withTransactionSync(() => {
+      database.runSync(
+        'INSERT INTO checkins (id, project_id, date, checked_at, source, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, projectId, date, now, source, now],
+      );
+      metaRepo.set(PENDING_CHECKINS, String(now));
+    });
     return id;
   },
 
@@ -44,12 +49,18 @@ export const checkinRepo = {
   /** 撤销：删除该项目当天最近的一条记录 */
   deleteLatest(projectId: string, date: LocalDate): CheckinRecord | null {
     const row = getDatabase().getFirstSync<CheckinRow>(
-      'SELECT * FROM checkins WHERE project_id = ? AND date = ? ORDER BY checked_at DESC LIMIT 1',
+      'SELECT * FROM checkins WHERE project_id = ? AND date = ? ORDER BY checked_at DESC, rowid DESC LIMIT 1',
       [projectId, date],
     );
     if (!row) return null;
     getDatabase().runSync('DELETE FROM checkins WHERE id = ?', [row.id]);
     return toCheckin(row);
+  },
+
+  deleteOnDate(projectId: string, date: LocalDate): CheckinRecord[] {
+    return getDatabase()
+      .getAllSync<CheckinRow>('DELETE FROM checkins WHERE project_id = ? AND date = ? RETURNING *', [projectId, date])
+      .map(toCheckin);
   },
 
   updateNote(id: string, note: string | null): void {
@@ -91,10 +102,10 @@ export const checkinRepo = {
   /** 某项目某天的全部记录，按实际时间倒序 */
   listOnDate(projectId: string, date: LocalDate): CheckinRecord[] {
     return getDatabase()
-      .getAllSync<CheckinRow>('SELECT * FROM checkins WHERE project_id = ? AND date = ? ORDER BY checked_at DESC', [
-        projectId,
-        date,
-      ])
+      .getAllSync<CheckinRow>(
+        'SELECT * FROM checkins WHERE project_id = ? AND date = ? ORDER BY checked_at DESC, rowid DESC',
+        [projectId, date],
+      )
       .map(toCheckin);
   },
 
@@ -183,10 +194,10 @@ export const checkinRepo = {
   },
 
   /** 习惯统计用：归属日期和实际打卡时刻 */
-  listInstants(): { date: LocalDate; checkedAt: number }[] {
+  listInstants(projectId: string): { date: LocalDate; checkedAt: number }[] {
     return getDatabase().getAllSync<{ date: LocalDate; checkedAt: number }>(
-      `SELECT date, checked_at AS checkedAt FROM checkins
-         WHERE project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`,
+      'SELECT date, checked_at AS checkedAt FROM checkins WHERE project_id = ?',
+      [projectId],
     );
   },
 

@@ -19,7 +19,7 @@ import {
 } from '@/domain/date';
 import { displayStatusOf } from '@/domain/project';
 import { isDayCompleted, isRequiredKind, ruleOn, visibilityOn } from '@/domain/rule';
-import { completionRateOf, dayOverview, streakOf, streakUnitOf, type HeatLevel } from '@/domain/stats';
+import { completionRateOf, streakUnitOf, type HeatLevel } from '@/domain/stats';
 import type { DailyCounts, LocalDate, ProjectEntity, ProjectSnapshot } from '@/domain/types';
 import { achievementRepo, type StoredUnlock } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
@@ -27,7 +27,7 @@ import { clock } from '@/platform/clock';
 import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 
-import { projectData } from './projectData';
+import { projectData, projectStreak } from './projectData';
 
 export interface HeatCell {
   date: LocalDate;
@@ -65,7 +65,7 @@ interface StatsSnapshot {
   counts: Map<string, DailyCounts>;
   settings: { weekStart: 1 | 7 };
   today: LocalDate;
-  items: { project: ProjectEntity; counts: DailyCounts }[];
+  overviewOn: ReturnType<typeof projectData>['overview'];
   unlocks: { revision: number; value: StoredUnlock[] } | null;
   heatByYear: Map<number, (HeatCell | null)[][]>;
   overview: ReturnType<typeof computeOverview> | null;
@@ -81,14 +81,14 @@ function bundle(): StatsSnapshot {
   const weekStart = usePrefs.getState().weekStart;
   const key = [revisions.projects, revisions.checkins, revisions.clock, weekStart].join(':');
   if (!snapshotCache || snapshotCache.key !== key) {
-    const { entities, counts, items } = projectData();
+    const { entities, counts, overview } = projectData();
     snapshotCache = {
       key,
       entities,
       counts,
       settings: { weekStart },
       today: clock.today(),
-      items,
+      overviewOn: overview,
       unlocks: null,
       heatByYear: new Map(),
       overview: null,
@@ -136,7 +136,7 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
   const snapshot = bundle();
   const cached = snapshot.heatByYear.get(year);
   if (cached) return cached;
-  const { items, today } = snapshot;
+  const { overviewOn, today } = snapshot;
   const rows: (HeatCell | null)[][] = [];
   for (let month = 1; month <= 12; month++) {
     const days = Array.from({ length: 31 }, (_, index) => {
@@ -144,7 +144,7 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
       if (day > daysInMonth(year, month)) return null;
       const date = makeLocalDate(year, month, day);
       if (date > today) return { date, level: null, perfect: false, planned: 0, completed: 0 };
-      const overview = dayOverview(items, date);
+      const overview = overviewOn(date);
       return {
         date,
         level: overview.level,
@@ -157,6 +157,28 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
   }
   snapshot.heatByYear.set(year, rows);
   return rows;
+}
+
+const habits = new WeakMap<DailyCounts, { key: string; weekdayCounts: number[]; hourCounts: number[] }>();
+
+export function projectHabit(projectId: string, counts: DailyCounts, today: string) {
+  const key = `${today}:${getDataRevisions().clock}`;
+  const cached = habits.get(counts);
+  if (cached?.key === key) return cached;
+  const weekdayCounts = Array<number>(7).fill(0);
+  const hourCounts = Array<number>(12).fill(0);
+  counts.forEach((count, date) => {
+    if (date <= today) weekdayCounts[weekdayOf(date) - 1] += count;
+  });
+  for (const row of checkinRepo.listInstants(projectId)) {
+    if (row.date > today) continue;
+    const actual = new Date(row.checkedAt);
+    if (makeLocalDate(actual.getFullYear(), actual.getMonth() + 1, actual.getDate()) === row.date)
+      hourCounts[Math.floor(actual.getHours() / 2)]++;
+  }
+  const result = { key, weekdayCounts, hourCounts };
+  habits.set(counts, result);
+  return result;
 }
 
 function computeOverview() {
@@ -185,7 +207,7 @@ function computeOverview() {
   let best = 0;
   for (const project of entities) {
     if (streakUnitOf(project, today) !== 'day') continue;
-    const streak = streakOf(project, counts.get(project.id) ?? emptyCounts(), today, settings);
+    const streak = projectStreak(project, today, settings);
     best = Math.max(best, streak.best);
   }
   const active = entities.filter((project) => displayStatusOf(project, today) === 'active').length;
@@ -193,13 +215,11 @@ function computeOverview() {
   if (total >= 14) {
     const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
     const hourCounts = Array.from({ length: 12 }, () => 0);
-    for (const row of checkinRepo.listInstants()) {
-      if (row.date > today) continue;
-      weekdayCounts[weekdayOf(row.date) - 1] += 1;
-      const actual = localDateOf(row.checkedAt);
-      if (actual !== row.date) continue;
-      hourCounts[Math.floor(new Date(row.checkedAt).getHours() / 2)] += 1;
-    }
+    counts.forEach((daily, projectId) => {
+      const habit = projectHabit(projectId, daily, today);
+      habit.weekdayCounts.forEach((count, index) => (weekdayCounts[index] += count));
+      habit.hourCounts.forEach((count, index) => (hourCounts[index] += count));
+    });
     const peakWeekday = weekdayCounts.indexOf(Math.max(...weekdayCounts)) + 1;
     const peakBucket = hourCounts.indexOf(Math.max(...hourCounts));
     const startHour = peakBucket * 2;
@@ -219,11 +239,6 @@ export function getOverview() {
   return snapshot.overview;
 }
 
-function localDateOf(ms: number): LocalDate {
-  const date = new Date(ms);
-  return makeLocalDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
-}
-
 function partOfDay(hour: number): string {
   if (hour < 5) return '凌晨';
   if (hour < 11) return '早上';
@@ -239,19 +254,19 @@ function monthRange(month: LocalDate, today: LocalDate) {
 }
 
 export function monthCells(month: LocalDate) {
-  const { items, today, settings } = bundle();
+  const { overviewOn, today, settings } = bundle();
   const first = startOfMonth(month);
   const last = endOfMonth(month);
   const days = eachDay(startOfWeek(first, settings.weekStart), endOfWeek(last, settings.weekStart));
   return days.map((date) => {
     const future = date > today;
-    const overview = future ? null : dayOverview(items, date);
+    const overview = future ? null : overviewOn(date);
     return { date, inMonth: date >= first && date <= last, overview, isToday: date === today, isFuture: future };
   });
 }
 
 export function getMonthStats(month: LocalDate) {
-  const { entities, counts, settings, today, items } = bundle();
+  const { entities, counts, settings, today, overviewOn } = bundle();
   const { from, to, future } = monthRange(month, today);
   let checkinDays = 0;
   let perfectDays = 0;
@@ -260,7 +275,7 @@ export function getMonthStats(month: LocalDate) {
   let busiest = { date: from, count: 0 };
   if (!future) {
     for (const date of eachDay(from, to)) {
-      const overview = dayOverview(items, date);
+      const overview = overviewOn(date);
       if (overview.isPerfect) perfectDays += 1;
       planned += overview.planned;
       completed += overview.completed;
@@ -276,7 +291,7 @@ export function getMonthStats(month: LocalDate) {
   const previousFrom = startOfMonth(addDays(from, -1));
   const previousTo = endOfMonth(previousFrom);
   const rate = planned === 0 ? null : completed / planned;
-  const previous = rateOfDays(items, previousFrom, minDate(previousTo, today));
+  const previous = rateOfDays(previousFrom, minDate(previousTo, today));
   const ranking = entities
     .map((project) => ({
       id: project.id,
@@ -323,16 +338,13 @@ export function getMonthStats(month: LocalDate) {
   };
 }
 
-function rateOfDays(
-  items: { project: ProjectSnapshot; counts: DailyCounts }[],
-  from: LocalDate,
-  to: LocalDate,
-): number | null {
+function rateOfDays(from: LocalDate, to: LocalDate): number | null {
   if (from > to) return null;
+  const { overviewOn } = bundle();
   let planned = 0;
   let completed = 0;
   for (const date of eachDay(from, to)) {
-    const overview = dayOverview(items, date);
+    const overview = overviewOn(date);
     planned += overview.planned;
     completed += overview.completed;
   }

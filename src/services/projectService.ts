@@ -21,6 +21,7 @@ import { projectRepo } from '@/data/repositories/projectRepo';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 
+import { achievementService } from './achievementService';
 import { events } from './events';
 import { projectEntities } from './projectData';
 
@@ -67,6 +68,7 @@ export const projectService = {
   create(draft: ProjectDraft): { ok: true; id: string } | { ok: false; error: SaveError } {
     const error = validateSchedule(draft, clock.today(), null);
     if (error) return { ok: false, error };
+    achievementService.flushPending();
     const id = projectRepo.create({
       ...draft,
       name: draft.name.trim(),
@@ -86,6 +88,7 @@ export const projectService = {
     const project = projectRepo.getEntity(projectId);
     if (!project) return { ok: false, error: 'notFound' };
     if (draft.name.trim() === '') return { ok: false, error: 'nameEmpty' };
+    achievementService.flushPending();
     const today = clock.today();
     const db = getDatabase();
     const info = {
@@ -132,6 +135,7 @@ export const projectService = {
     const project = projectRepo.getSnapshot(projectId);
     const today = clock.today();
     if (!project || !canPause(project, today)) return false;
+    achievementService.flushPending();
     const checkedInToday = (checkinRepo.dailyCounts(projectId, today, today).get(today) ?? 0) > 0;
     getDatabase().withTransactionSync(() => {
       projectRepo.deleteOpenPause(projectId);
@@ -146,6 +150,7 @@ export const projectService = {
   resume(projectId: string): boolean {
     const project = projectRepo.getSnapshot(projectId);
     if (!project || project.status !== 'paused') return false;
+    achievementService.flushPending();
     const open = openPauseOf(project);
     getDatabase().withTransactionSync(() => {
       if (open) {
@@ -171,6 +176,7 @@ export const projectService = {
 
   /** 删除：先打标记，5 秒内可撤销；超时或进入后台时彻底删除 */
   softDelete(projectId: string): void {
+    achievementService.flushPending();
     projectRepo.softDelete(projectId);
     events.emit({ type: 'projectChanged', projectId });
     if (purgeTimer) clearTimeout(purgeTimer);
@@ -178,6 +184,7 @@ export const projectService = {
   },
 
   undoDelete(projectId: string): void {
+    achievementService.flushPending();
     projectRepo.restore(projectId);
     events.emit({ type: 'projectChanged', projectId });
   },
@@ -202,6 +209,7 @@ export const projectService = {
   graduateNow(projectId: string): boolean {
     const project = projectRepo.getEntity(projectId);
     if (!project || project.status === 'graduated') return false;
+    achievementService.flushPending();
     const today = clock.today();
     getDatabase().withTransactionSync(() => {
       const open = openPauseOf(project);
@@ -230,6 +238,7 @@ export const projectService = {
     const today = clock.today();
     const graduated = projectEntities().filter((p) => needsAutoGraduation(p, today));
     if (graduated.length === 0) return [];
+    achievementService.flushPending();
     getDatabase().withTransactionSync(() => {
       for (const project of graduated) {
         const graduatedOn = project.endDate ?? addDays(today, -1);

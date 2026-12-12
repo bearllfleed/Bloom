@@ -10,9 +10,11 @@ import { Platform } from 'react-native';
 
 import { appVariant } from './appVariant';
 import { clock } from './clock';
-import { readAllLogs } from './logger';
+import { createLogger, readAllLogs } from './logger';
+import { flushPerfTrace } from './perfTrace';
 
 export function buildDiagnosticsText(): string {
+  flushPerfTrace(createLogger('performance'));
   const header = [
     'Bloom 诊断信息',
     `导出时间：${new Date(clock.now()).toISOString()}${clock.isSimulated() ? '（时间旅行中）' : ''}`,

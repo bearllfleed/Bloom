@@ -4,7 +4,17 @@
 
 export const duration = {
   /** 按下 */
-  instant: 80,
+  instant: 70,
+  release: 150,
+  tab: 150,
+  date: 180,
+  segment: 200,
+  list: 220,
+  sheetIn: 260,
+  sheetOut: 180,
+  sheetOutLong: 440,
+  checkin: 350,
+  roll: 280,
   /** 颜色与状态 */
   fast: 140,
   /** 面板、切换 */
@@ -22,6 +32,7 @@ export const easing = {
   standard: [0.2, 0.8, 0.2, 1],
   enter: [0, 0, 0.2, 1],
   exit: [0.4, 0, 1, 1],
+  sheetRelease: [0.25, 0.25, 0.4, 1],
 } as const;
 
 export const spring = {

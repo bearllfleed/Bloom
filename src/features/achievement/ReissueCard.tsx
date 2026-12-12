@@ -10,6 +10,7 @@ import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { achievementById } from '@/domain/achievement/catalog';
 import { achievementCopy } from '@/copy/phase3';
 import { haptics } from '@/platform/haptics';
+import { playSound } from '@/platform/sound';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -37,6 +38,7 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
 
   useEffect(() => {
     haptics.success();
+    void playSound('badge');
   }, []);
 
   useEffect(() => {
@@ -54,7 +56,14 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
         style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
       />
       <Animated.View
-        entering={reduced ? FadeIn.duration(160) : FadeInDown.duration(280)}
+        entering={
+          reduced
+            ? FadeIn.duration(160)
+            : FadeInDown.springify()
+                .damping(spring.soft.damping)
+                .stiffness(spring.soft.stiffness)
+                .mass(spring.soft.mass)
+        }
         accessibilityViewIsModal
         style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >

@@ -12,7 +12,7 @@ import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMont
 import type { LocalDate } from '@/domain/types';
 import { statsCopy } from '@/copy/phase2';
 import { moodCopy } from '@/copy/phase3';
-import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath } from '@/features/mood/links';
@@ -45,7 +45,7 @@ import { useMotionReduced } from '@/ui/motion';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { ActiveRegion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { duration, heatColors, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
+import { duration, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
 
 type Tab = 'overview' | 'month' | 'year';
 
@@ -90,7 +90,16 @@ function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
         </Pressable>
       ) : null}
       {view.items.map((item) => (
-        <TodayCard key={item.project.id} item={item} date={date} today={view.today} />
+        <TodayCard
+          key={item.project.id}
+          item={item}
+          date={date}
+          today={view.today}
+          onOpenDetail={() => {
+            onClose();
+            router.push(`/project/${item.project.id}`);
+          }}
+        />
       ))}
       {view.items.length === 0 ? (
         <AppText variant="callout" tone="muted">
@@ -333,14 +342,13 @@ const HEAT_GAP_Y = 2;
 
 /** 单张 SVG 绘制全年 12×31 热力图，并用点击坐标反算对应日期（将 365+ 原生节点降为 1 个 SVG） */
 const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] }) {
-  const { scheme, colors: themeColors } = useTheme();
+  const { heat: palette, colors: themeColors } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
   const [selection, setSelection] = useState<{ month: number; day: number } | null>(null);
   const selected = selection && rows[selection.month]?.[selection.day];
   const cell = Math.max(1, (gridWidth - 30 * HEAT_GAP_X) / 31);
   const stepX = cell + HEAT_GAP_X;
   const stepY = Math.max(14, cell + HEAT_GAP_Y);
-  const palette = heatColors[scheme];
   const pick = (positionX: number, positionY: number) => {
     const month = Math.floor(positionY / stepY);
     const day = Math.floor(positionX / stepX);
@@ -423,8 +431,8 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
 });
 
 function LegendDot({ level }: { level: number }) {
-  const { scheme } = useTheme();
-  return <View style={[styles.legendDot, { backgroundColor: heatColors[scheme][level] }]} />;
+  const { heat } = useTheme();
+  return <View style={[styles.legendDot, { backgroundColor: heat[level] }]} />;
 }
 
 const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today: LocalDate }) {

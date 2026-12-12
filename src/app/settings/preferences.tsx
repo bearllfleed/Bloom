@@ -2,11 +2,13 @@
  * 偏好设置：周起始、一天的结束、首页日历、触感和音效。
  */
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DayEndHour } from '@/domain/date';
 import { prefsCopy } from '@/copy/phase2';
+import { haptics } from '@/platform/haptics';
+import { playSound, releaseSounds } from '@/platform/sound';
 import { reminderService } from '@/services/reminderService';
 import { usePrefs, type Appearance, type CalendarHome } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
@@ -15,16 +17,18 @@ import { DotPaper } from '@/ui/components/DotPaper';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
+import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, resolveThemeColor, space, themeChoices, themeSwatches } from '@/ui/tokens';
 
 const DAY_ENDS: DayEndHour[] = [0, 1, 2, 3, 4];
 
 export default function PreferencesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, scheme, surfaces } = useTheme();
   const prefs = usePrefs();
+  const theme = resolveThemeColor(prefs.themeColor);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
@@ -45,6 +49,49 @@ export default function PreferencesScreen() {
             <AppText variant="caption" tone="secondary" style={styles.hint}>
               {prefsCopy.appearanceHint}
             </AppText>
+          </StickerCard>
+
+          <StickerCard>
+            <View style={styles.themeHeader}>
+              <AppText variant="body">{prefsCopy.themeColor}</AppText>
+              <AppText variant="callout" tone="link">
+                {prefsCopy.themes[theme]}
+              </AppText>
+            </View>
+            <View accessibilityRole="radiogroup" style={styles.swatches}>
+              {themeChoices.map((choice) => {
+                const selected = choice === theme;
+                const color = themeSwatches[choice][scheme];
+                return (
+                  <Pressable
+                    key={choice}
+                    accessibilityRole="radio"
+                    accessibilityLabel={prefsCopy.themes[choice]}
+                    accessibilityState={{ checked: selected }}
+                    style={({ pressed }) => [styles.swatchItem, { opacity: pressed ? 0.7 : 1 }]}
+                    onPress={() => {
+                      if (selected) return;
+                      haptics.selection();
+                      prefs.update({ themeColor: choice });
+                    }}
+                  >
+                    <View style={[styles.ring, { borderColor: selected ? color : 'transparent' }]}>
+                      <View
+                        style={[
+                          styles.swatch,
+                          { backgroundColor: color, backgroundImage: surfaces.highlight, boxShadow: surfaces.pressed },
+                        ]}
+                      >
+                        {selected ? <Icon name="check" size={19} color={colors.onPrimary} /> : null}
+                      </View>
+                    </View>
+                    <AppText numberOfLines={1} variant="micro" tone={selected ? 'link' : 'secondary'}>
+                      {prefsCopy.themes[choice]}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
           </StickerCard>
 
           <StickerCard>
@@ -122,12 +169,18 @@ export default function PreferencesScreen() {
               <CandySwitch
                 value={prefs.sound}
                 accessibilityLabel={prefsCopy.sound}
-                onValueChange={(sound) => {
-                  prefs.update({ sound });
+                onValueChange={(enabled) => {
+                  prefs.update({ sound: enabled });
+                  if (enabled) void playSound('checkIn');
+                  else releaseSounds();
                   reminderService.kick();
                 }}
               />
             </View>
+            <AppText variant="caption" tone="secondary" style={styles.hint}>
+              {prefsCopy.soundHint}
+              {Platform.OS === 'ios' ? prefsCopy.silentHint : null}
+            </AppText>
           </StickerCard>
         </ScrollView>
       </DotPaper>
@@ -136,6 +189,11 @@ export default function PreferencesScreen() {
 }
 
 const styles = StyleSheet.create({
+  themeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  swatches: { flexDirection: 'row', marginTop: space.md, marginHorizontal: -space.xs },
+  swatchItem: { flex: 1, alignItems: 'center', gap: space.xs },
+  ring: { width: 42, height: 42, borderRadius: 21, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   root: { flex: 1 },
   content: { padding: inset.page, gap: space.md, paddingBottom: space.giant },
   hint: { marginTop: space.sm },

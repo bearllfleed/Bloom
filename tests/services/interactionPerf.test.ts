@@ -1,0 +1,226 @@
+import { performance } from 'node:perf_hooks';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+
+import { MIGRATIONS } from '@/data/db/migrations';
+import { checkinRepo } from '@/data/repositories/checkinRepo';
+import { metaRepo, PENDING_CHECKINS } from '@/data/repositories/metaRepo';
+import { achievementService } from '@/services/achievementService';
+import { checkinService } from '@/services/checkinService';
+import { getDayView, getProjectGroups } from '@/services/queries';
+import { getStatsOverview } from '@/services/statsQuery';
+import { scheduleTabWarmup, tabWarmup } from '@/services/tabWarmup';
+import { invalidateDataDomains } from '@/stores/dataVersion';
+
+import { buildPayload } from '../../scripts/create-perf-fixture';
+
+const today = '2024-01-01';
+let mockDatabase: DatabaseSync;
+let mockId = 0;
+let mockTime = Date.parse('2024-01-01T10:00:00+08:00');
+
+jest.mock('@/data/db/client', () => ({
+  getDatabase: () => ({
+    getAllSync: (sql: string, args: SQLInputValue[] = []) => mockDatabase.prepare(sql).all(...args),
+    getFirstSync: (sql: string, args: SQLInputValue[] = []) => mockDatabase.prepare(sql).get(...args),
+    runSync: (sql: string, args: SQLInputValue[] = []) => mockDatabase.prepare(sql).run(...args),
+    withTransactionSync: (task: () => void) => {
+      mockDatabase.exec('BEGIN');
+      try {
+        task();
+        mockDatabase.exec('COMMIT');
+      } catch (error) {
+        mockDatabase.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  }),
+}));
+jest.mock('@/platform/clock', () => ({
+  clock: { today: () => '2024-01-01', now: () => mockTime, subscribe: jest.fn() },
+}));
+jest.mock('@/utils/id', () => ({ newId: () => `record-${++mockId}` }));
+jest.mock('@/platform/logger', () => ({
+  createLogger: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }),
+}));
+jest.mock('@/stores/prefsStore', () => ({ usePrefs: { getState: () => ({ weekStart: 1, dayEndHour: 0 }) } }));
+
+function insert(table: string, rows: Record<string, unknown>[]) {
+  const keys = Object.keys(rows[0]);
+  const statement = mockDatabase.prepare(
+    `INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+  );
+  for (const row of rows) statement.run(...(Object.values(row) as SQLInputValue[]));
+}
+
+function load(kind: 'standard' | 'stress', empty = false) {
+  const fixture = buildPayload(kind);
+  mockDatabase.exec('BEGIN');
+  insert('projects', fixture.projects);
+  insert('project_rules', fixture.rules);
+  if (!empty) {
+    insert('checkins', fixture.checkins);
+    insert('moods', fixture.moods);
+  }
+  mockDatabase.exec('COMMIT');
+  metaRepo.set('achievement_baseline_at', '1');
+  return fixture;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockTime += 1000;
+  mockDatabase = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS) mockDatabase.exec(migration.sql);
+  invalidateDataDomains(['projects', 'checkins', 'achievements', 'moods']);
+});
+
+afterEach(() => {
+  achievementService.flushPending();
+  jest.clearAllTimers();
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  mockDatabase.close();
+});
+
+test('进程中断后按打卡时刻补结算，成功后清理标记', () => {
+  const fixture = load('standard', true);
+  checkinRepo.insert(String(fixture.projects[0].id), today);
+  expect(metaRepo.get(PENDING_CHECKINS)).toBe(String(mockTime));
+  mockTime += 1000;
+  achievementService.start();
+  expect(achievementService.unseen()).toContainEqual(
+    expect.objectContaining({ id: 'A02', unlockedAt: mockTime - 1000 }),
+  );
+  expect(metaRepo.get(PENDING_CHECKINS)).toBe('0');
+});
+
+test('连续点击先写库，重复打卡被拦截，立即撤销保留已经达到的徽章', () => {
+  const fixture = load('standard', true);
+  achievementService.start();
+  const project = String(fixture.projects[0].id);
+  const result = checkinService.checkIn(project, today);
+  expect(result.ok).toBe(true);
+  expect(checkinService.checkIn(project, today)).toEqual({ ok: false, reason: 'tooFast' });
+  expect(getDayView(today).items[0].state.count).toBe(1);
+  expect(achievementService.unlocked()).toEqual([]);
+  checkinService.undoLatest(project, today);
+  expect(getDayView(today).items[0].state.count).toBe(0);
+  expect(achievementService.unlocked().some((unlock) => unlock.id === 'A02')).toBe(true);
+  expect(metaRepo.get(PENDING_CHECKINS)).toBe('0');
+});
+
+test('多次项目快速连点逐次记入，撤销与恢复仅影响选定日期和项目', () => {
+  const fixture = load('standard', true);
+  const projectId = String(fixture.projects[0].id);
+  const other = String(fixture.projects[1].id);
+  const yesterday = '2023-12-31';
+  mockDatabase
+    .prepare('UPDATE project_rules SET rule_json = ? WHERE project_id = ?')
+    .run(JSON.stringify({ kind: 'daily', timesPerDay: 3 }), projectId);
+  checkinRepo.insert(projectId, yesterday);
+  checkinRepo.insert(other, today);
+  achievementService.start();
+  for (const count of [1, 2, 3]) {
+    mockTime += 60;
+    expect(checkinService.checkIn(projectId, today)).toMatchObject({
+      ok: true,
+      countAfter: count,
+      completing: count === 3,
+    });
+  }
+  expect(checkinService.checkIn(projectId, today)).toEqual({ ok: false, reason: 'dailyFull' });
+  expect(getDayView(today).items[0].state.tapAction).toBe('menu');
+  const latest = checkinRepo.listOnDate(projectId, today)[0];
+  expect(checkinService.undoLatest(projectId, today)).toEqual(latest);
+  expect(getDayView(today).items[0].state).toMatchObject({ count: 2, tapAction: 'checkIn' });
+  expect(checkinService.checkIn(projectId, today).ok).toBe(true);
+  checkinService.updateNote(checkinRepo.listOnDate(projectId, today)[0].id, '三杯');
+  const before = checkinRepo.listOnDate(projectId, today);
+  const records = checkinService.undoDay(projectId, today);
+  expect(getDayView(today).items[0].state.count).toBe(0);
+  expect(checkinRepo.listOnDate(other, today)).toHaveLength(1);
+  expect(checkinRepo.listOnDate(projectId, yesterday)).toHaveLength(1);
+  expect(checkinService.restoreDay(records)).toBe(true);
+  expect(checkinService.restoreDay(records)).toBe(false);
+  expect(checkinRepo.listOnDate(projectId, today)).toEqual(before);
+  expect(getDayView(today).items[0].state.count).toBe(3);
+});
+
+test('写入标记失败时打卡事务回滚，不发出成功反馈', () => {
+  const fixture = load('standard', true);
+  achievementService.start();
+  jest.spyOn(metaRepo, 'set').mockImplementationOnce(() => {
+    throw new Error('full');
+  });
+  expect(checkinService.checkIn(String(fixture.projects[0].id), today)).toEqual({ ok: false, reason: 'writeFailed' });
+  expect(checkinRepo.totalCount()).toBe(0);
+});
+
+test('切后台取消尚未开始的页签预热，不读历史记录', () => {
+  load('standard', true);
+  const counts = jest.spyOn(checkinRepo, 'countsByProject');
+  const cancel = scheduleTabWarmup();
+  cancel();
+  jest.advanceTimersByTime(1000);
+  expect(counts).not.toHaveBeenCalled();
+});
+
+test('结算分批期间再打卡，只补算变化的项目，最终解锁不重复', () => {
+  const fixture = load('standard', true);
+  achievementService.start();
+  const ids = fixture.projects.map((project) => String(project.id));
+  getDayView(today);
+  expect(checkinService.checkIn(ids[0], today).ok).toBe(true);
+  jest.advanceTimersByTime(385);
+  expect(achievementService.unlocked()).toHaveLength(0);
+  expect(checkinService.checkIn(ids[1], today).ok).toBe(true);
+  jest.advanceTimersByTime(1000);
+  expect(achievementService.progress().totalCheckins).toBe(2);
+  expect(achievementService.unlocked().filter((item) => item.id === 'A02')).toHaveLength(1);
+  expect(metaRepo.get(PENDING_CHECKINS)).toBe('0');
+});
+
+test.each(['standard', 'stress'] as const)('%s：切页预热、快速打卡与合并结算', (kind) => {
+  const fixture = load(kind);
+  achievementService.start();
+  const times: Record<string, number> = {};
+  function measure<Result>(label: string, action: () => Result) {
+    const start = performance.now();
+    const result = action();
+    times[label] = Number((performance.now() - start).toFixed(2));
+    return result;
+  }
+  measure('coldToday', () => getDayView(today));
+  const cold = measure('coldStats', getStatsOverview);
+  expect(cold.total).toBe(fixture.checkins.length);
+  invalidateDataDomains(['projects', 'checkins']);
+  getDayView(today);
+  const steps = tabWarmup();
+  measure('warmupTotal', () => Array.from(steps));
+  measure('warmStats', getStatsOverview);
+  measure('warmProjects', getProjectGroups);
+  measure('warmGallery', () => achievementService.gallerySnapshot());
+  const facts = jest.spyOn(checkinRepo, 'achievementFacts');
+  const instants = jest.spyOn(checkinRepo, 'listInstants');
+  const counts = jest.spyOn(checkinRepo, 'countsByProject');
+  const ids = fixture.projects.slice(0, 3).map((project) => String(project.id));
+  ids.forEach((id, index) => {
+    const result = measure(`writeAndDay${index}`, () => {
+      const saved = checkinService.checkIn(id, today);
+      getDayView(today);
+      return saved;
+    });
+    expect(result.ok).toBe(true);
+  });
+  expect(facts).not.toHaveBeenCalled();
+  expect(counts.mock.calls.every((args) => args.length === 2)).toBe(true);
+  measure('settleTotal', () => jest.advanceTimersByTime(1000));
+  expect(facts.mock.calls).toEqual(ids.map((id) => [[id]]));
+  expect(metaRepo.get(PENDING_CHECKINS)).toBe('0');
+  const refreshed = measure('refreshStats', getStatsOverview);
+  expect(refreshed.total).toBe(cold.total + 3);
+  expect(instants.mock.calls.flat()).toEqual(ids);
+  expect(achievementService.progress().totalCheckins).toBe(refreshed.total);
+  expect(refreshed.habit?.hourCounts.reduce((sum, count) => sum + count, 0)).toBe(refreshed.total);
+  if (process.env.npm_lifecycle_event === 'perf:check') console.info(kind, 'Node SQLite (ms)', times);
+});

@@ -3,22 +3,29 @@
  * 打卡后顺带判断是否"第一次"成为完美日，供今日页播放庆祝。
  */
 import { dayOverview } from '@/domain/stats';
-import { canCheckIn, isCompletingCheckIn, ruleOn, type CheckInBlockReason } from '@/domain/rule';
+import { canCheckIn, dayTargetOf, isCompletingCheckIn, ruleOn, type CheckInBlockReason } from '@/domain/rule';
 import type { CheckinRecord, LocalDate } from '@/domain/types';
+import { getDatabase } from '@/data/db/client';
 import { achievementRepo } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 
+import { achievementService } from './achievementService';
 import { events } from './events';
 import { projectEntities } from './projectData';
 
 const log = createLogger('checkin');
 
-/** 同一项目同一天 0.25 秒内的第二次点击忽略 */
 const DEBOUNCE_MS = 250;
 const lastTap = new Map<string, number>();
+
+function notifyUndo(projectId: string, date: LocalDate) {
+  lastTap.delete(`${projectId}|${date}`);
+  achievementRepo.recordUndo(clock.today(), clock.now());
+  events.emit({ type: 'checkinChanged', projectId, date });
+}
 
 /** 完美日只在第一次达成时庆祝：today 播放全套，past 只让日历格的花弹一下 */
 export type PerfectCelebration = 'none' | 'today' | 'past';
@@ -39,12 +46,12 @@ export const checkinService = {
   checkIn(projectId: string, date: LocalDate): CheckInResult {
     const key = `${projectId}|${date}`;
     const now = clock.now();
-    if (now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS) return { ok: false, reason: 'tooFast' };
-    lastTap.set(key, now);
-
     const entities = projectEntities();
     const project = entities.find((entity) => entity.id === projectId);
     if (!project) return { ok: false, reason: 'notFound' };
+    const rule = ruleOn(project.ruleVersions, date);
+    const target = dayTargetOf(rule);
+    if (target === 1 && now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS) return { ok: false, reason: 'tooFast' };
     const today = clock.today();
     const counts = checkinRepo.countsByProject(date, date);
     const daily = counts.get(projectId) ?? new Map<LocalDate, number>();
@@ -55,6 +62,7 @@ export const checkinService = {
 
     const items = entities.map((entity) => ({ project: entity, counts: counts.get(entity.id) ?? new Map() }));
     const wasPerfect = dayOverview(items, date).isPerfect;
+    if (date !== today) achievementService.flushPending();
     let checkinId: string;
     try {
       checkinId = checkinRepo.insert(projectId, date);
@@ -62,19 +70,23 @@ export const checkinService = {
       log.error('写入打卡失败', error);
       return { ok: false, reason: 'writeFailed' };
     }
-    const rule = ruleOn(project.ruleVersions, date);
+    if (target === 1) lastTap.set(key, now);
     const countAfter = before + 1;
     daily.set(date, countAfter);
     let perfect: PerfectCelebration = 'none';
-    if (!wasPerfect && dayOverview(items, date).isPerfect && metaRepo.setOnce(`perfect:${date}`, String(now))) {
-      perfect = date === today ? 'today' : 'past';
+    if (!wasPerfect && dayOverview(items, date).isPerfect) {
+      try {
+        if (metaRepo.setOnce(`perfect:${date}`, String(now))) perfect = date === today ? 'today' : 'past';
+      } catch (error) {
+        log.warn('保存完美日庆祝标记失败', error);
+      }
     }
-    events.emit({ type: 'checkinChanged', projectId, date });
+    events.emit({ type: 'checkinChanged', projectId, date, insertedAt: now });
     return {
       ok: true,
       checkinId,
       countAfter,
-      target: rule.kind === 'weeklyTimes' || rule.kind === 'monthlyTimes' ? null : rule.timesPerDay,
+      target,
       completing: isCompletingCheckIn(rule, countAfter),
       perfect,
     };
@@ -82,33 +94,49 @@ export const checkinService = {
 
   /** 撤销条：删掉刚才那一条 */
   undo(checkinId: string): CheckinRecord | null {
+    achievementService.flushPending();
     const record = checkinRepo.deleteById(checkinId);
-    if (record) {
-      // 计数要在发事件之前写好，成就结算才能读到（"犹豫的小花"）
-      achievementRepo.recordUndo(clock.today(), clock.now());
-      events.emit({ type: 'checkinChanged', projectId: record.projectId, date: record.date });
-    }
+    if (record) notifyUndo(record.projectId, record.date);
     return record;
   },
 
   /** 已完成菜单里的"撤销一次"：删除该项目当天最近的一条 */
   undoLatest(projectId: string, date: LocalDate): CheckinRecord | null {
+    achievementService.flushPending();
     const record = checkinRepo.deleteLatest(projectId, date);
-    if (record) {
-      achievementRepo.recordUndo(clock.today(), clock.now());
-      events.emit({ type: 'checkinChanged', projectId, date });
-    }
+    if (record) notifyUndo(projectId, date);
     return record;
+  },
+
+  undoDay(projectId: string, date: LocalDate): CheckinRecord[] {
+    achievementService.flushPending();
+    const records = checkinRepo.deleteOnDate(projectId, date);
+    if (records.length) notifyUndo(projectId, date);
+    return records;
+  },
+
+  restoreDay(records: readonly CheckinRecord[]): boolean {
+    if (!records.length) return false;
+    const { projectId, date } = records[0];
+    if (records.some((record) => record.projectId !== projectId || record.date !== date)) return false;
+    if (checkinRepo.listOnDate(projectId, date).length) return false;
+    getDatabase().withTransactionSync(() => {
+      for (const record of records) checkinRepo.restore(record);
+    });
+    events.emit({ type: 'checkinChanged', projectId, date });
+    return true;
   },
 
   /** 打卡记录页里删除一条，不算撤销 */
   deleteRecord(checkinId: string): CheckinRecord | null {
+    achievementService.flushPending();
     const record = checkinRepo.deleteById(checkinId);
     if (record) events.emit({ type: 'checkinChanged', projectId: record.projectId, date: record.date });
     return record;
   },
 
   restoreRecord(record: CheckinRecord): void {
+    achievementService.flushPending();
     checkinRepo.restore(record);
     events.emit({ type: 'checkinChanged', projectId: record.projectId, date: record.date });
   },

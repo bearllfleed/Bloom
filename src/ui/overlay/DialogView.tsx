@@ -13,7 +13,7 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, space, spring } from '@/ui/tokens';
 
 export function DialogView({ dialog }: { dialog: DialogSpec }) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const reduced = useMotionReduced();
   return (
     <Animated.View
@@ -37,7 +37,10 @@ export function DialogView({ dialog }: { dialog: DialogSpec }) {
                 .withInitialValues({ transform: [{ scale: 0.92 }] })
         }
         accessibilityViewIsModal
-        style={[styles.card, { backgroundColor: colors.card }]}
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, backgroundImage: surfaces.glass, boxShadow: surfaces.raised },
+        ]}
       >
         <AppText variant="title3" align="center">
           {dialog.title}

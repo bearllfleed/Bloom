@@ -12,7 +12,6 @@ import Animated, {
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -20,7 +19,8 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { haptics } from '@/platform/haptics';
-import { curves, springs, useMotionReduced } from '@/ui/motion';
+import { curves, timing, useMotionReduced } from '@/ui/motion';
+import { samplePress } from '@/ui/motion/pressTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { duration } from '@/ui/tokens';
 
@@ -185,12 +185,12 @@ export function BloomButton({
         fill.value = withTiming(1, { duration: duration.reduced });
         return;
       }
-      fill.value = withSpring(1, springs.bouncy);
+      fill.value = withTiming(1, timing.segment);
       setSparkling(true);
       burst.value = 0;
       burst.value = withDelay(
-        80,
-        withTiming(1, { duration: 300, easing: curves.enter }, (finished) => {
+        duration.instant,
+        withTiming(1, { duration: duration.checkin - duration.instant, easing: curves.enter }, (finished) => {
           if (finished) scheduleOnRN(setSparkling, false);
         }),
       );
@@ -202,7 +202,7 @@ export function BloomButton({
     } else if (!completed && done > before.done) {
       haptics.selection();
       if (!reduced) {
-        press.value = withSequence(withTiming(1.06, { duration: 90 }), withSpring(1, springs.gentle));
+        press.value = withSequence(withTiming(1.04, timing.press), withTiming(1, timing.release));
       }
     } else if (!completed && done < before.done) {
       haptics.soft();
@@ -210,8 +210,8 @@ export function BloomButton({
   }, [burst, completed, contextKey, done, fill, press, reduced]);
 
   const pressStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: shake.value }, { scale: press.value }],
-    opacity: disabled ? 0.4 : 1,
+    transform: [{ translateX: shake.value }, { scale: reduced ? 1 : press.value }],
+    opacity: disabled ? 0.4 : reduced ? press.value : 1,
   }));
 
   const fillCircleProps = useAnimatedProps(() => ({
@@ -253,10 +253,11 @@ export function BloomButton({
       hitSlop={(HIT - SIZE) / 2}
       onPress={handlePress}
       onPressIn={() => {
-        if (!reduced) press.value = withSpring(0.9, springs.press);
+        press.value = withTiming(0.9, timing.press);
+        samplePress();
       }}
       onPressOut={() => {
-        press.value = reduced ? 1 : withSpring(1, springs.press);
+        press.value = withTiming(1, timing.release);
       }}
       style={styles.root}
     >

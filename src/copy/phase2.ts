@@ -157,6 +157,8 @@ export const prefsCopy = {
   appearanceLight: '浅色',
   appearanceDark: '暗色',
   appearanceHint: '默认跟随系统的深浅色设置',
+  themeColor: '主题色',
+  themes: { sage: '松绿', ocean: '海蓝', iris: '鸢紫', rose: '莓果', amber: '琥珀', slate: '岩灰' },
   weekStart: '每周起始日',
   monday: '周一',
   sunday: '周日',
@@ -169,6 +171,8 @@ export const prefsCopy = {
   week: '周',
   haptics: '触感反馈',
   sound: '音效',
+  soundHint: '轻点主按钮、切换标签、打卡或撤销、达成完美日和解锁徽章时播放音效。',
+  silentHint: '静音模式下不播放。',
 } as const;
 
 export const mePhaseCopy = {

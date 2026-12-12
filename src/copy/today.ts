@@ -15,6 +15,14 @@ export const todayCopy = {
   emptyRestDayAction: '查看全部项目',
   emptyBeforeAll: '这一天还没有创建项目',
   menuUndo: '撤销一次',
+  undoAll: '撤销全部',
+  cancel: '取消',
+  undoSummary: (date: string, count: number) => `${date} · 已打卡 ${count} 次`,
+  undoResult: (name: string, count: number) => `「${name}」已撤销 ${count} 次打卡`,
+  restore: '恢复',
+  checkInHint: '轻点打卡，长按查看更多操作',
+  undoHint: '轻点撤销打卡，长按查看更多操作',
+  undoOptionsHint: '轻点选择撤销次数，长按查看更多操作',
   menuNote: '记录成绩',
   menuDetail: '查看详情',
   history: '打卡记录',
@@ -43,6 +51,7 @@ export function listTitle(opts: {
 
 export const toastCopy = {
   undo: '撤销',
+  undoDone: '已撤销一次打卡',
   checkedIn: (name: string) => `${name} · 已打卡`,
   multiCheckedIn: (name: string, n: number, total: number, unit: string) => `${name} · ${n}/${total} ${unit}`,
   timesCheckedIn: (name: string, n: number, unit: string) => `${name} · 本次第 ${n} ${unit}`,

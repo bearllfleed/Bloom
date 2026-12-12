@@ -1,13 +1,12 @@
 /**
  * 分段控件：弱底胶囊，选中滑块为纯白圆角块。
- * 点击时立刻在 UI 线程启动弹簧滑动，并通过 startTransition 派发 onChange，避免重型面板渲染阻塞滑块第一帧。
  */
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { haptics } from '@/platform/haptics';
-import { springs, useMotionReduced } from '@/ui/motion';
+import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 import { AppText } from './AppText';
@@ -27,7 +26,7 @@ const HEIGHT = 36;
 const PAD = 3;
 
 export function SegmentedControl<T extends string>({ options, value, onChange }: SegmentedControlProps<T>) {
-  const { colors } = useTheme();
+  const { colors, scheme, surfaces } = useTheme();
   const reduced = useMotionReduced();
   const [width, setWidth] = useState(0);
   const [visualValue, setVisualValue] = useState<T>(value);
@@ -55,7 +54,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
     if (lastTargetRef.current === target) return;
     lastTargetRef.current = target;
     cancelAnimation(translateX);
-    translateX.value = reduced ? target : withSpring(target, springs.gentle);
+    translateX.value = reduced ? target : withTiming(target, timing.segment);
   }, [index, reduced, segment, translateX]);
 
   const thumb = useAnimatedStyle(() => ({
@@ -69,7 +68,18 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
       style={[styles.root, { backgroundColor: colors.weak }]}
     >
       {width > 0 ? (
-        <Animated.View style={[styles.thumb, { width: segment, backgroundColor: colors.card }, thumb]} />
+        <Animated.View
+          style={[
+            styles.thumb,
+            {
+              width: segment,
+              backgroundColor: scheme === 'dark' ? colors.accentSoft : colors.card,
+              backgroundImage: scheme === 'dark' ? surfaces.highlight : surfaces.glass,
+              boxShadow: surfaces.pressed,
+            },
+            thumb,
+          ]}
+        />
       ) : null}
       {options.map((option, optionIndex) => {
         const selected = option.value === visualValue;
@@ -87,18 +97,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
                 const target = optionIndex * segment;
                 lastTargetRef.current = target;
                 cancelAnimation(translateX);
-                translateX.value = reduced ? target : withSpring(target, springs.gentle);
+                translateX.value = reduced ? target : withTiming(target, timing.segment);
               }
               startTransition(() => {
                 onChange(option.value);
               });
             }}
           >
-            <AppText
-              variant="callout"
-              tone={selected ? 'primary' : 'secondary'}
-              style={selected && styles.selectedLabel}
-            >
+            <AppText variant="callout" tone={selected ? 'link' : 'secondary'} style={selected && styles.selectedLabel}>
               {option.label}
             </AppText>
           </Pressable>
@@ -116,11 +122,6 @@ const styles = StyleSheet.create({
     left: PAD,
     height: HEIGHT - PAD * 2,
     borderRadius: (HEIGHT - PAD * 2) / 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   selectedLabel: { fontWeight: '600' },

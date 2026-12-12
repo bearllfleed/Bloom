@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { formatClock, formatMonthDay, formatMonthDayWeekday, localDateFromTimestamp } from '@/domain/date';
 import type { CheckinRecord, ProjectEntity } from '@/domain/types';
-import { historyCopy } from '@/copy/project';
+import { confirmCopy, historyCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
 import { checkinService } from '@/services/checkinService';
 import { overlay } from '@/stores/overlayQueue';
@@ -86,7 +86,15 @@ function RecordDetail({
         label={historyCopy.deleteRecord}
         variant="text"
         size="md"
-        onPress={() => {
+        onPress={async () => {
+          const confirmed = await overlay.confirm({
+            title: historyCopy.deleteRecordTitle,
+            message: historyCopy.deleteRecordMessage(project.name, formatMonthDay(record.date)),
+            confirmLabel: confirmCopy.deleteConfirm,
+            cancelLabel: confirmCopy.deleteCancel,
+            destructive: true,
+          });
+          if (!confirmed) return;
           onClose();
           deleteRecordWithUndo(record.id);
         }}

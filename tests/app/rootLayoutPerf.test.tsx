@@ -70,6 +70,7 @@ jest.mock('@/platform/diagnostics', () => ({ shareDiagnostics: jest.fn() }));
 jest.mock('@/platform/files', () => ({ files: {} }));
 jest.mock('@/platform/logger', () => ({ createLogger: jest.fn(() => mockPerfLogger) }));
 jest.mock('@/platform/notifications', () => ({ notifications: { prepare: jest.fn(), onResponse: jest.fn() } }));
+jest.mock('@/platform/sound', () => ({ releaseSounds: jest.fn() }));
 jest.mock('@/platform/perfTrace', () => ({
   perfTrace: { mark: (stage: string) => mockMark(stage) },
   flushPerfTrace: (...args: unknown[]) => mockFlushPerfTrace(...args),

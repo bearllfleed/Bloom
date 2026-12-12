@@ -4,6 +4,7 @@ const mockSetContext = jest.fn();
 const mockApplyPrefsOnLaunch = jest.fn();
 const mockRunSync = jest.fn();
 const mockAchievementStart = jest.fn();
+const mockFlushPending = jest.fn();
 const mockPurgeDeleted = jest.fn();
 const mockAutoGraduate = jest.fn();
 const mockReminderStart = jest.fn();
@@ -30,7 +31,9 @@ jest.mock('@/platform/logger', () => ({
 }));
 jest.mock('@/stores/prefsStore', () => ({ applyPrefsOnLaunch: mockApplyPrefsOnLaunch }));
 jest.mock('@/stores/dataVersion', () => ({ invalidateDataDomains: jest.fn() }));
-jest.mock('@/services/achievementService', () => ({ achievementService: { start: mockAchievementStart } }));
+jest.mock('@/services/achievementService', () => ({
+  achievementService: { start: mockAchievementStart, flushPending: mockFlushPending },
+}));
 jest.mock('@/services/backupService', () => ({
   backupService: { maybeWeeklySnapshot: mockMaybeWeeklySnapshot },
 }));
@@ -220,6 +223,14 @@ describe('启动性能阶段接线', () => {
     expect(mockReminderStart).toHaveBeenCalledTimes(1);
     expect(mockLogInfo).toHaveBeenCalledWith('启动完成');
     expect(mockLogError).toHaveBeenCalledWith('启动阶段失败：cleanup', expect.any(Error));
+  });
+
+  it('切后台先完成待结算打卡，再清理项目', () => {
+    const { bootstrap, onBackground } = loadLifecycle();
+    expect(bootstrap()).toEqual({ ok: true });
+    mockPurgeDeleted.mockClear();
+    onBackground();
+    expect(mockFlushPending.mock.invocationCallOrder[0]).toBeLessThan(mockPurgeDeleted.mock.invocationCallOrder[0]);
   });
 
   it('同一天普通回前台不再发全量数据失效事件', () => {

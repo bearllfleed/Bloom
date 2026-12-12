@@ -28,6 +28,7 @@ import {
 import type { LocalDate } from '@/domain/types';
 import { moodCopy } from '@/copy/phase3';
 import { haptics } from '@/platform/haptics';
+import { playSound } from '@/platform/sound';
 import { kv } from '@/platform/kv';
 import { media } from '@/platform/media';
 import { getDayView, getProject } from '@/services/queries';
@@ -267,6 +268,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
       return;
     }
     didSave.current = true;
+    void playSound('primary');
     sessionRef.current?.saved();
     haptics.success();
     disablePrevention();

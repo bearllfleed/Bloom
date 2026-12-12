@@ -1,9 +1,9 @@
 /**
  * 自绘底部标签栏：高 64 + 安全区，无胶囊背景，选中态通过更大更饱满的实心主色图标凸显。
  */
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TabTriggerSlotProps } from 'expo-router/ui';
 
@@ -12,7 +12,9 @@ import { haptics } from '@/platform/haptics';
 import { useNewBadges } from '@/stores/achievementSignals';
 import { AppText } from '@/ui/components/AppText';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
-import { springs, useMotionReduced } from '@/ui/motion';
+import { timing, useMotionReduced } from '@/ui/motion';
+import { samplePress } from '@/ui/motion/pressTrace';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 export const TAB_BAR_HEIGHT = 64;
@@ -38,21 +40,42 @@ function AchievementsDot({ accent, card }: { accent: string; card: string }) {
   );
 }
 
-export const TabButton = memo(function TabButton({ tab, isFocused, onPressIn, ...props }: TabButtonProps) {
+export const TabButton = memo(function TabButton({
+  tab,
+  isFocused,
+  onPress,
+  onPressIn,
+  onPressOut,
+  ...props
+}: TabButtonProps) {
   const { colors } = useTheme();
   const reduced = useMotionReduced();
   const scale = useSharedValue(1);
-  const bounce = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const visited = useRef(false);
+  useLayoutEffect(() => {
+    if (isFocused) visited.current = true;
+  }, [isFocused]);
+  const startTrace = useCommitPerfTrace(visited.current ? 'interaction.tab' : 'interaction.tab.first', isFocused);
+  const bounce = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : scale.value }], opacity: scale.value }));
 
   return (
     <Pressable
       {...(props as object)}
       onPressIn={(e) => {
         onPressIn?.(e);
+        scale.value = withTiming(0.88, timing.press);
+        samplePress();
         if (!isFocused) {
-          if (!reduced) scale.value = withSequence(withSpring(0.92, springs.press), withSpring(1, springs.gentle));
           haptics.selection();
         }
+      }}
+      onPressOut={(event) => {
+        scale.value = withTiming(1, timing.release);
+        onPressOut?.(event);
+      }}
+      onPress={(event) => {
+        if (!isFocused) startTrace();
+        onPress?.(event);
       }}
       accessibilityRole="tab"
       accessibilityState={{ selected: !!isFocused }}

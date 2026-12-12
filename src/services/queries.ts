@@ -23,10 +23,8 @@ import {
 } from '@/domain/rule';
 import {
   completionRateOf,
-  dayOverview,
   flowerMarkOf,
   statsEndDate,
-  streakOf,
   totalCompletedOf,
   type CompletionRate,
   type DayOverview,
@@ -38,7 +36,7 @@ import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
 
-import { projectData, projectEntities } from './projectData';
+import { projectData, projectEntities, projectStreak } from './projectData';
 
 const EMPTY: DailyCounts = new Map();
 
@@ -87,7 +85,7 @@ export function getDayView(date: LocalDate): DayView {
     dayItems.set(project, { key, counts, item });
     return item;
   });
-  const overview = dayOverview(visible, date);
+  const overview = getDayOverview(date);
   let empty: DayEmptyReason = null;
   if (entities.length === 0) empty = 'noProjects';
   else if (items.length === 0) empty = entities.every((p) => date < p.startDate) ? 'beforeAll' : 'restDay';
@@ -96,7 +94,7 @@ export function getDayView(date: LocalDate): DayView {
 
 /** 只计算一天的概览，不读取卡片需要的最后打卡时间。 */
 export function getDayOverview(date: LocalDate): DayOverview {
-  return dayOverview(projectData().items, date);
+  return projectData().overview(date);
 }
 
 export function hasAnyProject(): boolean {
@@ -106,11 +104,11 @@ export function hasAnyProject(): boolean {
 /** 日历区间内每天的花朵标记 */
 export function getDayMarks(from: LocalDate, to: LocalDate): Map<LocalDate, FlowerMark> {
   const today = clock.today();
-  const { items } = projectData();
+  const { items, overview } = projectData();
   const marks = new Map<LocalDate, FlowerMark>();
   if (items.length === 0) return marks;
   for (const date of eachDay(from, to)) {
-    marks.set(date, flowerMarkOf(dayOverview(items, date), date, today));
+    marks.set(date, flowerMarkOf(overview(date), date, today));
   }
   return marks;
 }
@@ -167,7 +165,7 @@ export function summarize(project: ProjectEntity): ProjectSummary {
   const summary = {
     project,
     status: displayStatusOf(project, today),
-    streak: streakOf(project, counts, today, s),
+    streak: projectStreak(project, today, s),
     rate: completionRateOf(project, counts, today, s),
     total: totalCompletedOf(project, counts, today),
     monthDone: monthDoneOf(project, counts, today),

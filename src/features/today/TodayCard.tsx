@@ -1,6 +1,5 @@
 /**
  * 今日页项目卡片（第 1 期 1-2"项目卡片"）：左贴纸图标、中名称与副文案、右花苞按钮。
- * - 点空白处 → 项目详情；点花苞 → 打卡；长按 → 菜单（撤销一次、写成绩、查看详情）；
  * - 完成后底色从花苞中心圆形扩散为项目浅色（M02 卡片部分）。
  */
 import { useRouter } from 'expo-router';
@@ -8,22 +7,63 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
-import { formatClock } from '@/domain/date';
+import { formatClock, formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { blockReasonCopy, todayCopy } from '@/copy/today';
+import { haptics } from '@/platform/haptics';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import type { DayItem } from '@/services/queries';
 import { overlay, type MenuItem } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { BloomButton } from '@/ui/components/BloomButton';
+import { CandyButton } from '@/ui/components/CandyButton';
 import { ProjectBadge, projectColorOf } from '@/ui/components/ProjectBadge';
 import { RippleFill } from '@/ui/components/RippleFill';
+import { SheetTitle } from '@/ui/components/SheetTitle';
 import { StickerCard } from '@/ui/components/StickerCard';
+import { useMotionReduced } from '@/ui/motion';
+import { samplePress } from '@/ui/motion/pressTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 
-import { blockedFeedback, checkInWithFeedback, editLatestNote, undoLatestCheckIn } from './checkInFlow';
+import {
+  blockedFeedback,
+  checkInWithFeedback,
+  editLatestNote,
+  undoDayCheckIns,
+  undoLatestCheckIn,
+} from './checkInFlow';
 
 const BUTTON = 52;
+
+function openUndoOptions({ project, state }: DayItem, date: LocalDate) {
+  let handled = false;
+  overlay.hideToast();
+  overlay.openSheet((close) => {
+    const choose = (action?: () => void) => {
+      if (handled) return;
+      handled = true;
+      close();
+      action?.();
+    };
+    return (
+      <View style={styles.options}>
+        <SheetTitle title={project.name} subtitle={todayCopy.undoSummary(formatMonthDay(date), state.count)} />
+        <CandyButton
+          label={todayCopy.menuUndo}
+          sound={false}
+          onPress={() => choose(() => undoLatestCheckIn(project.id, date))}
+        />
+        <CandyButton
+          label={todayCopy.undoAll}
+          variant="danger"
+          onPress={() => choose(() => undoDayCheckIns(project, date))}
+        />
+        <CandyButton label={todayCopy.cancel} variant="text" onPress={() => choose()} />
+      </View>
+    );
+  });
+}
 
 /** 副文案：周期型看周期进度，按天计数的看当天进度，其余显示鼓励语 */
 export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): string {
@@ -48,6 +88,7 @@ export const TodayCard = memo(function TodayCard({
   today,
   pulseToken = 0,
   onPerfectToday,
+  onOpenDetail,
 }: {
   item: DayItem;
   date: LocalDate;
@@ -55,18 +96,21 @@ export const TodayCard = memo(function TodayCard({
   /** 变化时把卡片轻轻弹一下，用来响应通知点击 */
   pulseToken?: number;
   onPerfectToday?: (card: ComponentRef<typeof View>, color: string) => void;
+  onOpenDetail?: () => void;
 }) {
   const router = useRouter();
   const { scheme } = useTheme();
   const { project, state } = item;
+  const startCheckin = useCommitPerfTrace('interaction.checkin', state.count);
+  const reduced = useMotionReduced();
   const color = projectColorOf(project.colorId);
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const scale = useSharedValue(1);
   useEffect(() => {
-    if (pulseToken === 0) return;
+    if (pulseToken === 0 || reduced) return;
     scale.value = withSequence(withTiming(1.02, { duration: 180 }), withTiming(1, { duration: 220 }));
-  }, [pulseToken, scale]);
+  }, [pulseToken, reduced, scale]);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const openMenu = (withDetail: boolean) => {
@@ -81,24 +125,39 @@ export const TodayCard = memo(function TodayCard({
       items.push({
         label: todayCopy.menuDetail,
         icon: 'chevron-right',
-        onPress: () => router.push(`/project/${project.id}`),
+        onPress: onOpenDetail ?? (() => router.push(`/project/${project.id}`)),
       });
     }
-    if (items.length === 0) return;
+    if (!items.length) return;
     anchor.current?.measureInWindow((_x: number, y: number, _w: number, h: number) =>
       overlay.openMenu(items, y + h / 2),
     );
   };
 
-  const onBloomPress = () => {
-    if (state.tapAction === 'menu') openMenu(false);
-    else if (state.tapAction === 'checkIn')
-      checkInWithFeedback(project, date, () => {
-        if (anchor.current) onPerfectToday?.(anchor.current, color.base);
-      });
+  const blocked = date > today ? 'future' : state.tapAction === 'blocked' ? state.blockReason : null;
+  const single = state.count === 1 && state.target === 1;
+  const onCheckInPress = () => {
+    if (blocked || state.tapAction === 'blocked') {
+      haptics.warning();
+      if (blocked) blockedFeedback(blocked);
+      return;
+    }
+    if (state.tapAction === 'menu') {
+      if (onOpenDetail) openMenu(false);
+      else if (single) undoLatestCheckIn(project.id, date);
+      else openUndoOptions(item, date);
+      return;
+    }
+    const cancel = startCheckin();
+    const saved = checkInWithFeedback(project, date, () => {
+      if (anchor.current) onPerfectToday?.(anchor.current, color.base);
+    });
+    if (!saved) cancel();
   };
 
   const subtitle = subtitleOf(item, date, today);
+  const showCount = date <= today && state.count > 0 && (state.target !== 1 || state.count > 1);
+  const countLabel = showCount ? `，当天已打卡 ${state.count} 次` : '';
   const tint = scheme === 'dark' ? `${color.base}2E` : color.tint;
   const reach = Math.hypot(size.width, size.height);
 
@@ -106,11 +165,29 @@ export const TodayCard = memo(function TodayCard({
     <Animated.View ref={anchor} collapsable={false} style={pulseStyle}>
       <StickerCard
         padding={0}
-        onPress={() => router.push(`/project/${project.id}`)}
+        onPress={onOpenDetail ?? onCheckInPress}
+        onPressIn={onOpenDetail ? undefined : samplePress}
         onLongPress={() => openMenu(true)}
-        accessibilityLabel={`${project.name}，${subtitle}`}
+        accessibilityLabel={`${project.name}${countLabel}，${blocked ? blockReasonCopy[blocked] : subtitle}`}
+        accessibilityHint={
+          onOpenDetail
+            ? todayCopy.menuDetail
+            : blocked
+              ? undefined
+              : state.tapAction === 'checkIn'
+                ? todayCopy.checkInHint
+                : single
+                  ? todayCopy.undoHint
+                  : todayCopy.undoOptionsHint
+        }
       >
-        <View style={styles.body} onLayout={(e) => setSize(e.nativeEvent.layout)}>
+        <View
+          pointerEvents={onOpenDetail ? 'auto' : 'none'}
+          accessibilityElementsHidden={!onOpenDetail}
+          importantForAccessibility={onOpenDetail ? 'auto' : 'no-hide-descendants'}
+          style={styles.body}
+          onLayout={(event) => setSize(event.nativeEvent.layout)}
+        >
           <RippleFill
             contextKey={date}
             filled={state.bloomed}
@@ -121,9 +198,16 @@ export const TodayCard = memo(function TodayCard({
           />
           <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={48} />
           <View style={styles.text}>
-            <AppText variant="title3" numberOfLines={1}>
-              {project.name}
-            </AppText>
+            <View style={styles.titleRow}>
+              <AppText variant="title3" numberOfLines={1} style={styles.name}>
+                {project.name}
+              </AppText>
+              {showCount ? (
+                <AppText variant="numberS" tone="secondary" numberOfLines={1}>
+                  {`×${state.count}`}
+                </AppText>
+              ) : null}
+            </View>
             {subtitle ? (
               <AppText variant="caption" tone="secondary" numberOfLines={1}>
                 {subtitle}
@@ -137,16 +221,10 @@ export const TodayCard = memo(function TodayCard({
             met={state.met}
             color={color.base}
             deepColor={color.deep}
-            disabled={state.tapAction === 'blocked'}
-            onPress={onBloomPress}
-            onDisabledPress={() => state.blockReason && blockedFeedback(state.blockReason)}
-            accessibilityLabel={
-              state.tapAction === 'blocked' && state.blockReason
-                ? `${project.name}，${blockReasonCopy[state.blockReason]}`
-                : state.bloomed
-                  ? `${project.name}已完成，双击查看选项`
-                  : `为${project.name}打卡，${subtitle}`
-            }
+            disabled={!!blocked}
+            onPress={onOpenDetail ? onCheckInPress : undefined}
+            onDisabledPress={onOpenDetail && blocked ? () => blockedFeedback(blocked) : undefined}
+            accessibilityLabel={project.name}
           />
         </View>
       </StickerCard>
@@ -155,6 +233,7 @@ export const TodayCard = memo(function TodayCard({
 });
 
 const styles = StyleSheet.create({
+  options: { gap: space.sm },
   body: {
     minHeight: 76,
     flexDirection: 'row',
@@ -163,4 +242,6 @@ const styles = StyleSheet.create({
     padding: inset.card,
   },
   text: { flex: 1, gap: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { flexShrink: 1 },
 });

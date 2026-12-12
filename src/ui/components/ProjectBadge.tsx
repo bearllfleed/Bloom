@@ -1,6 +1,7 @@
 /**
  * 项目图标徽：圆形浅色底 + 贴纸图标（今日卡片 48/44、记录列表等）。
  */
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
@@ -18,7 +19,12 @@ export function projectColorOf(colorId: string) {
   return projectColors[(colorId in projectColors ? colorId : 'strawberry') as ProjectColorId];
 }
 
-export function ProjectBadge({ iconId, colorId, size = 48, mono = false }: ProjectBadgeProps) {
+export const ProjectBadge = memo(function ProjectBadge({
+  iconId,
+  colorId,
+  size = 48,
+  mono = false,
+}: ProjectBadgeProps) {
   const { scheme, colors } = useTheme();
   const color = projectColorOf(colorId);
   const background = mono ? colors.weak : scheme === 'dark' ? `${color.base}33` : color.tint;
@@ -27,7 +33,7 @@ export function ProjectBadge({ iconId, colorId, size = 48, mono = false }: Proje
       <ProjectIcon id={iconId} size={Math.round(size * 0.86)} mono={mono} />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { alignItems: 'center', justifyContent: 'center' },

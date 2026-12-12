@@ -32,7 +32,7 @@ jest.mock('react-native-reanimated', () => ({
   withTiming: jest.fn(),
 }));
 jest.mock('@/ui/motion', () => ({ springs: {}, timing: {}, useMotionReduced: () => true }));
-jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {} }) }));
+jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {}, surfaces: {} }) }));
 jest.mock('@/platform/haptics', () => ({ haptics: {} }));
 
 describe('键盘与表单交互', () => {

@@ -22,7 +22,7 @@ export interface CandySwitchProps {
 }
 
 export function CandySwitch({ value, onValueChange, disabled = false, accessibilityLabel }: CandySwitchProps) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const on = useSharedValue(value ? 1 : 0);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function CandySwitch({ value, onValueChange, disabled = false, accessibil
       }}
       style={{ opacity: disabled ? 0.4 : 1 }}
     >
-      <Animated.View style={[styles.track, track]}>
+      <Animated.View style={[styles.track, { backgroundImage: surfaces.highlight }, track]}>
         <Animated.View style={[styles.knob, knob]} />
       </Animated.View>
     </Pressable>

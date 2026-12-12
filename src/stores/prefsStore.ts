@@ -8,6 +8,7 @@ import type { DayEndHour } from '@/domain/date';
 import type { WeekStart } from '@/domain/types';
 import { clock } from '@/platform/clock';
 import { kv } from '@/platform/kv';
+import type { ThemeColor } from '@/ui/tokens/themes';
 
 export type Appearance = 'system' | 'light' | 'dark';
 export type CalendarMode = 'month' | 'week';
@@ -23,6 +24,7 @@ export interface Prefs {
   /** 今日页日历上次选择的视图 */
   calendarMode: CalendarMode;
   appearance: Appearance;
+  themeColor: ThemeColor;
   weekStart: WeekStart;
   dayEndHour: DayEndHour;
   haptics: boolean;
@@ -44,6 +46,7 @@ const DEFAULTS: Prefs = {
   onboarded: false,
   calendarMode: 'week',
   appearance: 'system',
+  themeColor: 'sage',
   weekStart: 1,
   dayEndHour: 0,
   haptics: true,

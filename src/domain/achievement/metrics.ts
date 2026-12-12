@@ -346,12 +346,17 @@ function earliestStart(projects: readonly AchievementProject[]): LocalDate | nul
   return first;
 }
 
-function dayMetrics({ projects, today }: AchievementInput): Metrics {
+export function dayMetrics(
+  { projects, today }: AchievementInput,
+  overview?: (date: LocalDate) => DayOverview,
+  maxDone?: number,
+): Metrics {
   const items = projects.map(({ project, counts }) => ({ project, counts }));
   const first = earliestStart(projects);
   const verdicts = new Map<LocalDate, DayVerdict>();
   if (first !== null && compareDates(first, today) <= 0) {
-    for (const date of eachDay(first, today)) verdicts.set(date, verdictOf(dayOverview(items, date), date, today));
+    for (const date of eachDay(first, today))
+      verdicts.set(date, verdictOf(overview ? overview(date) : dayOverview(items, date), date, today));
   }
 
   const mondays: DayVerdict[] = [];
@@ -376,21 +381,25 @@ function dayMetrics({ projects, today }: AchievementInput): Metrics {
     if (list.includes('perfect') && list.every((v) => v === 'perfect' || v === 'none')) perfectMonths++;
   });
 
-  const doneOn = new Map<LocalDate, number>();
-  for (const { project, counts } of projects) {
-    counts.forEach((n, date) => {
-      if (n > 0 && isDayCompleted(ruleOn(project.ruleVersions, date), n)) doneOn.set(date, (doneOn.get(date) ?? 0) + 1);
-    });
-  }
-
   return {
     perfectDays,
     bestPerfectStreak: bestPerfectRun(verdicts.values()),
     perfectMonths,
     bestMondayStreak: bestPerfectRun(mondays),
     bestWeekendStreak: bestPerfectRun(weekends),
-    maxProjectsDoneInDay: Math.max(0, ...doneOn.values()),
+    maxProjectsDoneInDay: maxDone ?? Math.max(0, ...completionTotals(projects).values()),
   };
+}
+
+export function completionTotals(projects: readonly { project: ProjectSnapshot; counts: DailyCounts }[]) {
+  const doneOn = new Map<LocalDate, number>();
+  for (const { project, counts } of projects) {
+    counts.forEach((count, date) => {
+      const done = count > 0 && isDayCompleted(ruleOn(project.ruleVersions, date), count);
+      doneOn.set(date, (doneOn.get(date) ?? 0) + Number(done));
+    });
+  }
+  return doneOn;
 }
 
 // ---------- 项目 ----------
@@ -402,14 +411,17 @@ function categoryOf(iconId: string): string {
 function projectMetrics({ projects, today }: AchievementInput): Metrics {
   let maxActive = 0;
   let maxCategories = 0;
-  const first = earliestStart(projects);
-  if (first !== null && compareDates(first, today) <= 0) {
-    for (const date of eachDay(first, today)) {
-      // 进行中 = 在有效范围内且没有暂停；还没开始、已毕业的不算
-      const active = projects.filter((p) => isInActiveRange(p.project, date).visible);
-      maxActive = Math.max(maxActive, active.length);
-      maxCategories = Math.max(maxCategories, new Set(active.map((p) => categoryOf(p.iconId))).size);
+  const starts = new Set<LocalDate>();
+  for (const { project } of projects) {
+    if (project.startDate <= today) starts.add(project.startDate);
+    for (const pause of project.pauses) {
+      if (pause.endDate && pause.endDate < today) starts.add(addDays(pause.endDate, 1));
     }
+  }
+  for (const date of starts) {
+    const active = projects.filter((item) => isInActiveRange(item.project, date).visible);
+    maxActive = Math.max(maxActive, active.length);
+    maxCategories = Math.max(maxCategories, new Set(active.map((item) => categoryOf(item.iconId))).size);
   }
   return {
     projectsCreated: projects.length,

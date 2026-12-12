@@ -7,25 +7,19 @@
  */
 import { useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { achievementById } from '@/domain/achievement/catalog';
 import { achievementCopy } from '@/copy/phase3';
 import { haptics } from '@/platform/haptics';
+import { playSound } from '@/platform/sound';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { springs, useMotionReduced } from '@/ui/motion';
+import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, shadow, space } from '@/ui/tokens';
+import { radius, shadow, space, spring } from '@/ui/tokens';
 
 export interface UnlockCelebrationProps {
   id: string;
@@ -55,12 +49,11 @@ export function UnlockCelebration({
   const reduced = useMotionReduced();
   const { width } = useWindowDimensions();
   const def = achievementById(id);
-  const scale = useSharedValue(reduced ? 1 : 0.92);
 
   useEffect(() => {
-    if (!reduced) scale.value = withSpring(1, springs.gentle);
     haptics.success();
-  }, [reduced, scale]);
+    void playSound('badge');
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -70,7 +63,6 @@ export function UnlockCelebration({
     return () => sub.remove();
   }, [onAccept]);
 
-  const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const badgeSize = Math.min(180, width - 160);
 
   if (!def) return null;
@@ -82,9 +74,13 @@ export function UnlockCelebration({
         style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
       />
       <Animated.View
-        entering={reduced ? FadeIn.duration(160) : FadeInUp.duration(260)}
+        entering={
+          reduced
+            ? FadeIn.duration(160)
+            : FadeInUp.springify().damping(spring.soft.damping).stiffness(spring.soft.stiffness).mass(spring.soft.mass)
+        }
         accessibilityViewIsModal
-        style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }, cardStyle]}
+        style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >
         <DotPaper style={StyleSheet.absoluteFill} />
         <Animated.View entering={reduced ? undefined : FadeInDown.delay(200)}>

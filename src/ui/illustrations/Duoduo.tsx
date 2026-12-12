@@ -2,7 +2,8 @@
  * 极简伴侣小徽章（已去兔耳、去花朵、去粉腮红）：圆润几何形象，仅用于欢迎页、空状态、毕业回顾与头像。
  * 保持 Duoduo 导出名与 props 签名，以兼容既有调用与已保存的 avatarId。
  */
-import { useEffect } from 'react';
+import { memo, useEffect, type ReactNode } from 'react';
+import { View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -232,24 +233,11 @@ export interface DuoduoProps {
   breathing?: boolean;
 }
 
-export function Duoduo({
-  size = 140,
-  mood = 'expectant',
-  pose = 'none',
-  accessory = 'plain',
-  crop = 'full',
-  breathing = false,
-}: DuoduoProps) {
-  const { scheme } = useTheme();
+function Breathing({ size, children }: { size: number; children: ReactNode }) {
   const idleAllowed = useIdleMotion();
   const breath = useSharedValue(1);
-
   useEffect(() => {
-    cancelAnimation(breath);
-    if (!breathing || !idleAllowed) {
-      breath.value = 1;
-      return;
-    }
+    if (!idleAllowed) return;
     breath.value = withRepeat(
       withSequence(withTiming(1.02, { duration: 1600 }), withTiming(1, { duration: 1600 })),
       -1,
@@ -259,30 +247,53 @@ export function Duoduo({
       cancelAnimation(breath);
       breath.value = 1;
     };
-  }, [breath, breathing, idleAllowed]);
-
+  }, [breath, idleAllowed]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleY: breath.value }], transformOrigin: 'bottom' }));
-  const outlineColor = scheme === 'dark' ? 'rgba(241,243,242,0.85)' : null;
-
   return (
     <Animated.View
       style={[{ width: size, height: size }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Svg width={size} height={size} viewBox={crop === 'head' ? '14 18 92 92' : '0 0 120 120'}>
-        {pose === 'cloud' ? <CloudBed /> : null}
-        {outlineColor ? <Silhouette fill={outlineColor} stroke={outlineColor} width={8} /> : null}
-        <Silhouette fill={BODY} stroke={INK} width={2.6} />
-        {/* 顶部鼠尾草色几何装饰冠 */}
-        <Circle cx={60} cy={32} r={5} fill={MINT} stroke={INK} strokeWidth={2.2} />
-        {/* 底部轻微阴影弧 */}
-        <Path d="M35 88c14 7 36 7 50 0" stroke={SHADE} strokeWidth={5} strokeLinecap="round" fill="none" />
-        <Eyes mood={mood} />
-        <Mouth mood={mood} />
-        <Accessory kind={accessory} />
-        <Pose pose={pose} />
-      </Svg>
+      {children}
     </Animated.View>
   );
 }
+
+export const Duoduo = memo(function Duoduo({
+  size = 140,
+  mood = 'expectant',
+  pose = 'none',
+  accessory = 'plain',
+  crop = 'full',
+  breathing = false,
+}: DuoduoProps) {
+  const { scheme } = useTheme();
+  const outlineColor = scheme === 'dark' ? 'rgba(241,243,242,0.85)' : null;
+
+  const art = (
+    <Svg width={size} height={size} viewBox={crop === 'head' ? '14 18 92 92' : '0 0 120 120'}>
+      {pose === 'cloud' ? <CloudBed /> : null}
+      {outlineColor ? <Silhouette fill={outlineColor} stroke={outlineColor} width={8} /> : null}
+      <Silhouette fill={BODY} stroke={INK} width={2.6} />
+      {/* 顶部鼠尾草色几何装饰冠 */}
+      <Circle cx={60} cy={32} r={5} fill={MINT} stroke={INK} strokeWidth={2.2} />
+      {/* 底部轻微阴影弧 */}
+      <Path d="M35 88c14 7 36 7 50 0" stroke={SHADE} strokeWidth={5} strokeLinecap="round" fill="none" />
+      <Eyes mood={mood} />
+      <Mouth mood={mood} />
+      <Accessory kind={accessory} />
+      <Pose pose={pose} />
+    </Svg>
+  );
+  if (breathing) return <Breathing size={size}>{art}</Breathing>;
+  return (
+    <View
+      style={{ width: size, height: size }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {art}
+    </View>
+  );
+});

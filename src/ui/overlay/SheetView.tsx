@@ -1,9 +1,8 @@
 /**
  * 底部面板（设计规范第 8 节、动效 M15）：顶部圆角 28、抓手 36×5、遮罩墨色 30%。
- * 从底部弹簧滑入；拖动抓手区域向下可关闭；面板声明 canDismiss 为 false 时下拉会回弹。
  * 键盘弹出时整体上移；系统已经把窗口缩小的部分不再重复上移。
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -14,55 +13,74 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { overlay, useOverlayStore, type SheetSpec } from '@/stores/overlayQueue';
 import { dismissOnBlank, KeyboardDismissBar } from '@/ui/components/KeyboardForm';
-import { springs, timing, useMotionReduced } from '@/ui/motion';
+import { curves, springs, timing, useMotionReduced } from '@/ui/motion';
+import { sheetReleaseDuration, shouldDismissSheet } from '@/ui/motion/sheetRelease';
 import { useKeyboardHeight } from '@/ui/motion/useKeyboardHeight';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius } from '@/ui/tokens';
 
-const CLOSE_DISTANCE = 120;
-const CLOSE_VELOCITY = 900;
-
 export function SheetView({ sheet }: { sheet: SheetSpec }) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const reduced = useMotionReduced();
-  const offset = useSharedValue(screenHeight);
-  const scrim = useSharedValue(0);
+  const height = useSharedValue(screenHeight);
+  const progress = useSharedValue(1);
+  const origin = useSharedValue(0);
+  const closing = useSharedValue(false);
+  const requested = useRef(false);
   const topmost = useOverlayStore((state) => state.sheets.at(-1)?.id === sheet.id && !state.dialog && !state.menu);
   const keyboardVisible = useKeyboardHeight() > 0 && topmost;
 
   useEffect(() => {
-    offset.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, springs.soft);
-    scrim.value = withTiming(1, timing.base);
-  }, [offset, reduced, scrim]);
+    if (!requested.current) progress.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, springs.soft);
+  }, [progress, reduced]);
 
-  const close = useCallback(() => {
-    Keyboard.dismiss();
-    scrim.value = withTiming(0, timing.fast);
-    offset.value = withTiming(screenHeight, timing.base, () => {
-      scheduleOnRN(overlay.closeSheet, sheet.id);
-    });
-  }, [offset, screenHeight, scrim, sheet.id]);
-
-  const tryDismiss = useCallback(() => {
-    if (keyboardVisible || Keyboard.isVisible()) {
+  const animateClose = useCallback(
+    (releaseMs?: number) => {
+      if (requested.current) return;
+      requested.current = true;
+      closing.value = true;
       Keyboard.dismiss();
-      offset.value = withSpring(0, springs.gentle);
-      return;
-    }
-    if (sheet.canDismiss && !sheet.canDismiss()) {
-      offset.value = withSpring(0, springs.gentle);
-      return;
-    }
-    close();
-  }, [close, keyboardVisible, offset, sheet]);
+      const id = sheet.id;
+      const exit =
+        releaseMs === undefined || reduced ? timing.sheetOut : { duration: releaseMs, easing: curves.sheetRelease };
+      progress.value = withTiming(1, reduced ? timing.reduced : exit, (finished) => {
+        if (finished) scheduleOnRN(overlay.closeSheet, id);
+      });
+    },
+    [closing, progress, reduced, sheet.id],
+  );
+
+  const close = useCallback(() => animateClose(), [animateClose]);
+  const tryDismiss = useCallback(
+    (releaseMs?: number) => {
+      if (requested.current) return;
+      if (keyboardVisible || Keyboard.isVisible()) {
+        Keyboard.dismiss();
+        progress.value = withTiming(0, timing.release);
+        return;
+      }
+      if (sheet.canDismiss && !sheet.canDismiss()) {
+        progress.value = withTiming(0, timing.release);
+        return;
+      }
+      animateClose(releaseMs);
+    },
+    [animateClose, keyboardVisible, progress, sheet],
+  );
 
   useEffect(() => {
     if (!topmost) return;
@@ -74,20 +92,34 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
   }, [topmost, tryDismiss]);
 
   const pan = usePanGesture({
+    enabled: topmost,
     activeOffsetY: 6,
+    onActivate: () => {
+      'worklet';
+      if (closing.value || keyboardVisible) return;
+      cancelAnimation(progress);
+      origin.value = progress.value;
+    },
     onUpdate: (e) => {
       'worklet';
-      if (!keyboardVisible) offset.value = Math.max(0, e.translationY);
+      if (!keyboardVisible && !closing.value)
+        progress.value = Math.min(1, Math.max(0, origin.value + e.translationY / height.value));
     },
     onDeactivate: (e) => {
       'worklet';
-      if (keyboardVisible || e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) scheduleOnRN(tryDismiss);
-      else offset.value = withSpring(0, springs.gentle);
+      if (closing.value) return;
+      if (!e.canceled && (keyboardVisible || shouldDismissSheet(height.value, e.translationY, e.velocityY))) {
+        const remaining = height.value * (1 - progress.value);
+        scheduleOnRN(tryDismiss, sheetReleaseDuration(remaining, e.velocityY));
+      } else progress.value = withTiming(0, timing.release);
     },
   });
 
-  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
+  const panelStyle = useAnimatedStyle(() => ({
+    opacity: reduced ? 1 - progress.value : 1,
+    transform: [{ translateY: reduced ? 0 : progress.value * height.value }],
+  }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
 
   return (
     <KeyboardAvoidingView
@@ -100,16 +132,22 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
           accessible={!keyboardVisible}
           accessibilityLabel="关闭"
           style={StyleSheet.absoluteFill}
-          onPress={tryDismiss}
+          onPress={() => tryDismiss()}
         />
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal
+        onLayout={(event) => {
+          height.value = Math.max(1, event.nativeEvent.layout.height);
+        }}
         {...dismissOnBlank}
         style={[
           styles.panel,
           {
             backgroundColor: colors.card,
+            backgroundImage: surfaces.glass,
+            boxShadow: surfaces.dock,
+            borderTopColor: colors.cardEdge,
             paddingBottom: keyboardVisible ? 0 : insets.bottom + 16,
           },
           panelStyle,
@@ -132,6 +170,7 @@ const styles = StyleSheet.create({
   panel: {
     flexShrink: 1,
     borderTopLeftRadius: radius.sheet,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopRightRadius: radius.sheet,
     paddingHorizontal: 20,
   },

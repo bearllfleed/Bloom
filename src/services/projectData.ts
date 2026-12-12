@@ -1,6 +1,9 @@
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { projectRepo } from '@/data/repositories/projectRepo';
-import type { DailyCounts, ProjectEntity } from '@/domain/types';
+import { completionTotals } from '@/domain/achievement';
+import { isDayCompleted, ruleOn } from '@/domain/rule';
+import { dayOverview, streakOf, type DayOverview, type StreakResult } from '@/domain/stats';
+import type { DailyCounts, ProjectEntity, RuleSettings } from '@/domain/types';
 import { checkinChangeAt, getDataRevisions } from '@/stores/dataVersion';
 
 const EMPTY: DailyCounts = new Map();
@@ -18,9 +21,28 @@ export function projectEntities() {
   return projects.entities;
 }
 
-function buildSnapshot(entities: ProjectEntity[], counts: Map<string, DailyCounts>, revision: number) {
+function buildSnapshot(
+  entities: ProjectEntity[],
+  counts: Map<string, DailyCounts>,
+  revision: number,
+  days = new Map<string, DayOverview>(),
+  totals?: Map<string, number>,
+) {
   const items = entities.map((project) => ({ project, counts: counts.get(project.id) ?? EMPTY }));
-  return { entities, counts, items, revision };
+  const overview = (date: string) => {
+    const cached = days.get(date);
+    if (cached) return cached;
+    const result = dayOverview(items, date);
+    days.set(date, result);
+    return result;
+  };
+  return { entities, counts, items, revision, days, overview, totals };
+}
+
+export function completionDays() {
+  const data = projectData();
+  data.totals ??= completionTotals(data.items);
+  return data.totals;
 }
 
 export function projectData() {
@@ -39,7 +61,22 @@ export function projectData() {
     else daily.delete(date);
     if (daily.size) counts.set(projectId, daily);
     else counts.delete(projectId);
-    snapshot = buildSnapshot(entities, counts, revision);
+    const days = new Map(snapshot.days);
+    days.delete(date);
+    const totals = snapshot.totals && new Map(snapshot.totals);
+    if (totals) {
+      let recorded = false;
+      let done = 0;
+      for (const project of entities) {
+        const count = counts.get(project.id)?.get(date);
+        if (!count) continue;
+        recorded = true;
+        if (isDayCompleted(ruleOn(project.ruleVersions, date), count)) done++;
+      }
+      if (recorded) totals.set(date, done);
+      else totals.delete(date);
+    }
+    snapshot = buildSnapshot(entities, counts, revision, days, totals);
   } else {
     const counts = checkinRepo.countsByProject();
     const liveIds = new Set(entities.map((project) => project.id));
@@ -47,4 +84,16 @@ export function projectData() {
     snapshot = buildSnapshot(entities, counts, revision);
   }
   return snapshot;
+}
+
+const streaks = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; result: StreakResult }>();
+
+export function projectStreak(project: ProjectEntity, today: string, settings: RuleSettings) {
+  const counts = projectData().counts.get(project.id) ?? EMPTY;
+  const key = `${today}:${settings.weekStart}`;
+  const cached = streaks.get(project);
+  if (cached?.counts === counts && cached.key === key) return cached.result;
+  const result = streakOf(project, counts, today, settings);
+  streaks.set(project, { key, counts, result });
+  return result;
 }

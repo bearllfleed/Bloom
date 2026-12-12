@@ -4,6 +4,8 @@
  */
 import { getDatabase } from '../db/client';
 
+export const PENDING_CHECKINS = 'achievement_pending_checkins';
+
 export const metaRepo = {
   get(key: string): string | null {
     return getDatabase().getFirstSync<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key])?.value ?? null;

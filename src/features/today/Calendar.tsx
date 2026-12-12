@@ -2,15 +2,25 @@
  * 今日页日历（第 1 期 1-2"日历"）：
  * - 月视图左右滑动切月（M06），范围为最早项目开始月到 12 个月后；
  * - 周视图只保留选中日期所在的一行，左右滑动切周；
- * - 点右上图标或拖动下方把手切换月/周（M07 的按钮切换版，折叠手势留到第 4 期打磨）；
  * - "回到今天"胶囊在选中日期不是今天、或显示的不是本月时出现。
  */
-import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type Ref,
+} from 'react';
 import { FlatList, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   FadeIn,
+  cancelAnimation,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
@@ -23,6 +33,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import {
   addDays,
   addMonths,
+  diffDays,
   eachDay,
   endOfMonth,
   endOfWeek,
@@ -41,20 +52,19 @@ import { haptics } from '@/platform/haptics';
 import { getDayMarks } from '@/services/queries';
 import type { CalendarMode } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
-import { DAY_CELL_HEIGHT, DayCell } from '@/ui/components/DayCell';
+import { DAY_CELL_HEIGHT, DAY_CELL_WIDTH, DayCell } from '@/ui/components/DayCell';
 import { Icon } from '@/ui/icons/Icon';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, radius, space } from '@/ui/tokens';
 
 import { useCelebration } from './celebration';
+import { foldProgress, foldTarget } from './fold';
 
 const ROW_GAP = 4;
 const ROW_HEIGHT = DAY_CELL_HEIGHT + ROW_GAP;
 /** 月视图最多 6 行；折叠动画里的滑动层按这个高度铺满，由外层视口裁切 */
 const MAX_ROWS = 6;
-/** 月/周折叠用稳落弹簧，并禁止过冲，否则高度会短暂小于一行 */
-const FOLD_SPRING = { ...springs.soft, overshootClamping: true };
 
 function weeksOfMonth(month: LocalDate, weekStart: WeekStart): LocalDate[][] {
   const days = eachDay(startOfWeek(month, weekStart), endOfWeek(endOfMonth(month), weekStart));
@@ -109,6 +119,7 @@ function PoppingCell({
 }
 
 interface RowsProps {
+  width: number;
   todayMarkRef?: Ref<ComponentRef<typeof View>>;
   month: LocalDate | null;
   weekStartDate?: LocalDate;
@@ -119,6 +130,7 @@ interface RowsProps {
 }
 
 const WeekRows = memo(function WeekRows({
+  width,
   month,
   weekStartDate,
   weekStart,
@@ -147,9 +159,11 @@ const WeekRows = memo(function WeekRows({
   );
   const popDate = useCelebration((s) => s.popDate);
   const monthEnd = month !== null ? endOfMonth(month) : null;
+  const selectedIndex = selected >= from && selected <= to ? diffDays(from, selected) : -1;
 
   return (
     <View style={styles.rows}>
+      {selectedIndex >= 0 ? <Selection index={selectedIndex} width={width} /> : null}
       {cells.map((week) => (
         <View key={week[0].date} style={styles.week}>
           {week.map(({ date, label, press }) => {
@@ -161,6 +175,7 @@ const WeekRows = memo(function WeekRows({
                 mark={marks.get(date) ?? 'none'}
                 isToday={date === today}
                 isSelected={date === selected}
+                externalSelection
                 isOutsideMonth={outside}
                 isFuture={date > today}
                 bloomGrowth={bloomGrowth}
@@ -182,6 +197,32 @@ const WeekRows = memo(function WeekRows({
   );
 });
 
+function Selection({ index, width }: { index: number; width: number }) {
+  const reduced = useMotionReduced();
+  const { colors, surfaces } = useTheme();
+  const left = (index % 7) * Math.max(DAY_CELL_WIDTH, (width - DAY_CELL_WIDTH) / 6);
+  const top = Math.floor(index / 7) * ROW_HEIGHT;
+  const horizontal = useSharedValue(left);
+  const vertical = useSharedValue(top);
+  useLayoutEffect(() => {
+    horizontal.value = reduced ? left : withTiming(left, timing.date);
+    vertical.value = reduced ? top : withTiming(top, timing.date);
+  }, [horizontal, left, reduced, top, vertical]);
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateX: horizontal.value }, { translateY: vertical.value }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.selection,
+        { backgroundColor: colors.accent, backgroundImage: surfaces.highlight, boxShadow: surfaces.action },
+        slide,
+      ]}
+    />
+  );
+}
+
 export interface CalendarProps {
   todayMarkRef?: Ref<ComponentRef<typeof View>>;
   onDragStart?: () => void;
@@ -196,7 +237,7 @@ export interface CalendarProps {
   onBackToToday: () => void;
 }
 
-export function Calendar({
+export const Calendar = memo(function Calendar({
   todayMarkRef,
   onDragStart,
   selected,
@@ -227,6 +268,7 @@ export function Calendar({
 
   const monthIndex = Math.max(0, months.indexOf(startOfMonth(selected)));
   const weekIndex = Math.max(0, weeks.indexOf(startOfWeek(selected, weekStart)));
+  const previousWeek = useRef(weekIndex);
   /** 只有手指拖动结束才算"切周"；程序滚动（首次定位、回到今天）也会触发滚动结束事件 */
   const userDragging = useRef(false);
   const monthDragging = useRef(false);
@@ -238,11 +280,23 @@ export function Calendar({
     if (mountedJump.current === jumpToken) return;
     mountedJump.current = jumpToken;
     setShownMonth(startOfMonth(selected));
-    monthList.current?.scrollToIndex({ index: monthIndex, animated: !reduced });
-    weekList.current?.scrollToIndex({ index: weekIndex, animated: !reduced });
+    monthDragging.current = false;
+    userDragging.current = false;
+    monthList.current?.scrollToIndex({
+      index: monthIndex,
+      animated: !reduced && Math.abs(months.indexOf(shownMonth) - monthIndex) <= 1,
+    });
+    weekList.current?.scrollToIndex({
+      index: weekIndex,
+      animated: !reduced && Math.abs(previousWeek.current - weekIndex) <= 1,
+    });
     // 只响应跳转信号
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToken]);
+
+  useEffect(() => {
+    previousWeek.current = weekIndex;
+  }, [weekIndex]);
 
   // 新增了更早开始的项目时可滑动范围向前扩展，重新对准选中日期所在的月/周
   useEffect(() => {
@@ -282,35 +336,45 @@ export function Calendar({
   const fullHeight = useSharedValue(rowCount * ROW_HEIGHT);
   const selectedRow = useSharedValue(selectedRowIndex);
   useEffect(() => {
-    fullHeight.value = withTiming(rowCount * ROW_HEIGHT, reduced ? timing.reduced : timing.base);
+    fullHeight.value = reduced ? rowCount * ROW_HEIGHT : withTiming(rowCount * ROW_HEIGHT, timing.segment);
   }, [fullHeight, reduced, rowCount]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     selectedRow.value = selectedRowIndex;
   }, [selectedRow, selectedRowIndex]);
 
   // 收起动画结束的回调是异步派发到 JS 线程的：用户在动画刚结束时又点了展开，迟到的回调会把月列表换回周列表。
   // 所以回调到达时按最新的 mode 判断，已经不是周视图就忽略
   const modeRef = useRef(mode);
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
+  const dragging = useRef(false);
   const finishFold = useRef(() => {
-    if (modeRef.current === 'week') setListMode('week');
+    if (!dragging.current && modeRef.current === 'week') setListMode('week');
   }).current;
 
   // 月 <-> 周：一次连续的折叠。收起时先播完动画再换成周列表；展开时先挂月列表再播动画
-  useEffect(() => {
-    if (mode === 'month') {
-      setListMode('month');
-      progress.value = reduced ? withTiming(0, timing.reduced) : withSpring(0, FOLD_SPRING);
-      return;
-    }
-    const onEnd = (finished?: boolean) => {
-      'worklet';
-      if (finished) scheduleOnRN(finishFold);
-    };
-    progress.value = reduced ? withTiming(1, timing.reduced, onEnd) : withSpring(1, FOLD_SPRING, onEnd);
-  }, [mode, progress, reduced, finishFold]);
+  const snap = useCallback(
+    (next: CalendarMode) => {
+      modeRef.current = next;
+      if (reduced) {
+        setListMode(next);
+        progress.value = next === 'week' ? 1 : 0;
+        return;
+      }
+      if (next === 'month') {
+        setListMode('month');
+        progress.value = withTiming(0, timing.segment);
+        return;
+      }
+      progress.value = withTiming(1, timing.segment, (finished) => {
+        'worklet';
+        if (finished) scheduleOnRN(finishFold);
+      });
+    },
+    [progress, reduced, finishFold],
+  );
+
+  useLayoutEffect(() => {
+    if (!dragging.current) snap(mode);
+  }, [mode, snap]);
 
   const heightStyle = useAnimatedStyle(() => ({
     height: fullHeight.value + (ROW_HEIGHT - fullHeight.value) * progress.value,
@@ -347,12 +411,40 @@ export function Calendar({
     onModeChange(mode === 'month' ? 'week' : 'month');
   };
 
+  const startProgress = useSharedValue(0);
+  const beginDrag = () => {
+    dragging.current = true;
+    onDragStart?.();
+    if (!reduced) setListMode('month');
+  };
+  const endDrag = (next: CalendarMode) => {
+    dragging.current = false;
+    if (next === mode) snap(next);
+    else {
+      haptics.selection();
+      onModeChange(next);
+    }
+  };
   const handlePan = usePanGesture({
-    activeOffsetY: [-12, 12],
-    onDeactivate: (e) => {
+    activeOffsetY: [-5, 5],
+    failOffsetX: [-18, 18],
+    onActivate: () => {
       'worklet';
-      if (e.translationY < -20 && mode === 'month') scheduleOnRN(onModeChange, 'week');
-      else if (e.translationY > 20 && mode === 'week') scheduleOnRN(onModeChange, 'month');
+      cancelAnimation(progress);
+      startProgress.value = progress.value;
+      scheduleOnRN(beginDrag);
+    },
+    onUpdate: (event) => {
+      'worklet';
+      if (!reduced)
+        progress.value = foldProgress(startProgress.value, event.translationY, fullHeight.value - ROW_HEIGHT);
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      const distance = fullHeight.value - ROW_HEIGHT;
+      const position = foldProgress(startProgress.value, event.translationY, distance);
+      const target = foldTarget(position, event.velocityY, distance);
+      scheduleOnRN(endDrag, event.canceled ? mode : target ? 'week' : 'month');
     },
   });
 
@@ -433,6 +525,7 @@ export function Calendar({
               renderItem={({ item }) => (
                 <View style={{ width }}>
                   <WeekRows
+                    width={width}
                     todayMarkRef={todayMarkRef}
                     month={item}
                     weekStart={weekStart}
@@ -468,6 +561,7 @@ export function Calendar({
               renderItem={({ item }) => (
                 <View style={{ width }}>
                   <WeekRows
+                    width={width}
                     todayMarkRef={todayMarkRef}
                     month={null}
                     weekStartDate={item}
@@ -495,9 +589,17 @@ export function Calendar({
       </GestureDetector>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
+  selection: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: DAY_CELL_WIDTH,
+    height: DAY_CELL_HEIGHT,
+    borderRadius: radius.small,
+  },
   root: { paddingHorizontal: inset.page, gap: space.xs },
   head: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
@@ -508,6 +610,6 @@ const styles = StyleSheet.create({
   viewport: { overflow: 'hidden' },
   slide: { height: ROW_HEIGHT * MAX_ROWS },
   rows: { gap: ROW_GAP },
-  handleArea: { height: 20, alignItems: 'center', justifyContent: 'center' },
+  handleArea: { height: 30, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 36, height: 5, borderRadius: 2.5 },
 });

@@ -55,3 +55,8 @@ export const edge = {
 
 export const hitTarget = 44;
 export const tabHeaderHeight = 56;
+
+export const screenLayer = {
+  header: 2,
+  overlay: 3,
+} as const;

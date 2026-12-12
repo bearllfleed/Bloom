@@ -12,7 +12,9 @@ import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { RoundIconButton } from '@/ui/components/TopBar';
-import { inset, space } from '@/ui/tokens';
+import { inset, screenLayer, space } from '@/ui/tokens';
+
+export const TODAY_HEADER_HEIGHT = 64;
 
 export function TodayHeader({ today }: { today: LocalDate }) {
   const router = useRouter();
@@ -37,12 +39,12 @@ export function TodayHeader({ today }: { today: LocalDate }) {
 
 const styles = StyleSheet.create({
   root: {
-    height: 64,
+    height: TODAY_HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: inset.page,
-    zIndex: 2,
+    zIndex: screenLayer.header,
   },
   text: { flex: 1, gap: 2 },
 });

@@ -1,5 +1,5 @@
 /**
- * 单条记录的删除（不确认，5 秒撤销）与补卡时间写法。
+ * 单条记录的删除（5 秒撤销）与补卡时间写法。
  */
 import { formatClock, formatMonthDay, localDateFromTimestamp } from '@/domain/date';
 import type { CheckinRecord } from '@/domain/types';

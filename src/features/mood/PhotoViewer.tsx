@@ -1,9 +1,9 @@
 /**
- * 图片查看（第 3 期 3-9）：全屏墨色 96% 背景、左右滑动切换、双指缩放、双击放大、下滑关闭，
+ * 图片查看（第 3 期 3-9）：全屏墨色背景、左右滑动切换、双指缩放、双击放大、下滑关闭，
  * 顶部显示"2/5"。不引入新依赖：RN Image + Gesture Handler + Reanimated。
  * 关闭时通过 onClose 回到调用页面；调用页面自己决定显示在详情还是编辑页。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {
   GestureDetector,
@@ -21,9 +21,11 @@ import { moodCopy } from '@/copy/phase3';
 import { media } from '@/platform/media';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/icons/Icon';
-import { springs, timing } from '@/ui/motion';
+import { curves, springs, timing, useMotionReduced } from '@/ui/motion';
+import { sheetReleaseDuration } from '@/ui/motion/sheetRelease';
+import { screenLayer } from '@/ui/tokens';
 
-const INK = 'rgba(24,16,20,0.96)';
+const INK = '#181014';
 const MAX_ZOOM = 4;
 const DOUBLE_TAP_ZOOM = 2.2;
 
@@ -40,12 +42,19 @@ export interface PhotoViewerProps {
 export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const reduced = useMotionReduced();
   const [index, setIndex] = useState(() => clampPhotoIndex(initialIndex, photos.length));
+  const presentation = useSharedValue(0);
+  const closing = useSharedValue(false);
   const page = useSharedValue(index);
   const offsetX = useSharedValue(0);
   const offsetY = useSharedValue(0);
   const zoom = useSharedValue(1);
   const pinchStart = useSharedValue(1);
+
+  useEffect(() => {
+    presentation.value = reduced ? withTiming(1, timing.reduced) : withSpring(1, springs.soft);
+  }, [presentation, reduced]);
 
   const updateIndex = (next: number) => setIndex(clampPhotoIndex(next, photos.length));
 
@@ -56,10 +65,23 @@ export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps)
     offsetY.value = withTiming(0, timing.base);
   };
 
-  const dismiss = () => {
+  const dismiss = (velocity = 0) => {
     'worklet';
-    offsetY.value = withTiming(height, timing.base, () => {
-      scheduleOnRN(onClose);
+    if (closing.value) return;
+    closing.value = true;
+    if (reduced) {
+      presentation.value = withTiming(0, timing.reduced, (finished) => {
+        if (finished) scheduleOnRN(onClose);
+      });
+      return;
+    }
+    const release = {
+      duration: sheetReleaseDuration(height - offsetY.value, velocity),
+      easing: curves.sheetRelease,
+    };
+    presentation.value = withTiming(0, release);
+    offsetY.value = withTiming(height, release, (finished) => {
+      if (finished) scheduleOnRN(onClose);
     });
   };
 
@@ -68,6 +90,7 @@ export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps)
     activeOffsetY: [-14, 14],
     onUpdate: (e) => {
       'worklet';
+      if (closing.value) return;
       if (zoom.value > 1.01) {
         offsetX.value = e.translationX;
         offsetY.value = e.translationY;
@@ -89,7 +112,7 @@ export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps)
         return;
       }
       if ((e.translationY > 120 && Math.abs(e.translationX) < 60) || e.velocityY > 1100) {
-        dismiss();
+        dismiss(e.velocityY);
         return;
       }
       const current = Math.round(page.value);
@@ -129,21 +152,31 @@ export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps)
 
   const gesture = useSimultaneousGestures(pan, pinch, doubleTap);
 
+  const presentationStyle = useAnimatedStyle(() => ({
+    opacity: presentation.value,
+  }));
+
   const frame = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(0.6, offsetY.value / height),
-    transform: [{ translateY: offsetY.value * 0.6 }],
+    transform: reduced
+      ? []
+      : [{ translateY: zoom.value > 1.01 ? 0 : offsetY.value }, { scale: 0.98 + presentation.value * 0.02 }],
   }));
 
   const strip = useAnimatedStyle(() => ({
-    transform: [{ translateX: -page.value * width + offsetX.value }],
+    transform: [{ translateX: -page.value * width + (zoom.value > 1.01 ? 0 : offsetX.value) }],
   }));
 
   const zoomStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: zoom.value }, { translateX: offsetX.value }, { translateY: offsetY.value }],
+    transform: [
+      { scale: zoom.value },
+      { translateX: zoom.value > 1.01 ? offsetX.value : 0 },
+      { translateY: zoom.value > 1.01 ? offsetY.value : 0 },
+    ],
   }));
 
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: INK }]}>
+    <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.viewer, presentationStyle]}>
       <GestureDetector gesture={gesture}>
         <Animated.View style={[StyleSheet.absoluteFill, frame]}>
           <Animated.View style={[styles.strip, { width: width * photos.length }, strip]}>
@@ -171,16 +204,22 @@ export function PhotoViewer({ photos, initialIndex, onClose }: PhotoViewerProps)
           {`${index + 1}/${photos.length}`}
         </AppText>
         <View style={[styles.topSide, styles.topRight]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={moodCopy.close} hitSlop={8} onPress={onClose}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={moodCopy.close}
+            hitSlop={8}
+            onPress={() => dismiss()}
+          >
             <Icon name="close" size={24} color="#FFFFFF" />
           </Pressable>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  viewer: { zIndex: screenLayer.overlay, backgroundColor: INK },
   strip: { flexDirection: 'row', height: '100%' },
   top: {
     position: 'absolute',

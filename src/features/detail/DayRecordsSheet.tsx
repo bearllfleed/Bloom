@@ -80,6 +80,7 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
       ) : (
         <CandyButton
           label={state.count > 0 ? detailCopy.checkAgain : detailCopy.checkIn}
+          sound={false}
           onPress={() => checkInWithFeedback(project, date)}
         />
       )}

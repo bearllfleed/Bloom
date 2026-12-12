@@ -77,6 +77,7 @@ function rows(sql: string): Record<string, unknown>[] {
 }
 
 function buildPayload(): Payload {
+  achievementService.flushPending();
   const { update: _update, ...prefs } = usePrefs.getState();
   return {
     formatVersion: BLOOM_BACKUP_FORMAT_VERSION,

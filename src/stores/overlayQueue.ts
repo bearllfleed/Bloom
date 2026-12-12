@@ -126,8 +126,8 @@ export const overlay = {
     useOverlayStore.setState({ toast: { id: nextId++, message, durationMs: 3000, ...options } });
   },
 
-  hideToast(id: number) {
-    if (useOverlayStore.getState().toast?.id === id) useOverlayStore.setState({ toast: null });
+  hideToast(id?: number) {
+    if (id === undefined || useOverlayStore.getState().toast?.id === id) useOverlayStore.setState({ toast: null });
   },
 
   /** 确认框；返回用户是否点了确认 */

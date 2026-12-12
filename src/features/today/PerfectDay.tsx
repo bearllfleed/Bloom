@@ -24,15 +24,17 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { writeMoodPath } from '@/features/mood/links';
 import { haptics } from '@/platform/haptics';
 import { clock } from '@/platform/clock';
+import { playSound } from '@/platform/sound';
 import { moodService } from '@/services/moodService';
 import { AppText } from '@/ui/components/AppText';
 import { FlowerGlyph } from '@/ui/components/FlowerMark';
 import { useMotionReduced } from '@/ui/motion';
 import { useAppActive, useIdleMotion, useScreenActive } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { duration, inset, radius, shadow, spring } from '@/ui/tokens';
+import { duration, hitTarget, inset, radius, screenLayer, shadow, spring } from '@/ui/tokens';
 
 import { useCelebration } from './celebration';
+import { TODAY_HEADER_HEIGHT } from './TodayHeader';
 
 const BANNER_MS = 4000;
 
@@ -69,7 +71,13 @@ export function useDayFlight() {
         mark.current?.measureInWindow((markX, markY, markWidth, markHeight) => {
           const toX = markX + markWidth / 2 - left;
           const toY = markY + markHeight / 2 - top;
-          if (!markWidth || toX < inset.page || toX > width - inset.page || toY < insets.top + 64 || toY > height)
+          if (
+            !markWidth ||
+            toX < inset.page ||
+            toX > width - inset.page ||
+            toY < insets.top + TODAY_HEADER_HEIGHT ||
+            toY > height
+          )
             return;
           card.measureInWindow((cardX, cardY, cardWidth, cardHeight) => {
             if (token !== generation.current || !cardWidth) return;
@@ -140,8 +148,15 @@ function Banner({ onClose }: { onClose: () => void }) {
                 .stiffness(spring.gentle.stiffness)
                 .mass(spring.gentle.mass)
         }
-        exiting={reduced ? undefined : SlideOutUp.duration(200)}
-        style={[styles.banner, { top: insets.top + 8, backgroundColor: colors.card, shadowColor: colors.shadow }]}
+        exiting={
+          reduced
+            ? undefined
+            : SlideOutUp.springify()
+                .damping(spring.soft.damping)
+                .stiffness(spring.soft.stiffness)
+                .mass(spring.soft.mass)
+        }
+        style={[styles.banner, { top: insets.top, backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >
         <View style={styles.bannerInner}>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.bannerMain}>
@@ -150,7 +165,7 @@ function Banner({ onClose }: { onClose: () => void }) {
               {todayCopy.perfectBanner}
             </AppText>
           </Pressable>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={writeMood}>
+          <Pressable accessibilityRole="button" hitSlop={8} style={styles.moodAction} onPress={writeMood}>
             <AppText variant="callout" tone="secondary">
               {hasTodayMood ? moodCopy.editDay : moodCopy.remember}
             </AppText>
@@ -178,6 +193,7 @@ export function PerfectDayLayer({ flight }: { flight: FlightPath | null }) {
     if (fullToken === seen.current) return;
     seen.current = fullToken;
     haptics.success();
+    void playSound('perfectDay');
     setBanner(true);
     const bannerTimer = setTimeout(() => setBanner(false), BANNER_MS);
     return () => {
@@ -186,7 +202,7 @@ export function PerfectDayLayer({ flight }: { flight: FlightPath | null }) {
   }, [active, focused, fullToken]);
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents="box-none">
       {flight && active && focused && !reduced ? <DayFlight path={flight} /> : null}
       {banner ? <Banner onClose={() => setBanner(false)} /> : null}
     </View>
@@ -194,6 +210,7 @@ export function PerfectDayLayer({ flight }: { flight: FlightPath | null }) {
 }
 
 const styles = StyleSheet.create({
+  layer: { zIndex: screenLayer.overlay },
   spark: { position: 'absolute', left: -6, top: -6, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   banner: {
     position: 'absolute',
@@ -205,7 +222,14 @@ const styles = StyleSheet.create({
     shadowOpacity: shadow.lifted.opacity,
     elevation: 6,
   },
-  bannerInner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 },
-  bannerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bannerInner: {
+    minHeight: TODAY_HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: inset.card,
+  },
+  bannerMain: { flex: 1, minHeight: hitTarget, flexDirection: 'row', alignItems: 'center', gap: 10 },
   bannerText: { flexShrink: 1 },
+  moodAction: { minHeight: hitTarget, justifyContent: 'center' },
 });

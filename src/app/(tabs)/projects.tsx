@@ -4,8 +4,8 @@
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formCopy, projectsCopy } from '@/copy/project';
@@ -21,8 +21,11 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
+import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space, tabHeaderHeight } from '@/ui/tokens';
+import { duration, inset, space, tabHeaderHeight } from '@/ui/tokens';
+
+const listTransition = LinearTransition.duration(duration.list);
 
 type Group = 'active' | 'paused' | 'graduated';
 
@@ -30,6 +33,7 @@ export default function ProjectsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
+  const reduced = useMotionReduced();
   const [group, setGroup] = useState<Group>('active');
   const [sorting, setSorting] = useState(false);
   const weekStart = usePrefs((state) => state.weekStart);
@@ -107,7 +111,8 @@ export default function ProjectsScreen() {
         </ScrollView>
       ) : (
         <ContentTransition value={group} style={styles.body}>
-          <FlatList
+          <Animated.FlatList
+            itemLayoutAnimation={reduced ? undefined : listTransition}
             data={list}
             keyExtractor={(item) => item.project.id}
             renderItem={renderItem}

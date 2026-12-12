@@ -133,6 +133,7 @@ export function onForeground(): void {
 
 export function onBackground(): void {
   if (!booted?.ok) return;
+  achievementService.flushPending();
   projectService.purgeDeleted();
 }
 

@@ -4,9 +4,10 @@
  */
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { springs } from '@/ui/motion';
+import { playSound } from '@/platform/sound';
+import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import type { TypeVariant } from '@/ui/tokens';
 
@@ -25,6 +26,7 @@ export interface CandyButtonProps {
   size?: CandyButtonSize;
   disabled?: boolean;
   loading?: boolean;
+  sound?: boolean;
   /** 左侧图标 */
   icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -38,18 +40,23 @@ export function CandyButton({
   size = 'lg',
   disabled = false,
   loading = false,
+  sound = true,
   icon,
   style,
   accessibilityHint,
 }: CandyButtonProps) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const height = HEIGHTS[size];
   const radius = height / 2;
   const pressed = useSharedValue(0);
+  const reduced = useMotionReduced();
   const inactive = disabled || loading;
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 - pressed.value * 0.02 }],
+    transform: [
+      { translateY: reduced || variant !== 'primary' ? 0 : pressed.value * 1.5 },
+      { scale: reduced ? 1 : 1 - pressed.value * 0.02 },
+    ],
     opacity: 1 - pressed.value * 0.12,
   }));
 
@@ -70,12 +77,16 @@ export function CandyButton({
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
-      onPress={onPress}
+      onPress={() => {
+        if (inactive || !onPress) return;
+        if (sound && variant === 'primary') void playSound('primary');
+        onPress();
+      }}
       onPressIn={() => {
-        pressed.value = withSpring(1, springs.press);
+        pressed.value = withTiming(1, timing.press);
       }}
       onPressOut={() => {
-        pressed.value = withSpring(0, springs.press);
+        pressed.value = withTiming(0, timing.release);
       }}
       hitSlop={height < 44 ? (44 - height) / 2 : 0}
       style={[{ minWidth: height }, style]}
@@ -83,6 +94,7 @@ export function CandyButton({
       <Animated.View
         style={[
           styles.face,
+          !disabled && variant === 'primary' && { backgroundImage: surfaces.highlight, boxShadow: surfaces.action },
           {
             height,
             borderRadius: radius,

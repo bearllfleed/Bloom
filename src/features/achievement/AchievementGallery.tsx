@@ -19,7 +19,7 @@ import {
   type GalleryFilter,
 } from '@/domain/achievement/presentation';
 import { achievementCopy } from '@/copy/phase3';
-import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { achievementService } from '@/services/achievementService';
 import { haptics } from '@/platform/haptics';
@@ -168,10 +168,16 @@ export function AchievementGallery() {
   const [filter, setFilter] = useState<GalleryFilter>('all');
   const newIds = useNewBadges((state) => state.ids);
   const [visibleRows, setVisibleRows] = useState<Set<string>>(new Set());
+  const lastVisible = useRef(new Set<string>());
+  const hasNew = newIds.length > 0;
+  useEffect(() => {
+    if (hasNew) setVisibleRows(lastVisible.current);
+  }, [hasNew]);
   const trackRows = useCallback(({ viewableItems }: { viewableItems: readonly { item: unknown }[] }) => {
-    setVisibleRows(
-      new Set(viewableItems.flatMap(({ item }) => (Array.isArray(item) && item.length ? [item[0].id] : []))),
+    lastVisible.current = new Set(
+      viewableItems.flatMap(({ item }) => (Array.isArray(item) && item.length ? [item[0].id] : [])),
     );
+    if (useNewBadges.getState().ids.length) setVisibleRows(lastVisible.current);
   }, []);
   const visibility = useRef({ itemVisiblePercentThreshold: 55, minimumViewTime: 100 }).current;
   const weekStart = usePrefs((state) => state.weekStart);
@@ -301,9 +307,9 @@ export function AchievementGallery() {
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
         initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={5}
-        updateCellsBatchingPeriod={30}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        updateCellsBatchingPeriod={40}
         removeClippedSubviews
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
         ListHeaderComponent={listHeader}

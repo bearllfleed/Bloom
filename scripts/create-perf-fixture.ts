@@ -69,11 +69,11 @@ function fixturePrefs(): Prefs {
     eveningSummary: false,
     eveningSummaryTime: '21:30',
     backupEveryDays: 0,
-    devReduceMotion: true,
+    devReduceMotion: false,
   };
 }
 
-function buildPayload(kind: PerfFixtureKind): BackupPayload<Prefs> {
+export function buildPayload(kind: PerfFixtureKind): BackupPayload<Prefs> {
   const profile = PERF_FIXTURE_PROFILES[kind];
   const days = eachDay(profile.from, profile.to);
   const random = seededRandom(profile.seed);

@@ -21,6 +21,7 @@ export interface DayCellProps {
   mark: FlowerMarkKind;
   isToday?: boolean;
   isSelected?: boolean;
+  externalSelection?: boolean;
   isOutsideMonth?: boolean;
   isFuture?: boolean;
   /** 盛开花瓣颜色（项目详情传项目色） */
@@ -40,6 +41,7 @@ export const DayCell = memo(function DayCell({
   mark,
   isToday = false,
   isSelected = false,
+  externalSelection = false,
   isOutsideMonth = false,
   isFuture = false,
   flowerColor,
@@ -66,7 +68,7 @@ export const DayCell = memo(function DayCell({
       onPress={onPress}
       style={[
         styles.cell,
-        isSelected && { backgroundColor: colors.accent },
+        isSelected && !externalSelection && { backgroundColor: colors.accent },
         isToday && !isSelected && { borderWidth: 1.5, borderColor: colors.accent },
       ]}
     >

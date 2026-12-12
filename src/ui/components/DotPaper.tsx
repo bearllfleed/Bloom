@@ -6,9 +6,12 @@ import { StyleSheet, View, type ViewProps } from 'react-native';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 export function DotPaper({ style, children, ...rest }: ViewProps) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }, style]} {...rest}>
+    <View
+      style={[styles.root, { backgroundColor: colors.background, backgroundImage: surfaces.paper }, style]}
+      {...rest}
+    >
       {children}
     </View>
   );

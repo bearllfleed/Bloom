@@ -4,15 +4,16 @@
  */
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { springs, useMotionReduced } from '@/ui/motion';
+import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, shadow } from '@/ui/tokens';
+import { inset, radius } from '@/ui/tokens';
 
 export interface StickerCardProps {
   children: ReactNode;
   onPress?: () => void;
+  onPressIn?: () => void;
   onLongPress?: () => void;
   /** 卡片底色，默认语义"卡片"色 */
   background?: string;
@@ -21,19 +22,22 @@ export interface StickerCardProps {
   padding?: number;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
 }
 
 export function StickerCard({
   children,
   onPress,
+  onPressIn,
   onLongPress,
   background,
   edgeColor,
   padding = inset.card,
   style,
   accessibilityLabel,
+  accessibilityHint,
 }: StickerCardProps) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const interactive = onPress !== undefined || onLongPress !== undefined;
 
   const body = (
@@ -44,7 +48,7 @@ export function StickerCard({
           backgroundColor: background ?? colors.card,
           borderColor: edgeColor ?? colors.cardEdge,
           padding,
-          shadowColor: colors.shadow,
+          backgroundImage: background ? surfaces.highlight : surfaces.glass,
         },
       ]}
     >
@@ -52,16 +56,32 @@ export function StickerCard({
     </View>
   );
 
-  if (!interactive) return <View style={style}>{body}</View>;
+  const shell = [style, { borderRadius: radius.card, boxShadow: surfaces.raised }];
+  if (!interactive) return <View style={shell}>{body}</View>;
 
   return (
-    <InteractiveCard style={style} onPress={onPress} onLongPress={onLongPress} accessibilityLabel={accessibilityLabel}>
+    <InteractiveCard
+      style={shell}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onLongPress={onLongPress}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+    >
       {body}
     </InteractiveCard>
   );
 }
 
-function InteractiveCard({ children, style, onPress, onLongPress, accessibilityLabel }: StickerCardProps) {
+function InteractiveCard({
+  children,
+  style,
+  onPress,
+  onPressIn,
+  onLongPress,
+  accessibilityLabel,
+  accessibilityHint,
+}: StickerCardProps) {
   const scale = useSharedValue(1);
   const reduced = useMotionReduced();
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -70,20 +90,22 @@ function InteractiveCard({ children, style, onPress, onLongPress, accessibilityL
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
         onPress={onPress}
         onLongPress={
           onLongPress
             ? () => {
-                if (!reduced) scale.value = withSpring(1.03, springs.gentle);
+                if (!reduced) scale.value = withTiming(1.02, timing.release);
                 onLongPress();
               }
             : undefined
         }
         onPressIn={() => {
-          if (!reduced) scale.value = withSpring(0.98, springs.press);
+          onPressIn?.();
+          if (!reduced) scale.value = withTiming(0.98, timing.press);
         }}
         onPressOut={() => {
-          scale.value = reduced ? 1 : withSpring(1, springs.press);
+          scale.value = reduced ? 1 : withTiming(1, timing.release);
         }}
       >
         {children}
@@ -97,9 +119,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    shadowOffset: { width: 0, height: shadow.raised.offsetY },
-    shadowRadius: shadow.raised.blur / 2,
-    shadowOpacity: shadow.raised.opacity,
-    elevation: 1,
   },
 });

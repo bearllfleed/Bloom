@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { playSound } from '@/platform/sound';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset } from '@/ui/tokens';
@@ -13,19 +14,29 @@ import { inset } from '@/ui/tokens';
 import { AppText } from './AppText';
 
 export function RoundIconButton({ icon, onPress, label }: { icon: UiIconName; onPress: () => void; label: string }) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
+  const primary = icon === 'plus';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress}
+      onPress={() => {
+        if (primary) void playSound('primary');
+        onPress();
+      }}
       hitSlop={4}
       style={({ pressed }) => [
         styles.round,
-        { backgroundColor: colors.card, borderColor: colors.cardEdge, opacity: pressed ? 0.7 : 1 },
+        {
+          backgroundColor: primary ? colors.primary : colors.card,
+          backgroundImage: primary ? surfaces.highlight : surfaces.glass,
+          borderColor: primary ? colors.primaryEdge : colors.cardEdge,
+          boxShadow: pressed ? surfaces.pressed : primary ? surfaces.action : surfaces.raised,
+          opacity: pressed ? 0.8 : 1,
+        },
       ]}
     >
-      <Icon name={icon} size={22} />
+      <Icon name={icon} size={22} color={primary ? colors.onPrimary : colors.text} />
     </Pressable>
   );
 }

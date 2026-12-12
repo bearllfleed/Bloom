@@ -5,7 +5,7 @@
 import type { LocalDate } from '@/domain/types';
 
 export type DataEvent =
-  | { type: 'checkinChanged'; projectId: string; date: LocalDate }
+  | { type: 'checkinChanged'; projectId: string; date: LocalDate; insertedAt?: number }
   | { type: 'projectChanged'; projectId: string }
   | { type: 'projectsChanged' }
   | { type: 'moodChanged'; date: LocalDate; moodId: string }

@@ -5,26 +5,51 @@
  */
 import { Navigator, Redirect } from 'expo-router';
 import { Tabs, TabList, TabSlot, TabTrigger } from 'expo-router/ui';
+import { useEffect, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { playSound } from '@/platform/sound';
+import { scheduleTabWarmup } from '@/services/tabWarmup';
+import { useDataVersion } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 import { TAB_BAR_HEIGHT, TabButton } from '@/ui/components/TabBar';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
-import { focusGateLayout } from '@/ui/motion/idle';
+import { focusGateLayout, useAppActive, useScreenActive } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
+
+function TabWarmup() {
+  const foreground = useAppActive();
+  const focused = useScreenActive();
+  const revision = useDataVersion((state) => `${state.projects}:${state.checkins}:${state.clock}`);
+  const settings = usePrefs((state) => `${state.weekStart}:${state.dayEndHour}`);
+  useEffect(() => {
+    if (foreground && focused) return scheduleTabWarmup();
+  }, [foreground, focused, revision, settings]);
+  return null;
+}
+
+const tabSounds = ['tabToday', 'tabProjects', 'tabStats', 'tabAchievements', 'tabMe'] as const;
 
 function TabContent() {
   const { state } = Navigator.useContext();
+  const previousIndex = useRef(state.index);
+  useEffect(() => {
+    if (previousIndex.current === state.index) return;
+    previousIndex.current = state.index;
+    void playSound(tabSounds[state.index]);
+  }, [state.index]);
+
   return (
-    <ContentTransition value={state.index} style={styles.body}>
+    <ContentTransition value={state.index} variant="tab" style={styles.body}>
+      <TabWarmup />
       <TabSlot detachInactiveScreens={false} />
     </ContentTransition>
   );
 }
 
 export default function TabsLayout() {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const insets = useSafeAreaInsets();
   const onboarded = usePrefs((s) => s.onboarded);
   if (!onboarded) return <Redirect href="/welcome" />;
@@ -37,6 +62,8 @@ export default function TabsLayout() {
           paddingBottom: insets.bottom,
           paddingTop: 6,
           backgroundColor: colors.card,
+          backgroundImage: surfaces.glass,
+          boxShadow: surfaces.dock,
           borderTopColor: colors.hairline,
           borderTopWidth: StyleSheet.hairlineWidth,
         }}

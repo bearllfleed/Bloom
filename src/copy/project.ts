@@ -140,6 +140,8 @@ export const historyCopy = {
   notePlaceholder: '写点什么',
   saveNote: '保存备注',
   deleteRecord: '删除这条记录',
+  deleteRecordTitle: '删除这条打卡记录？',
+  deleteRecordMessage: (name: string, date: string) => `「${name}」 · ${date}`,
 } as const;
 
 export const meCopy = {

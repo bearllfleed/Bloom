@@ -24,7 +24,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { TopBar } from '@/ui/components/TopBar';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, space } from '@/ui/tokens';
+import { inset, radius, screenLayer, space } from '@/ui/tokens';
 
 import { moodHeading } from './heading';
 import { writeMoodPath } from './links';
@@ -191,7 +191,7 @@ export function MoodDetail({ id }: { id: string }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  topWrap: { zIndex: 2 },
+  topWrap: { zIndex: screenLayer.header },
   content: { padding: inset.page, gap: space.lg },
   face: { alignSelf: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },

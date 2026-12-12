@@ -4,8 +4,8 @@
  * 心情以当天为单位（可关联多个项目）：未写时提示"记心情"，已有心情时展示卡片并支持编辑。
  */
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +15,7 @@ import { addDays, formatMonthDayWeekday } from '@/domain/date';
 import type { CalendarMode } from '@/stores/prefsStore';
 import { listTitle } from '@/copy/today';
 import { moodCopy } from '@/copy/phase3';
-import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath, writeMoodPath } from '@/features/mood/links';
@@ -25,7 +25,7 @@ import { PerfectDayLayer, useDayFlight } from '@/features/today/PerfectDay';
 import { TodayCard } from '@/features/today/TodayCard';
 import { TodayEmpty } from '@/features/today/TodayEmpty';
 import { TodayHeader } from '@/features/today/TodayHeader';
-import { getCalendarBounds, getDayView } from '@/services/queries';
+import { getCalendarBounds, getDayView, type DayItem } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import { usePrefs } from '@/stores/prefsStore';
 import { useTodayStore } from '@/stores/todayStore';
@@ -35,7 +35,10 @@ import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, space, spring } from '@/ui/tokens';
+import { duration, inset, radius, space } from '@/ui/tokens';
+
+const plantEntry = ZoomIn.duration(duration.list);
+const projectKey = (item: DayItem) => item.project.id;
 
 function DayMoodAction({ date, future, moodId }: { date: string; future: boolean; moodId?: string }) {
   const router = useRouter();
@@ -113,7 +116,7 @@ export default function TodayScreen() {
   const update = usePrefs((s) => s.update);
   const plantedId = usePlanted((s) => s.projectId);
   const clearPlanted = usePlanted((s) => s.clear);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scroll = useRef<FlatList<DayItem>>(null);
   const flight = useDayFlight();
 
   const view = useLiveQuery(() => getDayView(selected), [selected, weekStart], ['projects', 'checkins', 'clock']);
@@ -125,34 +128,47 @@ export default function TodayScreen() {
   const [sessionMode, setSessionMode] = useState<CalendarMode | null>(null);
   useEffect(() => setSessionMode(null), [calendarHome]);
   const mode = sessionMode ?? (noProjects ? 'week' : calendarHome === 'remember' ? calendarMode : calendarHome);
-  const plantedVisible = plantedId !== null && view.items.some((i) => i.project.id === plantedId);
-
-  const offsets = useRef<Record<string, number>>({});
-  useEffect(() => {
-    const visible = new Set(view.items.map((item) => item.project.id));
-    for (const projectId of Object.keys(offsets.current)) {
-      if (!visible.has(projectId)) delete offsets.current[projectId];
-    }
-  }, [view.items]);
-
-  useEffect(() => {
-    if (!focusId) return;
-    const y = offsets.current[focusId];
-    if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - 40), animated: true });
-    const timer = setTimeout(() => useTodayStore.getState().clearFocus(), 1400);
-    return () => clearTimeout(timer);
-  }, [focusId, focusToken, view.items]);
+  const targetIndex = view.items.findIndex((item) => item.project.id === (focusId ?? plantedId));
+  const headerHeight = useRef(0);
+  const retries = useRef(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelRetry = useCallback(() => {
+    if (retry.current !== null) clearTimeout(retry.current);
+    retry.current = null;
+  }, []);
 
   useEffect(() => {
-    if (!plantedVisible) return;
+    if (!focusId && !plantedId) return;
+    retries.current = 0;
+    const frame = requestAnimationFrame(() => {
+      if (targetIndex >= 0)
+        scroll.current?.scrollToIndex({ index: targetIndex, viewPosition: 0.45, animated: !reduced });
+    });
     const timer = setTimeout(() => {
-      scroll.current?.scrollToEnd({ animated: true });
-      clearPlanted();
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [clearPlanted, plantedVisible]);
+      if (focusId) useTodayStore.getState().clearFocus();
+      else clearPlanted();
+    }, 1400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      cancelRetry();
+    };
+  }, [cancelRetry, clearPlanted, focusId, focusToken, plantedId, reduced, targetIndex]);
 
   const cancelFlight = flight.cancel;
+  const changeMode = useCallback(
+    (next: CalendarMode) => {
+      cancelFlight();
+      setSessionMode(next);
+      if (calendarHome === 'remember') update({ calendarMode: next });
+    },
+    [calendarHome, cancelFlight, update],
+  );
+  const jumpToday = useCallback(() => {
+    cancelFlight();
+    if (selected !== view.today) startTodayTrace();
+    backToToday();
+  }, [backToToday, cancelFlight, selected, startTodayTrace, view.today]);
   const selectDate = useCallback(
     (date: string) => {
       if (date === useTodayStore.getState().selectedDate) return;
@@ -178,79 +194,89 @@ export default function TodayScreen() {
         })
       : formatMonthDayWeekday(selected);
   const showTitleRow = view.items.length > 0 || !future;
+  const startFlight = flight.start;
+  const renderItem = useCallback(
+    ({ item }: { item: DayItem }) => (
+      <Animated.View style={styles.row} entering={!reduced && item.project.id === plantedId ? plantEntry : undefined}>
+        <TodayCard
+          onPerfectToday={startFlight}
+          item={item}
+          date={selected}
+          today={view.today}
+          pulseToken={focusId === item.project.id ? focusToken : 0}
+        />
+      </Animated.View>
+    ),
+    [focusId, focusToken, plantedId, reduced, selected, startFlight, view.today],
+  );
 
   return (
     <View ref={flight.root} collapsable={false} style={[styles.root, { paddingTop: insets.top }]}>
       <DotPaper style={StyleSheet.absoluteFill} />
       <TodayHeader today={view.today} />
-      <ScrollView
+      <FlatList
         ref={scroll}
-        onScrollBeginDrag={flight.cancel}
+        data={view.items}
+        renderItem={renderItem}
+        keyExtractor={projectKey}
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={false}
+        onScrollBeginDrag={() => {
+          cancelFlight();
+          cancelRetry();
+        }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          if (index !== targetIndex || retries.current++ >= 4) return;
+          scroll.current?.scrollToOffset({ offset: headerHeight.current + averageItemLength * index, animated: false });
+          cancelRetry();
+          retry.current = setTimeout(
+            () => scroll.current?.scrollToIndex({ index, viewPosition: 0.45, animated: !reduced }),
+            90,
+          );
+        }}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-      >
-        <Calendar
-          todayMarkRef={flight.mark}
-          onDragStart={flight.cancel}
-          selected={selected}
-          today={view.today}
-          bounds={bounds}
-          mode={mode}
-          weekStart={weekStart}
-          jumpToken={jumpToken}
-          onSelect={selectDate}
-          onModeChange={(m) => {
-            flight.cancel();
-            setSessionMode(m);
-            if (calendarHome === 'remember') update({ calendarMode: m });
-          }}
-          onBackToToday={() => {
-            if (selected !== view.today) startTodayTrace();
-            backToToday();
-          }}
-        />
-        <ContentTransition value={selected} style={styles.list}>
-          {showTitleRow ? (
-            <View style={styles.titleRow}>
-              <AppText
-                variant="callout"
-                tone={view.overview.isPerfect && view.items.length > 0 ? 'link' : 'secondary'}
-                style={styles.title}
-                numberOfLines={1}
-              >
-                {title}
-              </AppText>
-              <DayMoodAction date={selected} future={future} moodId={dayMood?.id} />
-            </View>
-          ) : null}
-          {!future && dayMood ? <DayMoodCard mood={dayMood} /> : null}
-          {view.items.map((item) => (
-            <Animated.View
-              key={item.project.id}
-              onLayout={(event) => {
-                offsets.current[item.project.id] = event.nativeEvent.layout.y;
-              }}
-              entering={
-                !reduced && item.project.id === plantedId
-                  ? ZoomIn.springify()
-                      .damping(spring.gentle.damping)
-                      .stiffness(spring.gentle.stiffness)
-                      .mass(spring.gentle.mass)
-                  : undefined
-              }
-            >
-              <TodayCard
-                onPerfectToday={flight.start}
-                item={item}
-                date={selected}
-                today={view.today}
-                pulseToken={focusId === item.project.id ? focusToken : 0}
-              />
-            </Animated.View>
-          ))}
-          {view.empty ? <TodayEmpty reason={view.empty} isToday={selected === view.today} /> : null}
-        </ContentTransition>
-      </ScrollView>
+        ListHeaderComponent={
+          <View
+            onLayout={(event) => {
+              headerHeight.current = event.nativeEvent.layout.height;
+            }}
+          >
+            <Calendar
+              todayMarkRef={flight.mark}
+              onDragStart={flight.cancel}
+              selected={selected}
+              today={view.today}
+              bounds={bounds}
+              mode={mode}
+              weekStart={weekStart}
+              jumpToken={jumpToken}
+              onSelect={selectDate}
+              onModeChange={changeMode}
+              onBackToToday={jumpToday}
+            />
+            <ContentTransition value={selected} variant="date" style={styles.list}>
+              {showTitleRow ? (
+                <View style={styles.titleRow}>
+                  <AppText
+                    variant="callout"
+                    tone={view.overview.isPerfect && view.items.length > 0 ? 'link' : 'secondary'}
+                    style={styles.title}
+                    numberOfLines={1}
+                  >
+                    {title}
+                  </AppText>
+                  <DayMoodAction date={selected} future={future} moodId={dayMood?.id} />
+                </View>
+              ) : null}
+              {!future && dayMood ? <DayMoodCard mood={dayMood} /> : null}
+              {view.empty ? <TodayEmpty reason={view.empty} isToday={selected === view.today} /> : null}
+            </ContentTransition>
+          </View>
+        }
+      />
       {selected === view.today && view.overview.isPerfect ? <PerfectDayLayer flight={flight.path} /> : null}
     </View>
   );
@@ -260,6 +286,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: space.giant * 2 },
   list: { paddingHorizontal: inset.page, gap: inset.cardGap, marginTop: space.sm },
+  row: { paddingHorizontal: inset.page, paddingTop: inset.cardGap },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   title: { marginLeft: 4, flexShrink: 1 },
   writeMoodPill: {

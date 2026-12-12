@@ -4,22 +4,40 @@
  * 今日页、项目详情、某天记录面板共用。
  */
 import type { LocalDate, ProjectEntity } from '@/domain/types';
-import { blockReasonCopy, toastCopy } from '@/copy/today';
+import { blockReasonCopy, toastCopy, todayCopy } from '@/copy/today';
 import { haptics } from '@/platform/haptics';
+import { perfTrace } from '@/platform/perfTrace';
+import { playSound } from '@/platform/sound';
 import { checkinService } from '@/services/checkinService';
 import { getDayOverview, getDayRecords } from '@/services/queries';
-import { overlay } from '@/stores/overlayQueue';
+import { overlay, useOverlayStore } from '@/stores/overlayQueue';
 
 import { useCelebration } from './celebration';
 import { openNoteSheet } from './NoteSheet';
 
-/** 花苞绽放 520ms + 400ms 后弹成绩面板 */
-const NOTE_DELAY_MS = 920;
-/** 绽放结束 300ms 后开始庆祝 */
-const CELEBRATE_DELAY_MS = 820;
+const NOTE_DELAY_MS = 560;
+const CELEBRATE_DELAY_MS = 650;
+
+function scheduleFeedback(delay: number, show: () => void) {
+  const parentId = useOverlayStore.getState().sheets.at(-1)?.id ?? 0;
+  setTimeout(() => {
+    const ready = () => {
+      const { sheets, menu, dialog } = useOverlayStore.getState();
+      return !menu && !dialog && (sheets.at(-1)?.id ?? 0) <= parentId;
+    };
+    if (ready()) return show();
+    const unsubscribe = useOverlayStore.subscribe(() => {
+      if (!ready()) return;
+      unsubscribe();
+      show();
+    });
+  }, delay);
+}
 
 export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onPerfectToday?: () => void): boolean {
+  const write = perfTrace.begin('interaction.checkin.write');
   const result = checkinService.checkIn(project.id, date);
+  perfTrace.end(write);
   if (!result.ok) {
     if (result.reason === 'tooFast') return false;
     if (result.reason === 'writeFailed' || result.reason === 'notFound') {
@@ -31,6 +49,7 @@ export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onP
     return false;
   }
 
+  void playSound('checkIn');
   const message =
     result.target !== null && result.target > 1
       ? toastCopy.multiCheckedIn(project.name, Math.min(result.countAfter, result.target), result.target, project.unit)
@@ -38,7 +57,7 @@ export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onP
   overlay.toast(message, {
     actionLabel: toastCopy.undo,
     onAction: () => {
-      checkinService.undo(result.checkinId);
+      if (checkinService.undo(result.checkinId)) void playSound('undo');
     },
   });
 
@@ -54,19 +73,38 @@ export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onP
     }
   };
   if (result.completing && project.noteEnabled) {
-    setTimeout(() => {
-      if (!stillRecorded()) return;
+    const toastId = useOverlayStore.getState().toast?.id;
+    scheduleFeedback(NOTE_DELAY_MS, () => {
+      const record = checkinService.getRecord(result.checkinId);
+      if (!record) return;
+      if (record.note) return celebrate();
+      if (toastId !== undefined) overlay.hideToast(toastId);
       openNoteSheet({ checkinId: result.checkinId, projectName: project.name, date, onClosed: celebrate });
-    }, NOTE_DELAY_MS);
+    });
   } else if (result.perfect !== 'none') {
-    setTimeout(celebrate, CELEBRATE_DELAY_MS);
+    scheduleFeedback(CELEBRATE_DELAY_MS, celebrate);
   }
   return true;
 }
 
 /** 已完成菜单里的"撤销一次" */
 export function undoLatestCheckIn(projectId: string, date: LocalDate): void {
-  checkinService.undoLatest(projectId, date);
+  if (!checkinService.undoLatest(projectId, date)) return;
+  void playSound('undo');
+  overlay.toast(toastCopy.undoDone);
+}
+
+export function undoDayCheckIns(project: ProjectEntity, date: LocalDate): void {
+  const records = checkinService.undoDay(project.id, date);
+  if (!records.length) return;
+  void playSound('undo');
+  overlay.toast(todayCopy.undoResult(project.name, records.length), {
+    durationMs: 5000,
+    actionLabel: todayCopy.restore,
+    onAction: () => {
+      if (!checkinService.restoreDay(records)) overlay.toast(toastCopy.writeFailed);
+    },
+  });
 }
 
 /** 给某天最近一条记录写/改成绩 */

@@ -9,6 +9,7 @@ import {
   METRIC_GROUPS,
   combineProjectMetrics,
   computeMetrics,
+  dayMetrics,
   groupsForTrigger,
   planSettle,
   projectMetricsOf,
@@ -20,15 +21,16 @@ import {
 } from '@/domain/achievement';
 import { achievementRepo, type StoredUnlock } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
-import { metaRepo } from '@/data/repositories/metaRepo';
-import type { DailyCounts, ProjectSnapshot } from '@/domain/types';
+import { metaRepo, PENDING_CHECKINS } from '@/data/repositories/metaRepo';
+import type { DailyCounts, ProjectEntity, ProjectSnapshot } from '@/domain/types';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
+import { perfTrace } from '@/platform/perfTrace';
 import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 
 import { events } from './events';
-import { projectData, resetProjectData } from './projectData';
+import { completionDays, projectData, resetProjectData } from './projectData';
 
 const log = createLogger('achievement');
 
@@ -45,6 +47,42 @@ const perProject = new WeakMap<
   { counts: DailyCounts; key: string; metrics: ReturnType<typeof projectMetricsOf> }
 >();
 
+function achievementProject(project: ProjectEntity, counts: DailyCounts): AchievementProject {
+  return {
+    project,
+    counts,
+    iconId: project.iconId,
+    reminderTimes: project.reminders.filter((reminder) => reminder.enabled).map((reminder) => reminder.time),
+    hasReminder: project.reminders.length > 0,
+    rerun: project.previousProjectId !== null,
+  };
+}
+
+function metricsKey(input: AchievementInput) {
+  return `${input.today}:${input.settings.weekStart}:${input.dayEndHour}:${getDataRevisions().clock}`;
+}
+
+export function warmAchievementProject(project: ProjectEntity, counts: DailyCounts) {
+  const { weekStart, dayEndHour } = usePrefs.getState();
+  const input: AchievementInput = {
+    today: clock.today(),
+    settings: { weekStart },
+    dayEndHour,
+    projects: [achievementProject(project, counts)],
+    moods: [],
+    checkins: [],
+    counters: { backupExports: 0, pauseResumes: 0, maxUndosInDay: 0 },
+  };
+  const key = metricsKey(input);
+  const cached = perProject.get(project);
+  if (cached?.counts === counts && cached.key === key) return;
+  const checkins = counts.size ? (checkinRepo.achievementFacts([project.id]).get(project.id) ?? []) : [];
+  perProject.set(project, { key, counts, metrics: projectMetricsOf({ ...input, checkins }) });
+}
+
+const combinedMetrics = new WeakMap<ReturnType<typeof projectData>, { key: string; value: Metrics }>();
+const projectMetrics = new WeakMap<ProjectEntity[], { today: string; value: Metrics }>();
+
 function metricsFor(groups: ReadonlySet<MetricGroup>): Metrics {
   const { weekStart, dayEndHour } = usePrefs.getState();
   const needsProjects = [...groups].some((group) => group !== 'mood' && group !== 'counters');
@@ -53,14 +91,7 @@ function metricsFor(groups: ReadonlySet<MetricGroup>): Metrics {
     today: clock.today(),
     settings: { weekStart },
     dayEndHour,
-    projects: items.map(({ project: p, counts }) => ({
-      project: p,
-      iconId: p.iconId,
-      counts,
-      reminderTimes: p.reminders.filter((r) => r.enabled).map((r) => r.time),
-      hasReminder: p.reminders.length > 0,
-      rerun: p.previousProjectId !== null,
-    })),
+    projects: items.map(({ project, counts }) => achievementProject(project, counts)),
     checkins: [],
     moods: groups.has('mood') ? achievementRepo.listMoodFacts() : [],
     counters: groups.has('counters')
@@ -68,13 +99,26 @@ function metricsFor(groups: ReadonlySet<MetricGroup>): Metrics {
       : { backupExports: 0, pauseResumes: 0, maxUndosInDay: 0 },
   };
   if (!groups.has('checkins') || items.length === 0) return computeMetrics(input, groups);
-  const key = `${input.today}:${weekStart}:${dayEndHour}:${getDataRevisions().clock}`;
-  const dates = new Set<string>();
+  const key = metricsKey(input);
+  const data = projectData();
+  const remaining = new Set(groups);
+  for (const group of ['checkins', 'streaks', 'graduation', 'days', 'projects'] as const) remaining.delete(group);
+  const extra = computeMetrics(input, remaining);
+  if (groups.has('projects')) {
+    let cached = projectMetrics.get(data.entities);
+    if (cached?.today !== input.today) {
+      cached = { today: input.today, value: computeMetrics(input, new Set(['projects'])) };
+      projectMetrics.set(data.entities, cached);
+    }
+    Object.assign(extra, cached.value);
+  }
+  const combined = combinedMetrics.get(data);
+  if (combined?.key === key) return { ...combined.value, ...extra };
+  const totals = completionDays();
   const parts: ReturnType<typeof projectMetricsOf>[] = [];
   const missing: AchievementProject[] = [];
   for (const item of input.projects) {
     const { project, counts } = item;
-    for (const date of counts.keys()) dates.add(date);
     const cached = perProject.get(project);
     if (cached?.key === key && cached.counts === counts) parts.push(cached.metrics);
     else missing.push(item);
@@ -91,11 +135,12 @@ function metricsFor(groups: ReadonlySet<MetricGroup>): Metrics {
     perProject.set(project, { key, counts, metrics });
     parts.push(metrics);
   }
-  const remaining = new Set(groups);
-  remaining.delete('checkins');
-  remaining.delete('streaks');
-  remaining.delete('graduation');
-  return { ...combineProjectMetrics(parts, dates), ...computeMetrics(input, remaining) };
+  const value = {
+    ...combineProjectMetrics(parts, new Set(totals.keys())),
+    ...dayMetrics(input, data.overview, Math.max(0, ...totals.values())),
+  };
+  combinedMetrics.set(data, { key, value });
+  return { ...value, ...extra };
 }
 
 let presentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -124,17 +169,16 @@ function galleryRevisionKey(): string {
 }
 
 /** 有新徽章、或者还在等停手时重新计时 */
-function schedulePresent(): void {
+function schedulePresent(delay = PRESENT_DELAY_MS): void {
   if (presentTimer) clearTimeout(presentTimer);
   presentTimer = setTimeout(() => {
     presentTimer = null;
     listeners.forEach((listener) => listener());
-  }, PRESENT_DELAY_MS);
+  }, delay);
 }
 
-function settle(groups: ReadonlySet<MetricGroup>, silent: boolean): SettlePlan | null {
+function settle(groups: ReadonlySet<MetricGroup>, silent: boolean, now = clock.now()): SettlePlan | null {
   try {
-    const now = clock.now();
     const plan = planSettle({
       metrics: metricsFor(groups),
       owned: achievementRepo.listUnlocks(),
@@ -147,7 +191,8 @@ function settle(groups: ReadonlySet<MetricGroup>, silent: boolean): SettlePlan |
       events.emit({ type: 'achievementChanged' });
       log.info(`获得徽章 ${plan.ids.join('、')}${silent ? '（补发）' : ''}`);
     }
-    if (plan.presentation !== null || presentTimer) schedulePresent();
+    if (plan.presentation !== null || presentTimer)
+      schedulePresent(Math.max(0, PRESENT_DELAY_MS - Math.max(0, clock.now() - now)));
     return plan;
   } catch (error) {
     // 结算失败不能影响打卡等主流程；下次数据变化时会再结算
@@ -157,16 +202,86 @@ function settle(groups: ReadonlySet<MetricGroup>, silent: boolean): SettlePlan |
 }
 
 let started = false;
+let pendingAt: number | null = null;
+let settlementTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingRevision = 0;
+
+function queueSettlement(timestamp: number) {
+  pendingAt = timestamp;
+  pendingRevision++;
+  if (presentTimer) schedulePresent();
+  if (settlementTimer !== null) return;
+  let revision = -1;
+  let index = 0;
+  const advance = () => {
+    const slice = perfTrace.begin('interaction.settlement.slice');
+    try {
+      if (revision !== pendingRevision) {
+        revision = pendingRevision;
+        index = 0;
+      }
+      const { items } = projectData();
+      const start = performance.now();
+      while (index < items.length) {
+        const { project, counts } = items[index++];
+        warmAchievementProject(project, counts);
+        if (performance.now() - start >= 4 || index % 4 === 0) {
+          settlementTimer = setTimeout(advance, 16);
+          return;
+        }
+      }
+    } catch (error) {
+      log.warn('分批计算成就失败', error);
+    } finally {
+      perfTrace.end(slice);
+    }
+    flushPending();
+  };
+  settlementTimer = setTimeout(advance, 380);
+}
+
+function cancelPending() {
+  if (settlementTimer !== null) clearTimeout(settlementTimer);
+  settlementTimer = null;
+  pendingAt = null;
+}
+
+function flushPending() {
+  if (pendingAt === null) return;
+  const now = pendingAt;
+  cancelPending();
+  const span = perfTrace.begin('interaction.settlement');
+  const plan = settle(groupsForTrigger('checkinChanged'), false, now);
+  perfTrace.end(span);
+  if (!plan) return;
+  try {
+    metaRepo.set(PENDING_CHECKINS, '0');
+  } catch (error) {
+    log.warn('清理待结算标记失败', error);
+  }
+}
 
 export const achievementService = {
+  flushPending,
   /** 启动时调用一次：必要时先做基线静默结算，再订阅数据事件 */
   start(): void {
     if (started) return;
     started = true;
     if (metaRepo.get(BASELINE_KEY) === null) this.settleSilently();
+    else {
+      const timestamp = Number(metaRepo.get(PENDING_CHECKINS));
+      if (Number.isFinite(timestamp) && timestamp > 0) {
+        pendingAt = timestamp;
+        flushPending();
+      }
+    }
     events.subscribe((event) => {
-      if (event.type === 'projectChanged' || event.type === 'projectsChanged') {
+      if (event.type === 'checkinChanged' && event.insertedAt !== undefined) {
+        queueSettlement(event.insertedAt);
+      } else if (event.type === 'projectChanged' || event.type === 'projectsChanged') {
         settle(groupsForTrigger('projectChanged'), false);
+      } else if (event.type === 'checkinChanged' && pendingAt !== null) {
+        flushPending();
       } else if (event.type === 'checkinChanged' || event.type === 'moodChanged' || event.type === 'dataReplaced') {
         settle(groupsForTrigger(event.type), false);
       }
@@ -175,10 +290,14 @@ export const achievementService = {
 
   /** 静默结算：首次升级到本期、导入备份后。新徽章全部进补发卡 */
   settleSilently(): SettlePlan | null {
+    cancelPending();
     resetProjectData();
     galleryCache = null;
     const plan = settle(ALL_GROUPS, true);
-    if (plan) metaRepo.set(BASELINE_KEY, String(clock.now()));
+    if (plan) {
+      metaRepo.set(BASELINE_KEY, String(clock.now()));
+      metaRepo.set(PENDING_CHECKINS, '0');
+    }
     return plan;
   },
 

@@ -34,7 +34,7 @@ export function RippleFill({ filled, color, originX, originY, reach, contextKey 
     }
     if (before.filled === filled) return;
     progress.value = withTiming(filled ? 1 : 0, {
-      duration: reduced ? duration.reduced : filled ? duration.slow : duration.base,
+      duration: reduced ? duration.reduced : filled ? duration.checkin : duration.date,
       easing: filled ? curves.enter : curves.exit,
     });
   }, [contextKey, filled, progress, reduced]);

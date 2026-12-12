@@ -15,7 +15,7 @@ const ITEM_HEIGHT = 48;
 const DEFAULT_MENU_WIDTH = 200;
 
 export function MenuView({ menu }: { menu: MenuSpec }) {
-  const { colors } = useTheme();
+  const { colors, surfaces } = useTheme();
   const { width, height } = useWindowDimensions();
   const [menuWidth, setMenuWidth] = useState(DEFAULT_MENU_WIDTH);
   const menuHeight = menu.items.length * ITEM_HEIGHT + 8;
@@ -44,7 +44,17 @@ export function MenuView({ menu }: { menu: MenuSpec }) {
           const measured = Math.ceil(e.nativeEvent.layout.width);
           if (measured > 0 && measured !== menuWidth) setMenuWidth(measured);
         }}
-        style={[styles.menu, horizontalStyle, { top, backgroundColor: colors.card, shadowColor: colors.shadow }]}
+        style={[
+          styles.menu,
+          horizontalStyle,
+          {
+            top,
+            backgroundColor: colors.card,
+            backgroundImage: surfaces.glass,
+            borderColor: colors.cardEdge,
+            shadowColor: colors.shadow,
+          },
+        ]}
       >
         {menu.items.map((item) => (
           <Pressable
@@ -74,6 +84,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     minWidth: DEFAULT_MENU_WIDTH,
     borderRadius: radius.menu,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 4,
     shadowOffset: { width: 0, height: shadow.overlay.offsetY / 2 },
     shadowRadius: shadow.overlay.blur / 2,
