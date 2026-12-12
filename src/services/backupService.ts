@@ -176,7 +176,16 @@ function insert(table: string, columns: readonly string[], items: readonly Recor
   for (const item of items)
     db.runSync(
       sql,
-      columns.map((column) => (item[column] === undefined ? null : item[column]) as never),
+      columns.map(
+        (column) =>
+          (item[column] === undefined
+            ? column === 'options_json'
+              ? '{}'
+              : column === 'value_minor'
+                ? 1
+                : null
+            : item[column]) as never,
+      ),
     );
 }
 
@@ -185,6 +194,7 @@ const PROJECT_COLUMNS = [
   'name',
   'icon_id',
   'color_id',
+  'options_json',
   'motto',
   'unit',
   'start_date',

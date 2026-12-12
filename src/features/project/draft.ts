@@ -49,6 +49,7 @@ export function draftFromProject(project: ProjectEntity, today: string): Project
   const ruleDate = today < project.startDate ? project.startDate : today;
   return {
     name: project.name,
+    options: project.options,
     iconId: project.iconId,
     colorId: project.colorId,
     motto: project.motto,
@@ -90,6 +91,7 @@ function sameReminders(a: readonly ReminderDraft[], b: readonly ReminderDraft[])
 
 export function isDraftDirty(a: ProjectDraft, b: ProjectDraft): boolean {
   return (
+    JSON.stringify(a.options ?? {}) !== JSON.stringify(b.options ?? {}) ||
     a.name !== b.name ||
     a.iconId !== b.iconId ||
     a.colorId !== b.colorId ||

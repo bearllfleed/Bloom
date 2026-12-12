@@ -173,6 +173,22 @@ test('数值用最小单位累计，超额、撤销、恢复不影响笔数统�
   expect(checkinService.restoreDay(records)).toBe(true);
   expect(getDayView(today).items[0].state.count).toBe(30);
 });
+test('更正数值保留原笔数、日期和目标，只重新结算进度', () => {
+  const fixture = load('standard', true);
+  const projectId = String(fixture.projects[0].id);
+  mockDatabase
+    .prepare('UPDATE project_rules SET rule_json = ? WHERE project_id = ?')
+    .run(
+      JSON.stringify({ kind: 'weeklyTimes', times: 20, weekdays: [1], measure: { mode: 'amount', precision: 0 } }),
+      projectId,
+    );
+  checkinService.checkIn(projectId, today, 8);
+  const second = checkinService.checkIn(projectId, today, 12);
+  expect(getDayView(today).items[0].state.period).toMatchObject({ met: true, achieved: 20, target: 20 });
+  expect(second.ok && checkinService.updateValue(second.checkinId, 9)).toBe(true);
+  expect(getDayView(today).items[0].state.period).toMatchObject({ met: false, achieved: 17, target: 20 });
+  expect(checkinRepo.countForProject(projectId)).toBe(2);
+});
 test('写入标记失败时打卡事务回滚，不发出成功反馈', () => {
   const fixture = load('standard', true);
   achievementService.start();

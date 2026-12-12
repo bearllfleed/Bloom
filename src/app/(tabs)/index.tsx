@@ -4,6 +4,8 @@
  * 心情以当天为单位（可关联多个项目）：未写时提示"记心情"，已有心情时展示卡片并支持编辑。
  */
 import { useRouter } from 'expo-router';
+import { matchesSlot, projectSlots, type ProjectSlot } from '@/domain/project/options';
+import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -128,7 +130,11 @@ export default function TodayScreen() {
   const [sessionMode, setSessionMode] = useState<CalendarMode | null>(null);
   useEffect(() => setSessionMode(null), [calendarHome]);
   const mode = sessionMode ?? (noProjects ? 'week' : calendarHome === 'remember' ? calendarMode : calendarHome);
-  const targetIndex = view.items.findIndex((item) => item.project.id === (focusId ?? plantedId));
+  const [slot, setSlot] = useState<ProjectSlot>('any');
+  const slotsVisible = view.items.some((item) => item.project.options?.slot && item.project.options.slot !== 'any');
+  const items =
+    focusId || slot === 'any' ? view.items : view.items.filter((item) => matchesSlot(item.project.options?.slot, slot));
+  const targetIndex = items.findIndex((item) => item.project.id === (focusId ?? plantedId));
   const headerHeight = useRef(0);
   const retries = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -216,7 +222,7 @@ export default function TodayScreen() {
       <TodayHeader today={view.today} />
       <FlatList
         ref={scroll}
-        data={view.items}
+        data={items}
         renderItem={renderItem}
         keyExtractor={projectKey}
         initialNumToRender={6}
@@ -272,6 +278,12 @@ export default function TodayScreen() {
                 </View>
               ) : null}
               {!future && dayMood ? <DayMoodCard mood={dayMood} /> : null}
+              {slotsVisible ? <SegmentedControl options={projectSlots} value={slot} onChange={setSlot} /> : null}
+              {!items.length && view.items.length ? (
+                <AppText variant="caption" tone="secondary">
+                  这个时段没有项目
+                </AppText>
+              ) : null}
               {view.empty ? <TodayEmpty reason={view.empty} isToday={selected === view.today} /> : null}
             </ContentTransition>
           </View>

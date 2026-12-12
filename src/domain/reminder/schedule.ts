@@ -3,6 +3,7 @@
  * 进行中的项目、未来若干天里每个计划日的每个开启时间，排成单次通知；
  * 当天已完成、周期已达标、暂停、非计划日都跳过。结果按时间排序后截断。
  */
+import type { ProjectOptions } from '../project/options';
 import { addDays, diffDays } from '../date';
 import { isDayCompleted, isPeriodMet, periodContaining, periodTypeOf, ruleOn, visibilityOn } from '../rule';
 import type { DailyCounts, LocalDate, ProjectSnapshot, RuleSettings } from '../types';
@@ -18,6 +19,7 @@ export interface SchedulableProject {
   snapshot: ProjectSnapshot;
   name: string;
   reminders: readonly ReminderSlotInput[];
+  options?: ProjectOptions;
   skipDone: boolean;
   skipPeriodMet: boolean;
 }
@@ -29,6 +31,9 @@ export interface PlannedNotice {
   /** 点开通知后要定位的项目 */
   focusId: string | null;
   date: LocalDate;
+  wallDate?: LocalDate;
+  repeat?: boolean;
+  sound?: ProjectOptions['reminderSound'];
   time: string;
   title: string;
   body: string;
@@ -44,6 +49,7 @@ export interface PlanInput {
   counts: ReadonlyMap<string, DailyCounts>;
   settings: RuleSettings;
   evening: { enabled: boolean; time: string };
+  dayEndHour?: number;
   horizonDays?: number;
   cap?: number;
 }
@@ -129,25 +135,50 @@ export function planReminders(input: PlanInput): PlanResult {
   for (let date = input.nowDate; date <= lastDay; date = addDays(date, 1)) {
     for (const project of input.projects) {
       if (project.snapshot.status !== 'active') continue;
-      if (!visibilityOn(project.snapshot, date).visible) continue;
       const daily = countsOf(input.counts, project.snapshot.id);
-      if (project.skipDone && date === input.logicalToday && dayFinished(project, date, daily)) continue;
-      if (project.skipPeriodMet && periodMet(project, date, daily, input.settings, input.logicalToday)) continue;
-      for (const slot of project.reminders) {
-        if (!slot.enabled) continue;
-        if (!isUpcoming(date, slot.time, input.nowDate, input.nowMinutes)) continue;
-        candidates.push({
-          id: `${project.snapshot.id}:${slot.id}:${date}`,
+      const cutoff = (input.dayEndHour ?? 0) * 60;
+      const slots = project.reminders
+        .filter((slot) => slot.enabled)
+        .sort((left, right) => minutesOf(left.time) - minutesOf(right.time));
+      for (const [index, slot] of slots.entries()) {
+        const minutes = minutesOf(slot.time);
+        const assigned = minutes < cutoff ? addDays(date, -1) : date;
+        if (!visibilityOn(project.snapshot, assigned).visible) continue;
+        const rule = ruleOn(project.snapshot.ruleVersions, assigned);
+        const dailyDone = periodTypeOf(rule) === 'day' && dayFinished(project, assigned, daily);
+        const cycleDone = periodMet(project, assigned, daily, input.settings, input.logicalToday);
+        if ((project.skipDone && dailyDone) || (project.skipPeriodMet && cycleDone)) continue;
+        const main: PlannedNotice = {
+          id: 'next:' + project.snapshot.id + ':' + slot.id + ':' + assigned,
           projectId: project.snapshot.id,
           focusId: project.snapshot.id,
-          date,
+          date: assigned,
+          wallDate: date,
           time: slot.time,
           title: project.name,
-          body: `该去完成「${project.name}」啦`,
-        });
+          body: project.options?.reminderText || '该去完成「' + project.name + '」啦',
+          sound: project.options?.reminderSound,
+        };
+        if (isUpcoming(date, slot.time, input.nowDate, input.nowMinutes)) candidates.push(main);
+        const repeat = project.options?.repeatMinutes;
+        if (!repeat || dailyDone || cycleDone) continue;
+        const due = minutes + repeat;
+        const nextSlot = slots[index + 1] ? minutesOf(slots[index + 1].time) : minutesOf(slots[0].time) + 1440;
+        const wall = due >= 1440 ? addDays(date, 1) : date;
+        const minute = due % 1440;
+        const logical = minute < cutoff ? addDays(wall, -1) : wall;
+        const time = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+        if (due < nextSlot && logical === assigned && isUpcoming(wall, time, input.nowDate, input.nowMinutes))
+          candidates.push({
+            ...main,
+            id: main.id + ':repeat',
+            repeat: true,
+            time,
+            wallDate: wall,
+            body: '还有一项未完成：' + project.name,
+          });
       }
     }
-
     if (input.evening.enabled && isUpcoming(date, input.evening.time, input.nowDate, input.nowMinutes)) {
       const waiting = unfinished(input.projects, date, input.counts, input.settings, input.logicalToday);
       const anyVisible = input.projects.some(
@@ -155,7 +186,7 @@ export function planReminders(input: PlanInput): PlanResult {
       );
       if (date === input.logicalToday ? waiting.length > 0 : anyVisible) {
         candidates.push({
-          id: `evening:${date}`,
+          id: `next:evening:${date}`,
           projectId: null,
           focusId: waiting[0]?.id ?? null,
           date,
@@ -168,9 +199,17 @@ export function planReminders(input: PlanInput): PlanResult {
   }
 
   candidates.sort(
-    (a, b) => a.date.localeCompare(b.date) || minutesOf(a.time) - minutesOf(b.time) || a.id.localeCompare(b.id),
+    (a, b) =>
+      (a.wallDate ?? a.date).localeCompare(b.wallDate ?? b.date) ||
+      minutesOf(a.time) - minutesOf(b.time) ||
+      a.id.localeCompare(b.id),
   );
-  const notices = candidates.slice(0, cap);
+  const notices = [...candidates.filter((entry) => !entry.repeat), ...candidates.filter((entry) => entry.repeat)]
+    .slice(0, cap)
+    .sort(
+      (left, right) =>
+        (left.wallDate ?? left.date).localeCompare(right.wallDate ?? right.date) || left.time.localeCompare(right.time),
+    );
   const dropped = candidates.length > cap;
   const coverageShort = dropped && notices.length > 0 && diffDays(input.nowDate, notices[notices.length - 1].date) < 3;
   return { notices, coverageShort };

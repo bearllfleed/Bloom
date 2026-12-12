@@ -11,7 +11,7 @@ import { MIGRATIONS } from './migrations';
 import { MigrationError, runMigrations } from './migrator';
 
 const DB_NAME = 'bloom-next.db';
-const BACKUP_PREFIX = 'bloom-before-v';
+const BACKUP_PREFIX = 'bloom-next-before-v';
 const KEEP_BACKUPS = 2;
 const log = createLogger('db');
 

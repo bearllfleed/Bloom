@@ -2,6 +2,9 @@
  * 项目用例：创建、编辑、暂停、继续、删除与撤销、排序、自动毕业（需求 5.3、5.6、5.7、5.8、5.13）。
  * 一次用户操作 = 一个方法；写库后发出 projectChanged 事件，各页面据此刷新。
  */
+import type { ProjectOptions } from '@/domain/project/options';
+import { isTimesKind, periodContaining, periodTypeOf } from '@/domain/rule';
+import { usePrefs } from '@/stores/prefsStore';
 import { addDays } from '@/domain/date';
 import {
   canPause,
@@ -34,6 +37,7 @@ export interface ReminderDraft {
 }
 
 export interface ProjectDraft {
+  options?: ProjectOptions;
   name: string;
   iconId: string;
   colorId: string;
@@ -101,6 +105,7 @@ export const projectService = {
     };
 
     const saveReminders = () => {
+      projectRepo.updateOptions(projectId, draft.options ?? {});
       projectRepo.updateRemindFlags(projectId, draft.remindSkipDone, draft.remindSkipPeriodMet);
       projectRepo.replaceReminders(projectId, draft.reminders);
     };
@@ -127,7 +132,22 @@ export const projectService = {
             projectRepo.replaceRules(projectId, draft.startDate, draft.rule);
           }
         } else if (ruleChanged) {
-          projectRepo.upsertRule(projectId, draft.rule.measure ? addDays(today, 1) : today, draft.rule);
+          const selected = periodTypeOf(draft.rule);
+          const previous = periodTypeOf(existing);
+          const settings = { weekStart: usePrefs.getState().weekStart };
+          const boundary =
+            previous === 'day' ? addDays(today, 1) : addDays(periodContaining(previous, today, settings).end, 1);
+          const period = selected === 'day' ? null : periodContaining(selected, boundary, settings);
+          const effective = period && period.start !== boundary ? addDays(period.end, 1) : boundary;
+          projectRepo.upsertRule(
+            projectId,
+            draft.rule.measure && (isTimesKind(existing.kind) || isTimesKind(draft.rule.kind))
+              ? effective
+              : draft.rule.measure
+                ? addDays(today, 1)
+                : today,
+            draft.rule,
+          );
         }
         saveReminders();
       });

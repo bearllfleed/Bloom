@@ -283,6 +283,20 @@ export function getDayRecords(projectId: string, date: LocalDate): DayRecordsVie
   };
 }
 
+export function getQuantityTrend(project: ProjectEntity, from: LocalDate, to: LocalDate) {
+  const counts = countsOf(project.id);
+  const today = clock.today();
+  return eachDay(from, to).map((date) => {
+    const rule = ruleOn(project.ruleVersions, date);
+    const planned = date <= today && visibilityOn(project, date).visible;
+    return {
+      date,
+      planned,
+      goal: 'timesPerDay' in rule ? rule.timesPerDay : null,
+      total: planned ? (counts.get(date) ?? 0) : 0,
+    };
+  });
+}
 export function getProjectRecords(projectId: string): CheckinRecord[] {
   return checkinRepo.listForProject(projectId);
 }

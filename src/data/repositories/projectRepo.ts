@@ -2,6 +2,7 @@
  * 项目仓储：项目、频率版本、暂停区间的读写。
  * 页面不直接写 SQL，统一经由服务层调用这里。
  */
+import type { ProjectOptions } from '@/domain/project/options';
 import type { FrequencyRule, LocalDate, ProjectEntity, ProjectSnapshot, ProjectStatus } from '@/domain/types';
 import { clock } from '@/platform/clock';
 import { newId } from '@/utils/id';
@@ -22,6 +23,7 @@ export interface ReminderDraft {
 }
 
 export interface NewProjectInput {
+  options?: ProjectOptions;
   name: string;
   iconId: string;
   colorId: string;
@@ -102,6 +104,7 @@ export const projectRepo = {
         'INSERT INTO project_rules (id, project_id, effective_from, rule_json, created_at) VALUES (?, ?, ?, ?, ?)',
         [newId(), id, input.startDate, JSON.stringify(input.rule), now],
       );
+      if (input.options) this.updateOptions(id, input.options);
       (input.reminders ?? []).forEach((slot, index) => {
         db.runSync('INSERT INTO reminders (id, project_id, time, enabled, created_at) VALUES (?, ?, ?, ?, ?)', [
           newId(),
@@ -209,6 +212,9 @@ export const projectRepo = {
     );
   },
 
+  updateOptions(projectId: string, options: ProjectOptions) {
+    getDatabase().runSync('UPDATE projects SET options_json=? WHERE id=?', [JSON.stringify(options), projectId]);
+  },
   updateRemindFlags(projectId: string, skipDone: boolean, skipPeriodMet: boolean): void {
     getDatabase().runSync(
       'UPDATE projects SET remind_skip_done = ?, remind_skip_period_met = ?, updated_at = ? WHERE id = ?',

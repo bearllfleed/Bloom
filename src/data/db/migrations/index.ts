@@ -4,6 +4,7 @@
 import type { Migration } from '../migrator';
 import { migration0001 } from './0001_initial';
 
-export const MIGRATIONS: readonly Migration[] = [migration0001];
+import { migration0002 } from './0002_options';
+export const MIGRATIONS: readonly Migration[] = [migration0001, migration0002];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

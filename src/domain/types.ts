@@ -4,6 +4,8 @@
  * 不负责：任何读写与计算逻辑。
  */
 
+import type { ProjectOptions } from './project/options';
+
 /** 本地日期，格式固定为 YYYY-MM-DD（如 2026-11-22），与时区无关 */
 export type LocalDate = string;
 
@@ -26,10 +28,10 @@ export type FrequencyRule = { measure?: Measurement } & (
   | { kind: 'daily'; timesPerDay: number } // 每天，每天 N 次
   | { kind: 'weekdays'; weekdays: Weekday[]; timesPerDay: number } // 每周固定几天
   | { kind: 'weeklyDays'; days: number; timesPerDay: number } // 每周任选 X 天
-  | { kind: 'weeklyTimes'; times: number } // 每周累计 X 次
+  | { kind: 'weeklyTimes'; times: number; weekdays?: Weekday[] } // 每周累计 X 次
   | { kind: 'monthDates'; dates: number[]; timesPerDay: number } // 每月固定几号
   | { kind: 'monthlyDays'; days: number; timesPerDay: number } // 每月任选 X 天
-  | { kind: 'monthlyTimes'; times: number }
+  | { kind: 'monthlyTimes'; times: number; weekdays?: Weekday[] }
 ); // 每月累计 X 次
 
 export type FrequencyKind = FrequencyRule['kind'];
@@ -84,6 +86,7 @@ export interface ReminderSlot {
 
 /** 项目的完整信息：规则引擎快照 + 界面需要的外观与设置 */
 export interface ProjectEntity extends ProjectSnapshot {
+  options?: ProjectOptions;
   name: string;
   iconId: string;
   colorId: string;

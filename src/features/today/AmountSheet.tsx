@@ -1,3 +1,5 @@
+import { View } from 'react-native';
+import { checkinService } from '@/services/checkinService';
 import { useRef, useState } from 'react';
 import { formatMonthDay } from '@/domain/date';
 import { parseValue, formatValue } from '@/domain/quantity';
@@ -14,14 +16,25 @@ interface InputProps {
   date: string;
   measure: Measurement;
   total: number;
+  edit?: { id: string; value: number };
+  recentValue?: number;
   onPerfect?: () => void;
 }
 export function openAmount(input: InputProps) {
   overlay.hideToast();
   overlay.openSheet((close) => <AmountInput {...input} close={close} />);
 }
-function AmountInput({ project, date, measure, total, close, onPerfect }: InputProps & { close: () => void }) {
-  const [raw, setRaw] = useState('');
+function AmountInput({
+  project,
+  date,
+  measure,
+  total,
+  edit,
+  recentValue,
+  close,
+  onPerfect,
+}: InputProps & { close: () => void }) {
+  const [raw, setRaw] = useState(edit ? formatValue(edit.value, measure) : '');
   const saving = useRef(false);
   const value = parseValue(raw, measure.precision);
   return (
@@ -38,30 +51,42 @@ function AmountInput({ project, date, measure, total, close, onPerfect }: InputP
         keyboardType="decimal-pad"
         autoFocus
       />
-      {measure.quick ? (
-        <CandyButton
-          size="sm"
-          variant="secondary"
-          label={formatValue(measure.quick, measure) + ' ' + project.unit}
-          onPress={() => setRaw(formatValue(measure.quick!, measure))}
-        />
+      {!edit ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {Array.from(new Set([...(project.options?.presets ?? []), measure.quick, recentValue]))
+            .filter((value) => value !== undefined)
+            .map((value) => (
+              <CandyButton
+                key={value}
+                size="sm"
+                variant="secondary"
+                label={formatValue(value, measure) + ' ' + project.unit}
+                onPress={() => setRaw(formatValue(value, measure))}
+              />
+            ))}
+        </View>
       ) : null}
       {value ? (
         <AppText tone="link">
-          记录后合计 {formatValue(total + value, measure)} {project.unit}
+          {edit ? '原合计 ' + formatValue(total, measure) + ' → ' : ''}记录后合计{' '}
+          {formatValue(total + value - (edit?.value ?? 0), measure)} {project.unit}
         </AppText>
       ) : raw ? (
         <AppText tone="danger">请输入正数，整数部分最多六位，小数不超过 {measure.precision} 位</AppText>
       ) : null}
       <CandyButton
-        label="记录"
+        label={edit ? '保存更正' : '记录'}
         sound={false}
         disabled={!value}
         onPress={() => {
           if (!value || saving.current) return;
           saving.current = true;
-          if (checkInWithFeedback(project, date, onPerfect, value)) close();
-          else saving.current = false;
+          if (edit ? checkinService.updateValue(edit.id, value) : checkInWithFeedback(project, date, onPerfect, value))
+            close();
+          else {
+            saving.current = false;
+            if (edit) overlay.toast('未能更正，原记录未改变');
+          }
         }}
       />
       <CandyButton label="取消" variant="text" onPress={close} />

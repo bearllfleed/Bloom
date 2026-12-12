@@ -31,6 +31,10 @@ export function describeMonthDates(dates: readonly number[]): string {
 /** 频率的完整一句话 */
 
 export function describeRule(rule: FrequencyRule, unit: string): string {
+  if (rule.measure && 'times' in rule)
+    return (
+      (rule.kind === 'weeklyTimes' ? '每周' : '每月') + '累计 ' + formatValue(rule.times, rule.measure) + ' ' + unit
+    );
   if (rule.measure && 'timesPerDay' in rule)
     return (
       (rule.kind === 'weekdays' ? '每周' + describeWeekdays(rule.weekdays) : '每天') +

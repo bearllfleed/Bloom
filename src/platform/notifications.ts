@@ -6,8 +6,6 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { usePrefs } from '@/stores/prefsStore';
-
 import { clock } from './clock';
 
 export type PermissionState = 'granted' | 'denied' | 'undetermined';
@@ -19,16 +17,17 @@ export interface ScheduledNotice {
   body: string;
   /** 系统时钟上的触发时间 */
   fireAt: number;
+  sound?: 'default' | 'soft';
   data: Record<string, unknown>;
 }
 
-const CHANNEL = 'reminders';
+const CHANNEL = 'next-reminders';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
-    shouldPlaySound: usePrefs.getState().sound,
+    shouldPlaySound: true,
     shouldSetBadge: false,
   }),
 });
@@ -84,15 +83,20 @@ export const notifications = {
     const existing = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
       existing
-        .filter((item) => !item.identifier.startsWith('test:'))
+        .filter((item) => item.identifier.startsWith('next:') && !item.identifier.startsWith('next:focus:'))
         .map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)),
     );
-    const sound = usePrefs.getState().sound ? 'default' : undefined;
+
     for (const item of items) {
       if (item.fireAt <= clock.systemNow()) continue;
       await Notifications.scheduleNotificationAsync({
         identifier: item.id,
-        content: { title: item.title, body: item.body, data: item.data, sound },
+        content: {
+          title: item.title,
+          body: item.body,
+          data: item.data,
+          sound: item.sound === 'soft' && Platform.OS === 'ios' ? 'primary.wav' : 'default',
+        },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: item.fireAt,

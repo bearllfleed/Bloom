@@ -43,7 +43,7 @@ describe('数据库迁移', () => {
     const db = nodeDatabase();
     const backup = jest.fn();
     const result = runMigrations(db, MIGRATIONS, backup);
-    expect(result).toMatchObject({ fromVersion: 0, toVersion: 1, applied: [1] });
+    expect(result).toMatchObject({ fromVersion: 0, toVersion: 2, applied: [1, 2] });
     expect(backup).not.toHaveBeenCalled();
     expect(tableNames(db.raw)).toEqual([
       'achievement_unlocks',
@@ -68,11 +68,11 @@ describe('数据库迁移', () => {
 
   test('升级已有数据库前先调用备份', () => {
     const db = nodeDatabase();
-    runMigrations(db, MIGRATIONS);
+    runMigrations(db, MIGRATIONS.slice(0, 1));
     const backup = jest.fn();
     runMigrations(
       db,
-      [...MIGRATIONS, { version: 2, name: '加列', sql: 'ALTER TABLE meta ADD COLUMN note TEXT;' }],
+      [...MIGRATIONS.slice(0, 1), { version: 2, name: '加列', sql: 'ALTER TABLE meta ADD COLUMN note TEXT;' }],
       backup,
     );
     expect(backup).toHaveBeenCalledWith(1);
@@ -81,10 +81,10 @@ describe('数据库迁移', () => {
 
   test('迁移脚本出错时整体回滚，版本号与数据都不变', () => {
     const db = nodeDatabase();
-    runMigrations(db, MIGRATIONS);
+    runMigrations(db, MIGRATIONS.slice(0, 1));
     db.raw.exec("INSERT INTO meta (key, value) VALUES ('first_use_date', '2026-11-22')");
     const broken: Migration[] = [
-      ...MIGRATIONS,
+      ...MIGRATIONS.slice(0, 1),
       { version: 2, name: '正常', sql: 'CREATE TABLE extra (id TEXT);' },
       { version: 3, name: '故意出错', sql: 'ALTER TABLE not_exists ADD COLUMN x TEXT;' },
     ];
@@ -98,9 +98,9 @@ describe('数据库迁移', () => {
 
   test('失败信息里带有起始版本与出错版本', () => {
     const db = nodeDatabase();
-    runMigrations(db, MIGRATIONS);
+    runMigrations(db, MIGRATIONS.slice(0, 1));
     try {
-      runMigrations(db, [...MIGRATIONS, { version: 2, name: '出错', sql: 'NOT SQL' }]);
+      runMigrations(db, [...MIGRATIONS.slice(0, 1), { version: 2, name: '出错', sql: 'NOT SQL' }]);
     } catch (error) {
       expect(error).toMatchObject({ fromVersion: 1, failedVersion: 2 });
     }

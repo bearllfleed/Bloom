@@ -21,6 +21,7 @@ function schedulable(project: ProjectEntity): SchedulableProject {
     snapshot: project,
     name: project.name,
     reminders: project.reminders,
+    options: project.options,
     skipDone: project.remindSkipDone,
     skipPeriodMet: project.remindSkipPeriodMet,
   };
@@ -34,6 +35,7 @@ export function planNow(): PlanResult {
     nowDate: wall.date,
     nowMinutes: wall.minutes,
     logicalToday: clock.today(),
+    dayEndHour: prefs.dayEndHour,
     projects: entities.map(schedulable),
     counts,
     settings: { weekStart: prefs.weekStart },
@@ -49,8 +51,9 @@ async function reschedule(): Promise<void> {
         id: notice.id,
         title: notice.title,
         body: notice.body,
-        fireAt: clock.toSystemTime(clock.timestampAt(notice.date, notice.time)),
-        data: { kind: notice.projectId ? 'reminder' : 'evening', projectId: notice.focusId },
+        fireAt: clock.toSystemTime(clock.timestampAt(notice.wallDate ?? notice.date, notice.time)),
+        sound: notice.sound,
+        data: { kind: notice.projectId ? 'reminder' : 'evening', projectId: notice.focusId, date: notice.date },
       })),
     );
     log.info(`已排 ${plan.notices.length} 条提醒`);

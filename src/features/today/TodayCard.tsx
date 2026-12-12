@@ -74,14 +74,22 @@ export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): st
   if (date > today) return project.motto;
   const measure = state.rule?.measure;
   if (measure) {
-    const goal = state.target ?? 0;
+    const goal = state.target ?? state.period?.target ?? 0;
     return (
-      formatValue(state.count, measure) +
+      formatValue(state.period?.achieved ?? state.count, measure) +
       ' / ' +
       formatValue(goal, measure) +
       ' ' +
       project.unit +
-      (state.dayCompleted ? ' · 已完成' : measure.quick ? ' · +' + formatValue(measure.quick, measure) : ' · 记一笔')
+      (state.period
+        ? state.period.period.type === 'week'
+          ? ' · 本周'
+          : ' · 本月'
+        : state.dayCompleted
+          ? ' · 已完成'
+          : measure.quick
+            ? ' · +' + formatValue(measure.quick, measure)
+            : ' · 记一笔')
     );
   }
   if (state.period) {
@@ -174,7 +182,7 @@ export const TodayCard = memo(function TodayCard({
       return;
     }
     if (measure) {
-      if (state.dayCompleted) return openDayRecords(project.id, date);
+      if (state.target !== null && state.dayCompleted) return openDayRecords(project.id, date);
       if (!measure.quick) return input();
     }
     if (state.tapAction === 'menu') {

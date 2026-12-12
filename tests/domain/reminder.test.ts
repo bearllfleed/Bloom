@@ -15,6 +15,7 @@ function project(patch: Partial<SchedulableProject> & { rule?: FrequencyRule; id
     snapshot,
     name: patch.name ?? '喝水',
     reminders: patch.reminders ?? [{ id: 'r1', time: '08:00', enabled: true }],
+    options: patch.options,
     skipDone: patch.skipDone ?? true,
     skipPeriodMet: patch.skipPeriodMet ?? true,
   };
@@ -39,6 +40,17 @@ function plan(
 }
 
 describe('提醒排期', () => {
+  it('凌晨按归属日、已发送的主提醒仍可追加且达标后取消', () => {
+    const input = project({
+      reminders: [{ id: 'late', time: '00:30', enabled: true }],
+      options: { repeatMinutes: 10 },
+    });
+    const extra = { dayEndHour: 2, nowDate: '2026-11-23', nowMinutes: 35, logicalToday: TODAY, horizonDays: 1 };
+    expect(plan([input], new Map(), extra).notices).toMatchObject([
+      { date: TODAY, wallDate: '2026-11-23', time: '00:40', repeat: true },
+    ]);
+    expect(plan([input], makeCounts([TODAY]), extra).notices).toHaveLength(0);
+  });
   it('每天项目会排上还没到的 08:00', () => {
     const result = plan([project({})]);
     expect(result.notices.some((n) => n.date === TODAY && n.time === '08:00' && n.body.includes('喝水'))).toBe(true);
@@ -109,7 +121,7 @@ describe('提醒排期', () => {
       evening: { enabled: true, time: '21:30' },
       horizonDays: 2,
     });
-    const tonight = pending.notices.find((n) => n.id === `evening:${TODAY}`);
+    const tonight = pending.notices.find((n) => n.id === `next:evening:${TODAY}`);
     expect(tonight?.body).toBe('还有 2 个小目标在等你：喝水、早睡');
     const doneMap = new Map<string, DailyCounts>([
       ['a', makeCounts(['2026-11-22'])],

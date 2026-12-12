@@ -70,6 +70,9 @@ export function isSelectedMonthDate(dates: readonly number[], date: LocalDate): 
 /** 仅按频率判断某天是否计划日；弹性类每天都可以打卡，视为计划日 */
 export function isPlanDayByRule(rule: FrequencyRule, date: LocalDate): boolean {
   switch (rule.kind) {
+    case 'weeklyTimes':
+    case 'monthlyTimes':
+      return !rule.weekdays || rule.weekdays.includes(weekdayOf(date));
     case 'weekdays':
       return rule.weekdays.includes(weekdayOf(date));
     case 'monthDates':

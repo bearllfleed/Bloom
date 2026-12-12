@@ -149,6 +149,22 @@ export const checkinService = {
     events.emit({ type: 'checkinChanged', projectId: record.projectId, date: record.date });
   },
 
+  updateValue(id: string, value: number): boolean {
+    const previous = checkinRepo.getById(id);
+    if (!previous || !Number.isSafeInteger(value) || value < 1 || value > 99999999) return false;
+    const project = projectEntities().find((entity) => entity.id === previous.projectId);
+    if (!project || !ruleOn(project.ruleVersions, previous.date).measure) return false;
+    const total = checkinRepo.dailyCounts(previous.projectId, previous.date, previous.date).get(previous.date) ?? 0;
+    if (!Number.isSafeInteger(total - (previous.valueMinor ?? 1) + value)) return false;
+    try {
+      checkinRepo.updateValue(id, value);
+      events.emit({ type: 'checkinChanged', projectId: previous.projectId, date: previous.date });
+      return true;
+    } catch (error) {
+      log.warn('更正数值失败', error);
+      return false;
+    }
+  },
   updateNote(checkinId: string, note: string): void {
     const record = checkinRepo.getById(checkinId);
     if (!record) return;

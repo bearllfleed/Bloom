@@ -148,7 +148,12 @@ function RootNavigator() {
     void notifications.prepare();
     return notifications.onResponse((data) => {
       const projectId = typeof data.projectId === 'string' ? data.projectId : null;
-      useTodayStore.getState().focusOn(projectId);
+      useTodayStore
+        .getState()
+        .focusOn(
+          projectId,
+          typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : undefined,
+        );
       router.navigate('/');
     });
   }, [router]);

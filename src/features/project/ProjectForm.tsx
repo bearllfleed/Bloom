@@ -48,6 +48,8 @@ import { PROJECT_COLOR_IDS, duration, inset, radius, space, spring } from '@/ui/
 import { MeasurementSheet } from './MeasurementSheet';
 import { PaletteSheet } from './PaletteSheet';
 import { formatValue } from '@/domain/quantity';
+import { projectSlots } from '@/domain/project/options';
+import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { applyTemplate, isDraftDirty } from './draft';
 import { FrequencySheet } from './FrequencySheet';
 import { IconPickerSheet, recommendedColorOf } from './IconPickerSheet';
@@ -275,6 +277,7 @@ export function ProjectForm({
   const openReminders = () => {
     overlay.openSheet((close) => (
       <ReminderSheet
+        options={draft.options}
         reminders={draft.reminders}
         skipDone={draft.remindSkipDone}
         skipPeriodMet={draft.remindSkipPeriodMet}
@@ -288,6 +291,7 @@ export function ProjectForm({
             reminders: value.reminders,
             remindSkipDone: value.skipDone,
             remindSkipPeriodMet: value.skipPeriodMet,
+            options: value.options,
           });
           close();
           void notifications.permission().then(setPermission);
@@ -491,6 +495,14 @@ export function ProjectForm({
             />
           </StickerCard>
 
+          <StickerCard>
+            <AppText variant="caption">今日展示时段 · 不限制打卡</AppText>
+            <SegmentedControl
+              options={projectSlots}
+              value={draft.options?.slot ?? 'any'}
+              onChange={(slot) => set({ options: { ...draft.options, slot } })}
+            />
+          </StickerCard>
           <StickerCard>
             <View style={styles.mottoHead}>
               <Icon name="note" size={22} />

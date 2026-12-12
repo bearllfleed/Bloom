@@ -18,6 +18,7 @@ export interface ProjectRow {
   name: string;
   icon_id: string;
   color_id: string;
+  options_json?: string;
   motto: string;
   unit: string;
   start_date: string;
@@ -105,6 +106,7 @@ export function toEntity(
     name: project.name,
     iconId: project.icon_id,
     colorId: project.color_id,
+    options: JSON.parse(project.options_json ?? '{}'),
     motto: project.motto,
     unit: project.unit,
     noteEnabled: project.note_enabled === 1,

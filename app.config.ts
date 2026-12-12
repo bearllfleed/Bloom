@@ -107,6 +107,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-notifications',
       {
         color: ACCENT,
+        sounds: ['./assets/audio/primary.wav'],
         enableRemoteNotifications,
       },
     ],

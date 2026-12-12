@@ -11,6 +11,7 @@ import { formatMonthDay } from '@/domain/date';
 import { graduationCopy } from '@/copy/phase2';
 import { detailCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { QuantityTrend } from '@/features/detail/QuantityTrend';
 import { ProjectCalendar } from '@/features/detail/ProjectCalendar';
 import { recordTimeLabel } from '@/features/history/recordActions';
 import { deleteProject, graduateEarly, pauseProject, resumeProject } from '@/features/projects/projectActions';
@@ -204,6 +205,9 @@ export default function ProjectDetailScreen() {
             </View>
           </StickerCard>
 
+          {project.ruleVersions.at(-1)?.rule.measure ? (
+            <QuantityTrend project={project} measure={project.ruleVersions.at(-1)!.rule.measure!} />
+          ) : null}
           {summary.journey ? (
             <StickerCard>
               <View style={styles.vine}>

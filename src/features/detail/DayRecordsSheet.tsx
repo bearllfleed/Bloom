@@ -24,7 +24,7 @@ import { SwipeToDelete } from '@/ui/components/SwipeToDelete';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, space } from '@/ui/tokens';
 
-function DayRecordsContent({ projectId, date }: { projectId: string; date: LocalDate }) {
+function DayRecordsContent({ projectId, date, close }: { projectId: string; date: LocalDate; close: () => void }) {
   const { colors } = useTheme();
   const view = useLiveQuery(() => getDayRecords(projectId, date), [projectId, date], ['projects', 'checkins', 'clock']);
   if (!view) return null;
@@ -66,13 +66,40 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
           </View>
         );
         return (
-          <SwipeToDelete key={record.id} label={historyCopy.delete} onDelete={() => deleteRecordWithUndo(record.id)}>
-            {project.noteEnabled ? (
+          <SwipeToDelete
+            key={record.id}
+            label={historyCopy.delete}
+            onDelete={() =>
+              void overlay
+                .confirm({
+                  title: '删除这条记录？',
+                  message: '会重新计算该日与周期进度。',
+                  confirmLabel: '删除',
+                  cancelLabel: '取消',
+                  destructive: true,
+                })
+                .then((ok) => {
+                  if (ok) deleteRecordWithUndo(record.id);
+                })
+            }
+          >
+            {measure || project.noteEnabled ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() =>
-                  openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' })
-                }
+                onPress={() => {
+                  if (measure) {
+                    close();
+                    openAmount({
+                      project,
+                      date,
+                      measure,
+                      total: state.count,
+                      edit: { id: record.id, value: record.valueMinor ?? 1 },
+                    });
+                    return;
+                  }
+                  openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' });
+                }}
               >
                 {row}
               </Pressable>
@@ -91,7 +118,10 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
           label={state.count > 0 ? detailCopy.checkAgain : detailCopy.checkIn}
           sound={false}
           onPress={() =>
-            measure ? openAmount({ project, date, measure, total: state.count }) : checkInWithFeedback(project, date)
+            measure
+              ? (close(),
+                openAmount({ project, date, measure, total: state.count, recentValue: records[0]?.valueMinor }))
+              : checkInWithFeedback(project, date)
           }
         />
       )}
@@ -100,7 +130,7 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
 }
 
 export function openDayRecords(projectId: string, date: LocalDate) {
-  overlay.openSheet(() => <DayRecordsContent projectId={projectId} date={date} />);
+  overlay.openSheet((close) => <DayRecordsContent projectId={projectId} date={date} close={close} />);
 }
 
 const styles = StyleSheet.create({

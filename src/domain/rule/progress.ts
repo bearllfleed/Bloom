@@ -92,8 +92,11 @@ export function periodProgressFor(
   const days = eachDay(period.start, period.end);
   if (rule.kind === 'weeklyTimes' || rule.kind === 'monthlyTimes') {
     const periodLength = diffDays(period.start, period.end) + 1;
-    const target = Math.ceil((rule.times * effectiveDays) / periodLength);
-    const achieved = days.reduce((sum, d) => sum + (counts.get(d) ?? 0), 0);
+    const target = rule.measure ? rule.times : Math.ceil((rule.times * effectiveDays) / periodLength);
+    const achieved = days.reduce(
+      (sum, d) => sum + (rule.measure && !visibilityOn(project, d).visible ? 0 : (counts.get(d) ?? 0)),
+      0,
+    );
     return { period, effectiveDays, target, achieved, unit: 'times', met: target > 0 && achieved >= target };
   }
   if (rule.kind === 'weeklyDays' || rule.kind === 'monthlyDays') {

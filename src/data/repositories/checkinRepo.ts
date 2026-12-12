@@ -72,6 +72,9 @@ export const checkinRepo = {
       .map(toCheckin);
   },
 
+  updateValue(id: string, value: number) {
+    getDatabase().runSync('UPDATE checkins SET value_minor=? WHERE id=?', [value, id]);
+  },
   updateNote(id: string, note: string | null): void {
     getDatabase().runSync('UPDATE checkins SET note = ? WHERE id = ?', [note, id]);
   },

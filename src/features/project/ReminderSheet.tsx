@@ -1,9 +1,14 @@
 /**
- * 提醒设置面板：最多 5 个时间，可开关、左滑删除。
+ * 提醒设置面板：最多 8 个时间，可开关、左滑删除。
  * 第一次添加时先问一句，再弹出系统通知权限。
  */
+import type { ProjectOptions } from '@/domain/project/options';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
+import { TextField } from '@/ui/components/TextField';
+import { SegmentedControl } from '@/ui/components/SegmentedControl';
+import { playSound } from '@/platform/sound';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { describeMonthDates, describeWeekdays } from '@/domain/project';
 import { periodTypeOf } from '@/domain/rule';
@@ -25,7 +30,7 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space } from '@/ui/tokens';
 
 const PRIMER_KEY = 'notificationPrimerSeen';
-const MAX = 5;
+const MAX = 8;
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -37,6 +42,7 @@ function nextHour(): { hour: number; minute: number } {
 }
 
 export function ReminderSheet({
+  options,
   reminders,
   skipDone,
   skipPeriodMet,
@@ -44,11 +50,17 @@ export function ReminderSheet({
   onDone,
   onOpenCheck,
 }: {
+  options?: ProjectOptions;
   reminders: ReminderDraft[];
   skipDone: boolean;
   skipPeriodMet: boolean;
   rule: FrequencyRule;
-  onDone: (value: { reminders: ReminderDraft[]; skipDone: boolean; skipPeriodMet: boolean }) => void;
+  onDone: (value: {
+    options: ProjectOptions;
+    reminders: ReminderDraft[];
+    skipDone: boolean;
+    skipPeriodMet: boolean;
+  }) => void;
   onOpenCheck: () => void;
 }) {
   const { colors } = useTheme();
@@ -56,6 +68,9 @@ export function ReminderSheet({
   const [done, setDone] = useState(skipDone);
   const [period, setPeriod] = useState(skipPeriodMet);
   const [adding, setAdding] = useState<{ hour: number; minute: number } | null>(null);
+  const [text, setText] = useState(options?.reminderText ?? '');
+  const [sound, setSound] = useState(options?.reminderSound ?? 'default');
+  const [repeat, setRepeat] = useState(String(options?.repeatMinutes ?? 0));
   const periodKind = periodTypeOf(rule);
 
   const add = async () => {
@@ -92,7 +107,7 @@ export function ReminderSheet({
         : null;
 
   return (
-    <View style={styles.root}>
+    <KeyboardScrollView contentContainerStyle={styles.root}>
       <SheetTitle title={reminderCopy.title} />
       {items.map((item) => (
         <SwipeToDelete
@@ -144,12 +159,14 @@ export function ReminderSheet({
         </View>
       ) : null}
       <View style={[styles.flags, { borderTopColor: colors.hairline }]}>
-        <View style={styles.flag}>
-          <AppText variant="body" style={styles.flex}>
-            {reminderCopy.skipDone}
-          </AppText>
-          <CandySwitch value={done} onValueChange={setDone} accessibilityLabel={reminderCopy.skipDone} />
-        </View>
+        {!(rule.measure && periodKind !== 'day') ? (
+          <View style={styles.flag}>
+            <AppText variant="body" style={styles.flex}>
+              {reminderCopy.skipDone}
+            </AppText>
+            <CandySwitch value={done} onValueChange={setDone} accessibilityLabel={reminderCopy.skipDone} />
+          </View>
+        ) : null}
         {periodKind !== 'day' ? (
           <View style={styles.flag}>
             <AppText variant="body" style={styles.flex}>
@@ -169,11 +186,49 @@ export function ReminderSheet({
           {reminderCopy.checkTitle}
         </AppText>
       </Pressable>
+      <TextField placeholder="提醒文案（留空使用默认）" value={text} onChangeText={setText} maxLength={60} />
+      <AppText variant="caption">未完成再提醒</AppText>
+      <SegmentedControl
+        options={[
+          { value: '0', label: '关闭' },
+          { value: '10', label: '10 分钟' },
+          { value: '20', label: '20 分钟' },
+          { value: '30', label: '30 分钟' },
+        ]}
+        value={repeat}
+        onChange={setRepeat}
+      />
+      <AppText variant="caption">{Platform.OS === 'ios' ? '通知铃声' : '此设备使用系统默认通知铃声'}</AppText>
+      {Platform.OS === 'ios' ? (
+        <SegmentedControl
+          options={[
+            { value: 'default', label: '系统默认' },
+            { value: 'soft', label: '轻音' },
+          ]}
+          value={sound}
+          onChange={(next) => {
+            setSound(next);
+            if (next === 'soft') void playSound('primary');
+          }}
+        />
+      ) : null}
       <CandyButton
         label={reminderCopy.done}
-        onPress={() => onDone({ reminders: items, skipDone: done, skipPeriodMet: period })}
+        onPress={() =>
+          onDone({
+            options: {
+              ...options,
+              reminderText: text.trim() || undefined,
+              reminderSound: sound,
+              repeatMinutes: repeat === '0' ? undefined : (Number(repeat) as 10 | 20 | 30),
+            },
+            reminders: items,
+            skipDone: done,
+            skipPeriodMet: period,
+          })
+        }
       />
-    </View>
+    </KeyboardScrollView>
   );
 }
 
