@@ -28,7 +28,7 @@ export interface StoredPhoto {
 }
 
 function moodDir(): Directory {
-  const dir = new Directory(Paths.document, 'media', 'mood');
+  const dir = new Directory(Paths.document, 'next-media', 'mood');
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
 }

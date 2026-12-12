@@ -48,6 +48,7 @@ export function dayTargetOf(rule: FrequencyRule): number | null {
 
 /** 当天最多可打几次 */
 export function dayCapOf(rule: FrequencyRule): number {
+  if (rule.measure) return Number.MAX_SAFE_INTEGER;
   return dayTargetOf(rule) ?? MAX_TIMES_PER_DAY_FOR_TIMES_KIND;
 }
 

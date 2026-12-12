@@ -3,6 +3,7 @@
  * 写入 → 撤销条 → 需要时弹成绩面板 → 完美日庆祝（有成绩面板时等面板关闭后再播）。
  * 今日页、项目详情、某天记录面板共用。
  */
+import { formatValue } from '@/domain/quantity';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, toastCopy, todayCopy } from '@/copy/today';
 import { haptics } from '@/platform/haptics';
@@ -34,9 +35,14 @@ function scheduleFeedback(delay: number, show: () => void) {
   }, delay);
 }
 
-export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onPerfectToday?: () => void): boolean {
+export function checkInWithFeedback(
+  project: ProjectEntity,
+  date: LocalDate,
+  onPerfectToday?: () => void,
+  amount?: number,
+): boolean {
   const write = perfTrace.begin('interaction.checkin.write');
-  const result = checkinService.checkIn(project.id, date);
+  const result = checkinService.checkIn(project.id, date, amount);
   perfTrace.end(write);
   if (!result.ok) {
     if (result.reason === 'tooFast') return false;
@@ -50,8 +56,9 @@ export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onP
   }
 
   void playSound('checkIn');
-  const message =
-    result.target !== null && result.target > 1
+  const message = result.measure
+    ? project.name + ' · 已累计 ' + formatValue(result.countAfter, result.measure) + ' ' + project.unit
+    : result.target !== null && result.target > 1
       ? toastCopy.multiCheckedIn(project.name, Math.min(result.countAfter, result.target), result.target, project.unit)
       : toastCopy.checkedIn(project.name);
   overlay.toast(message, {

@@ -10,7 +10,7 @@ import { createLogger } from '@/platform/logger';
 import { MIGRATIONS } from './migrations';
 import { MigrationError, runMigrations } from './migrator';
 
-const DB_NAME = 'bloom.db';
+const DB_NAME = 'bloom-next.db';
 const BACKUP_PREFIX = 'bloom-before-v';
 const KEEP_BACKUPS = 2;
 const log = createLogger('db');

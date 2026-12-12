@@ -120,6 +120,7 @@ export function buildPayload(kind: PerfFixtureKind): BackupPayload<Prefs> {
           project_id: project.id,
           date,
           // UTC 11:xx 在 UTC、洛杉矶和上海均属同一业务日，且不落入早起或夜间时段。
+          value_minor: 1,
           checked_at: timestamp(date, 11 * 60 + Math.floor(random() * 60)),
           note: null,
           source: 'app',

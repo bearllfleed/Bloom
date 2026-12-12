@@ -28,7 +28,7 @@ export interface BackupDescriptor {
 }
 
 export interface BackupManifest extends BackupDescriptor {
-  format: 'bloom-backup';
+  format: 'bloom-next-backup';
   formatVersion: typeof BLOOM_BACKUP_FORMAT_VERSION;
   counts: {
     projects: number;
@@ -51,7 +51,7 @@ export function encodeBloomBackup(
 ): { bytes: Uint8Array; manifest: BackupManifest } {
   const data = text.encode(JSON.stringify(payload));
   const manifest: BackupManifest = {
-    format: 'bloom-backup',
+    format: 'bloom-next-backup',
     formatVersion: BLOOM_BACKUP_FORMAT_VERSION,
     ...descriptor,
     counts: {

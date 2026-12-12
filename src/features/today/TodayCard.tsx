@@ -2,6 +2,9 @@
  * 今日页项目卡片（第 1 期 1-2"项目卡片"）：左贴纸图标、中名称与副文案、右花苞按钮。
  * - 完成后底色从花苞中心圆形扩散为项目浅色（M02 卡片部分）。
  */
+import { formatValue } from '@/domain/quantity';
+import { openDayRecords } from '@/features/detail/DayRecordsSheet';
+import { openAmount } from './AmountSheet';
 import { useRouter } from 'expo-router';
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -69,6 +72,18 @@ function openUndoOptions({ project, state }: DayItem, date: LocalDate) {
 export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): string {
   const { project, state, lastCheckedAt } = item;
   if (date > today) return project.motto;
+  const measure = state.rule?.measure;
+  if (measure) {
+    const goal = state.target ?? 0;
+    return (
+      formatValue(state.count, measure) +
+      ' / ' +
+      formatValue(goal, measure) +
+      ' ' +
+      project.unit +
+      (state.dayCompleted ? ' · 已完成' : measure.quick ? ' · +' + formatValue(measure.quick, measure) : ' · 记一笔')
+    );
+  }
   if (state.period) {
     const label = state.period.period.type === 'week' ? '本周' : '本月';
     if (state.met) return `${label}已达标`;
@@ -77,6 +92,7 @@ export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): st
   }
   if (state.dayCompleted && lastCheckedAt !== null) return `已完成 ${formatClock(lastCheckedAt)}`;
   if (state.target !== null && state.target > 1) {
+    if (state.count > 0 && state.target <= 99) return '还差 ' + (state.target - state.count) + ' ' + project.unit;
     return `${date === today ? '今天' : '这天'} ${state.count}/${state.target} ${project.unit}`;
   }
   return project.motto;
@@ -113,8 +129,23 @@ export const TodayCard = memo(function TodayCard({
   }, [pulseToken, reduced, scale]);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
+  const measure = state.rule?.measure;
+  const input = () => {
+    if (measure)
+      openAmount({
+        project,
+        date,
+        measure,
+        total: state.count,
+        onPerfect: () => {
+          if (anchor.current) onPerfectToday?.(anchor.current, color.base);
+        },
+      });
+  };
   const openMenu = (withDetail: boolean) => {
     const items: MenuItem[] = [];
+    if (measure && date <= today && state.tapAction !== 'blocked')
+      items.push({ label: '输入其他数值', icon: 'edit', onPress: input });
     if (state.count > 0) {
       items.push({ label: todayCopy.menuUndo, icon: 'undo', onPress: () => undoLatestCheckIn(project.id, date) });
       if (project.noteEnabled) {
@@ -142,6 +173,10 @@ export const TodayCard = memo(function TodayCard({
       if (blocked) blockedFeedback(blocked);
       return;
     }
+    if (measure) {
+      if (state.dayCompleted) return openDayRecords(project.id, date);
+      if (!measure.quick) return input();
+    }
     if (state.tapAction === 'menu') {
       if (onOpenDetail) openMenu(false);
       else if (single) undoLatestCheckIn(project.id, date);
@@ -156,7 +191,7 @@ export const TodayCard = memo(function TodayCard({
   };
 
   const subtitle = subtitleOf(item, date, today);
-  const showCount = date <= today && state.count > 0 && (state.target !== 1 || state.count > 1);
+  const showCount = !measure && date <= today && state.count > 0 && (state.target !== 1 || state.count > 1);
   const countLabel = showCount ? `，当天已打卡 ${state.count} 次` : '';
   const tint = scheme === 'dark' ? `${color.base}2E` : color.tint;
   const reach = Math.hypot(size.width, size.height);
@@ -172,13 +207,15 @@ export const TodayCard = memo(function TodayCard({
         accessibilityHint={
           onOpenDetail
             ? todayCopy.menuDetail
-            : blocked
-              ? undefined
-              : state.tapAction === 'checkIn'
-                ? todayCopy.checkInHint
-                : single
-                  ? todayCopy.undoHint
-                  : todayCopy.undoOptionsHint
+            : measure && state.dayCompleted
+              ? '查看记录'
+              : blocked
+                ? undefined
+                : state.tapAction === 'checkIn'
+                  ? todayCopy.checkInHint
+                  : single
+                    ? todayCopy.undoHint
+                    : todayCopy.undoOptionsHint
         }
       >
         <View
@@ -217,7 +254,16 @@ export const TodayCard = memo(function TodayCard({
           <BloomButton
             contextKey={date}
             completed={state.bloomed}
-            segments={state.segments ?? undefined}
+            progressLabel={
+              !measure && !state.period && state.target && state.target > 1 && state.target <= 99
+                ? state.count + '/' + state.target
+                : undefined
+            }
+            segments={
+              measure && state.target
+                ? { done: Math.min(state.count, state.target), total: state.target }
+                : (state.segments ?? undefined)
+            }
             met={state.met}
             color={color.base}
             deepColor={color.deep}

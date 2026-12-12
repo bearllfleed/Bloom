@@ -70,7 +70,7 @@ describe('性能备份夹具', () => {
     expect(payload.moodProjects).toHaveLength(moods);
     expect(payload.moodPhotos).toEqual([]);
     expect(manifest).toMatchObject({
-      format: 'bloom-backup',
+      format: 'bloom-next-backup',
       formatVersion: 1,
       schemaVersion: LATEST_SCHEMA_VERSION,
       appVersion: 'perf-fixture',

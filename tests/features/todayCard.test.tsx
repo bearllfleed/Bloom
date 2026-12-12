@@ -8,6 +8,8 @@ import type { DayItem } from '@/services/queries';
 import { overlay, useOverlayStore } from '@/stores/overlayQueue';
 import { CandyButton } from '@/ui/components/CandyButton';
 
+jest.mock('@/features/today/AmountSheet', () => ({ openAmount: jest.fn() }));
+jest.mock('@/features/detail/DayRecordsSheet', () => ({ openDayRecords: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('react-native', () => ({
   View: 'View',
@@ -74,7 +76,7 @@ async function card(count: number, target: number | null, date = today, onOpenDe
 test('标题显示所选日的打卡次数，完成、撤销和切换日期时同步更新', async () => {
   const labels = () => root.container.queryAll((node) => node.type === 'AppText').map((node) => node.props.children);
   await card(14, 15);
-  expect(labels()).toEqual(['喝水', '×14', '今天 14/15 杯']);
+  expect(labels()).toEqual(['喝水', '×14', '还差 1 杯']);
   const complete = await card(15, 15);
   expect(labels()).toEqual(['喝水', '×15', expect.stringMatching(/^已完成 /)]);
   expect(complete.accessibilityLabel).toContain('当天已打卡 15 次');

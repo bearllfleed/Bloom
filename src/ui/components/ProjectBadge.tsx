@@ -1,6 +1,7 @@
 /**
  * 项目图标徽：圆形浅色底 + 贴纸图标（今日卡片 48/44、记录列表等）。
  */
+import { validColor, customColor } from '@/ui/tokens/customColor';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -16,6 +17,7 @@ export interface ProjectBadgeProps {
 }
 
 export function projectColorOf(colorId: string) {
+  if (validColor(colorId)) return customColor(colorId);
   return projectColors[(colorId in projectColors ? colorId : 'strawberry') as ProjectColorId];
 }
 

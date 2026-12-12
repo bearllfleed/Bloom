@@ -161,13 +161,23 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
 
 const habits = new WeakMap<DailyCounts, { key: string; weekdayCounts: number[]; hourCounts: number[] }>();
 
+const entryCache = new WeakMap<DailyCounts, DailyCounts>();
+function entriesFor(projectId: string, daily: DailyCounts) {
+  if (!bundle().entities.find((project) => project.id === projectId)?.ruleVersions[0]?.rule.measure) return daily;
+  let result = entryCache.get(daily);
+  if (!result) {
+    result = checkinRepo.entryCounts(projectId);
+    entryCache.set(daily, result);
+  }
+  return result;
+}
 export function projectHabit(projectId: string, counts: DailyCounts, today: string) {
   const key = `${today}:${getDataRevisions().clock}`;
   const cached = habits.get(counts);
   if (cached?.key === key) return cached;
   const weekdayCounts = Array<number>(7).fill(0);
   const hourCounts = Array<number>(12).fill(0);
-  counts.forEach((count, date) => {
+  entriesFor(projectId, counts).forEach((count, date) => {
     if (date <= today) weekdayCounts[weekdayOf(date) - 1] += count;
   });
   for (const row of checkinRepo.listInstants(projectId)) {
@@ -192,8 +202,8 @@ function computeOverview() {
   });
   const weeklyTotals = new Map<LocalDate, number>();
   let total = 0;
-  counts.forEach((daily) => {
-    daily.forEach((n, date) => {
+  counts.forEach((daily, projectId) => {
+    entriesFor(projectId, daily).forEach((n, date) => {
       if (date <= today) {
         recordDays.add(date);
         total += n;
@@ -280,8 +290,8 @@ export function getMonthStats(month: LocalDate) {
       planned += overview.planned;
       completed += overview.completed;
       let dayCount = 0;
-      counts.forEach((daily) => {
-        const n = daily.get(date) ?? 0;
+      counts.forEach((daily, projectId) => {
+        const n = entriesFor(projectId, daily).get(date) ?? 0;
         dayCount += n;
       });
       if (dayCount > 0) checkinDays += 1;
@@ -365,8 +375,8 @@ export function getYearStats(year: number) {
   let perfect = 0;
   if (from <= today) {
     const seen = new Set<string>();
-    counts.forEach((daily) => {
-      daily.forEach((n, date) => {
+    counts.forEach((daily, projectId) => {
+      entriesFor(projectId, daily).forEach((n, date) => {
         if (date >= from && date <= to) {
           total += n;
           if (n > 0) seen.add(date);
@@ -405,8 +415,8 @@ export function statsBounds() {
   if (snapshot.bounds) return snapshot.bounds;
   const { counts, today } = snapshot;
   let first: LocalDate | null = null;
-  counts.forEach((daily) => {
-    daily.forEach((n, date) => {
+  counts.forEach((daily, projectId) => {
+    entriesFor(projectId, daily).forEach((n, date) => {
       if (n > 0 && date <= today && (!first || date < first)) first = date;
     });
   });

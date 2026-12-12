@@ -34,6 +34,7 @@ export type CheckInResult =
   | {
       ok: true;
       checkinId: string;
+      measure?: import('@/domain/types').Measurement;
       countAfter: number;
       target: number | null;
       /** 这一下"打完了"：决定是否弹成绩面板 */
@@ -43,7 +44,7 @@ export type CheckInResult =
   | { ok: false; reason: CheckInBlockReason | 'tooFast' | 'writeFailed' | 'notFound' };
 
 export const checkinService = {
-  checkIn(projectId: string, date: LocalDate): CheckInResult {
+  checkIn(projectId: string, date: LocalDate, amount?: number): CheckInResult {
     const key = `${projectId}|${date}`;
     const now = clock.now();
     const entities = projectEntities();
@@ -51,12 +52,16 @@ export const checkinService = {
     if (!project) return { ok: false, reason: 'notFound' };
     const rule = ruleOn(project.ruleVersions, date);
     const target = dayTargetOf(rule);
-    if (target === 1 && now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS) return { ok: false, reason: 'tooFast' };
+    const value = rule.measure ? (amount ?? rule.measure.quick ?? 0) : 1;
+    if (!Number.isSafeInteger(value) || value <= 0 || value > 99999999) return { ok: false, reason: 'writeFailed' };
+    if (!rule.measure && target === 1 && now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS)
+      return { ok: false, reason: 'tooFast' };
     const today = clock.today();
     const counts = checkinRepo.countsByProject(date, date);
     const daily = counts.get(projectId) ?? new Map<LocalDate, number>();
     counts.set(projectId, daily);
     const before = daily.get(date) ?? 0;
+    if (!Number.isSafeInteger(before + value)) return { ok: false, reason: 'writeFailed' };
     const verdict = canCheckIn(project, date, today, before);
     if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
@@ -65,13 +70,13 @@ export const checkinService = {
     if (date !== today) achievementService.flushPending();
     let checkinId: string;
     try {
-      checkinId = checkinRepo.insert(projectId, date);
+      checkinId = checkinRepo.insert(projectId, date, 'app', value);
     } catch (error) {
       log.error('写入打卡失败', error);
       return { ok: false, reason: 'writeFailed' };
     }
     if (target === 1) lastTap.set(key, now);
-    const countAfter = before + 1;
+    const countAfter = before + value;
     daily.set(date, countAfter);
     let perfect: PerfectCelebration = 'none';
     if (!wasPerfect && dayOverview(items, date).isPerfect) {
@@ -85,9 +90,12 @@ export const checkinService = {
     return {
       ok: true,
       checkinId,
+      measure: rule.measure,
       countAfter,
       target,
-      completing: isCompletingCheckIn(rule, countAfter),
+      completing: rule.measure
+        ? target !== null && before < target && countAfter >= target
+        : isCompletingCheckIn(rule, countAfter),
       perfect,
     };
   },

@@ -62,6 +62,7 @@ CREATE TABLE checkins (
   project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
   date TEXT NOT NULL,
   checked_at INTEGER NOT NULL,
+  value_minor INTEGER NOT NULL DEFAULT 1 CHECK (typeof(value_minor)='integer' AND value_minor BETWEEN 1 AND 99999999),
   note TEXT,
   source TEXT NOT NULL DEFAULT 'app' CHECK (source IN ('app', 'widget', 'notification')),
   created_at INTEGER NOT NULL

@@ -17,14 +17,20 @@ export type WeekStart = 1 | 7;
  * 打卡频率规则，与需求文档 5.1 的 7 种频率一一对应。
  * 规则一经保存不再修改；改频率会新增一个版本，见 ProjectRuleVersion。
  */
-export type FrequencyRule =
+export interface Measurement {
+  mode: 'amount';
+  precision: 0 | 1 | 2;
+  quick?: number;
+}
+export type FrequencyRule = { measure?: Measurement } & (
   | { kind: 'daily'; timesPerDay: number } // 每天，每天 N 次
   | { kind: 'weekdays'; weekdays: Weekday[]; timesPerDay: number } // 每周固定几天
   | { kind: 'weeklyDays'; days: number; timesPerDay: number } // 每周任选 X 天
   | { kind: 'weeklyTimes'; times: number } // 每周累计 X 次
   | { kind: 'monthDates'; dates: number[]; timesPerDay: number } // 每月固定几号
   | { kind: 'monthlyDays'; days: number; timesPerDay: number } // 每月任选 X 天
-  | { kind: 'monthlyTimes'; times: number }; // 每月累计 X 次
+  | { kind: 'monthlyTimes'; times: number }
+); // 每月累计 X 次
 
 export type FrequencyKind = FrequencyRule['kind'];
 
@@ -101,6 +107,7 @@ export type CheckinSource = 'app' | 'widget' | 'notification';
 
 /** 一条打卡记录：date 为归属日期，checkedAt 为实际打卡时刻 */
 export interface CheckinRecord {
+  valueMinor?: number;
   id: string;
   projectId: string;
   date: LocalDate;

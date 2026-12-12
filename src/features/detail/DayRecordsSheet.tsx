@@ -2,6 +2,8 @@
  * 某天记录面板（第 1 期 1-6）：这一天的打卡记录，点一条改备注、左滑删除；
  * 可打卡时显示"打卡 / 再打一次"，不能时换成一行原因说明。背后月历同步开花。
  */
+import { formatValue } from '@/domain/quantity';
+import { openAmount } from '@/features/today/AmountSheet';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatMonthDayWeekday } from '@/domain/date';
@@ -27,20 +29,24 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
   const view = useLiveQuery(() => getDayRecords(projectId, date), [projectId, date], ['projects', 'checkins', 'clock']);
   if (!view) return null;
   const { project, state, records } = view;
-  const status =
-    records.length === 0
+  const measure = state.rule?.measure;
+  const status = measure
+    ? formatValue(state.count, measure) + ' ' + project.unit + ' · ' + records.length + ' 笔'
+    : records.length === 0
       ? detailCopy.notDone
       : isTimesKind(state.rule.kind) || state.target === null
         ? detailCopy.timesOnDay(state.count, project.unit)
         : detailCopy.completed(Math.min(state.count, state.target), state.target);
   const reason =
-    state.tapAction === 'checkIn'
+    measure && state.tapAction === 'menu'
       ? null
-      : state.tapAction === 'menu'
-        ? blockReasonCopy.dailyFull
-        : state.blockReason
-          ? blockReasonCopy[state.blockReason]
-          : null;
+      : state.tapAction === 'checkIn'
+        ? null
+        : state.tapAction === 'menu'
+          ? blockReasonCopy.dailyFull
+          : state.blockReason
+            ? blockReasonCopy[state.blockReason]
+            : null;
 
   return (
     <View style={styles.root}>
@@ -48,7 +54,10 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
       {records.map((record) => {
         const row = (
           <View style={[styles.record, { backgroundColor: colors.sunken }]}>
-            <AppText variant="numberS">{recordTimeLabel(record)}</AppText>
+            <AppText variant="numberS">
+              {recordTimeLabel(record)}
+              {measure ? ' · ' + formatValue(record.valueMinor ?? 1, measure) + project.unit : ''}
+            </AppText>
             {project.noteEnabled || record.note ? (
               <AppText variant="callout" tone={record.note ? 'primary' : 'muted'} numberOfLines={2} style={styles.note}>
                 {record.note || historyCopy.notePlaceholder}
@@ -81,7 +90,9 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
         <CandyButton
           label={state.count > 0 ? detailCopy.checkAgain : detailCopy.checkIn}
           sound={false}
-          onPress={() => checkInWithFeedback(project, date)}
+          onPress={() =>
+            measure ? openAmount({ project, date, measure, total: state.count }) : checkInWithFeedback(project, date)
+          }
         />
       )}
     </View>

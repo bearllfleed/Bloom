@@ -5,7 +5,7 @@
  */
 import Storage from 'expo-sqlite/kv-store';
 
-const PREFIX = 'bloom.';
+const PREFIX = 'bloom.next.';
 
 export const kv = {
   getString(key: string): string | null {

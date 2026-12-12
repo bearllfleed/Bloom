@@ -1,3 +1,4 @@
+import { parseValue, formatValue } from '@/domain/quantity';
 import { performance } from 'node:perf_hooks';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
@@ -146,6 +147,32 @@ test('多次项目快速连点逐次记入，撤销与恢复仅影响选定日�
   expect(getDayView(today).items[0].state.count).toBe(3);
 });
 
+test('数值用最小单位累计，超额、撤销、恢复不影响笔数统计', () => {
+  const fixture = load('standard', true);
+  const projectId = String(fixture.projects[0].id);
+  const measure = { mode: 'amount', precision: 2 } as const;
+  mockDatabase
+    .prepare('UPDATE project_rules SET rule_json = ? WHERE project_id = ?')
+    .run(JSON.stringify({ kind: 'daily', timesPerDay: 30, measure }), projectId);
+  expect(parseValue('0.123', 2)).toBeNull();
+  expect(parseValue('0', 2)).toBeNull();
+  expect(parseValue('0.5', 0)).toBeNull();
+  expect(checkinService.checkIn(projectId, today, parseValue('0.10', 2)!)).toMatchObject({
+    ok: true,
+    completing: false,
+  });
+  expect(checkinService.checkIn(projectId, today, parseValue('0.20', 2)!)).toMatchObject({
+    ok: true,
+    completing: true,
+  });
+  expect(formatValue(getDayView(today).items[0].state.count, measure)).toBe('0.30');
+  expect(checkinService.checkIn(projectId, today, 5)).toMatchObject({ ok: true, completing: false });
+  expect(getStatsOverview().total).toBe(3);
+  expect(checkinService.undoLatest(projectId, today)?.valueMinor).toBe(5);
+  const records = checkinService.undoDay(projectId, today);
+  expect(checkinService.restoreDay(records)).toBe(true);
+  expect(getDayView(today).items[0].state.count).toBe(30);
+});
 test('写入标记失败时打卡事务回滚，不发出成功反馈', () => {
   const fixture = load('standard', true);
   achievementService.start();

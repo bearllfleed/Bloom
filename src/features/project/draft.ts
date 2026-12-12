@@ -54,7 +54,7 @@ export function draftFromProject(project: ProjectEntity, today: string): Project
     motto: project.motto,
     unit: project.unit,
     noteEnabled: project.noteEnabled,
-    rule: ruleOn(project.ruleVersions, ruleDate),
+    rule: project.ruleVersions.at(-1)?.rule ?? ruleOn(project.ruleVersions, ruleDate),
     startDate: project.startDate,
     endDate: project.endDate,
     durationPreset: project.durationPreset,

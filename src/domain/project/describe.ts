@@ -3,6 +3,7 @@
  * 负责：把规则翻译成"每周任选 3 天，每天 1 次"这类句子，以及时长预设的截止日期计算。
  * 不负责：频率是否合法的界面提示（见表单）。
  */
+import { formatValue } from '../quantity';
 import { addDays, addMonths, diffDays, formatMonthDay, weekdayChar } from '../date';
 import type { FrequencyRule, LocalDate, Weekday } from '../types';
 
@@ -28,7 +29,16 @@ export function describeMonthDates(dates: readonly number[]): string {
 }
 
 /** 频率的完整一句话 */
+
 export function describeRule(rule: FrequencyRule, unit: string): string {
+  if (rule.measure && 'timesPerDay' in rule)
+    return (
+      (rule.kind === 'weekdays' ? '每周' + describeWeekdays(rule.weekdays) : '每天') +
+      ' ' +
+      formatValue(rule.timesPerDay, rule.measure) +
+      ' ' +
+      unit
+    );
   switch (rule.kind) {
     case 'daily':
       return rule.timesPerDay > 1 ? `每天 ${rule.timesPerDay} ${unit}` : '每天 1 次';

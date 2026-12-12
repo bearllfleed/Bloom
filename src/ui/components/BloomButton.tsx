@@ -18,6 +18,7 @@ import Animated, {
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { AppText } from './AppText';
 import { haptics } from '@/platform/haptics';
 import { curves, timing, useMotionReduced } from '@/ui/motion';
 import { samplePress } from '@/ui/motion/pressTrace';
@@ -45,6 +46,7 @@ function isLightHex(hex: string): boolean {
 }
 
 export interface BloomButtonProps {
+  progressLabel?: string;
   contextKey?: string;
   completed: boolean;
   segments?: { done: number; total: number };
@@ -142,6 +144,7 @@ function BurstSpark({ index, burst, color }: { index: number; burst: SharedValue
 }
 
 export function BloomButton({
+  progressLabel,
   contextKey,
   completed,
   segments,
@@ -302,6 +305,21 @@ export function BloomButton({
           />
         </Svg>
 
+        {!completed && progressLabel ? (
+          <AppText
+            variant="micro"
+            color={ring}
+            numberOfLines={1}
+            style={{
+              fontSize: progressLabel.length > 4 ? 10 : 12,
+              fontWeight: '600',
+              textAlign: 'center',
+              lineHeight: SIZE,
+            }}
+          >
+            {progressLabel}
+          </AppText>
+        ) : null}
         {met && completed ? (
           <View style={[styles.metBadge, { backgroundColor: colors.success, borderColor: colors.card }]}>
             <Svg width={10} height={10} viewBox="0 0 24 24">

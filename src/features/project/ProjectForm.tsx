@@ -45,6 +45,9 @@ import { useIdleMotion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { PROJECT_COLOR_IDS, duration, inset, radius, space, spring } from '@/ui/tokens';
 
+import { MeasurementSheet } from './MeasurementSheet';
+import { PaletteSheet } from './PaletteSheet';
+import { formatValue } from '@/domain/quantity';
 import { applyTemplate, isDraftDirty } from './draft';
 import { FrequencySheet } from './FrequencySheet';
 import { IconPickerSheet, recommendedColorOf } from './IconPickerSheet';
@@ -222,6 +225,17 @@ export function ProjectForm({
 
   const locked = () => overlay.toast(formCopy.graduatedLocked);
 
+  const openMeasurement = () =>
+    overlay.openSheet((close) => (
+      <MeasurementSheet
+        draft={draft}
+        locked={mode === 'edit'}
+        save={(patch) => {
+          set(patch);
+          close();
+        }}
+      />
+    ));
   const openFrequency = () => {
     if (graduated) return locked();
     overlay.openSheet((close) => (
@@ -382,12 +396,68 @@ export function ProjectForm({
           />
           <StickerCard padding={0}>
             <ListRow
+              icon="edit"
+              label="更多项目色"
+              value={projectColorOf(draft.colorId).name}
+              onPress={() =>
+                overlay.openSheet((close) => (
+                  <PaletteSheet
+                    initial={projectColorOf(draft.colorId).base}
+                    save={(colorId) => {
+                      setColorTouched(true);
+                      set({ colorId });
+                      close();
+                    }}
+                  />
+                ))
+              }
+            />
+            <ListRow
+              icon="repeat"
+              label="记录方式"
+              value={draft.rule.measure ? '数值' : '次数'}
+              disabled={graduated}
+              onPress={() =>
+                overlay.openSheet((close) => (
+                  <View style={{ gap: 12 }}>
+                    <AppText variant="title3">记录方式</AppText>
+                    <CandyButton
+                      label="次数 · 每次加一"
+                      variant="secondary"
+                      disabled={mode === 'edit' && !!initial.rule.measure}
+                      onPress={() => {
+                        if (draft.rule.measure) set({ unit: '次', rule: { kind: 'daily', timesPerDay: 1 } });
+                        close();
+                      }}
+                    />
+                    <CandyButton
+                      label="数值 · 按量累计"
+                      disabled={mode === 'edit' && !initial.rule.measure}
+                      onPress={() => {
+                        close();
+                        openMeasurement();
+                      }}
+                    />
+                  </View>
+                ))
+              }
+            />
+            <ListRow
               icon="repeat"
               label={formCopy.frequency}
               value={describeRule(draft.rule, draft.unit)}
-              onPress={openFrequency}
+              onPress={draft.rule.measure ? openMeasurement : openFrequency}
               disabled={graduated}
-              hint={ruleChanged ? formCopy.ruleChangeHint : undefined}
+              hint={
+                draft.rule.measure
+                  ? (ruleChanged ? '明日起生效 · ' : '') +
+                    (draft.rule.measure.quick
+                      ? '轻点 +' + formatValue(draft.rule.measure.quick, draft.rule.measure) + draft.unit
+                      : '每次输入数量')
+                  : ruleChanged
+                    ? formCopy.ruleChangeHint
+                    : undefined
+              }
             />
             <ListRow
               icon="calendar"

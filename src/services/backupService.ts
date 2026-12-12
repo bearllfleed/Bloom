@@ -134,7 +134,7 @@ export function parseBackup(uri: string): { ok: true; parsed: ParsedBackup } | {
       sha256?: string;
       mediaSha256?: Record<string, string>;
     };
-    if (manifest.format !== 'bloom-backup') return { ok: false, error: 'notBackup' };
+    if (manifest.format !== 'bloom-next-backup') return { ok: false, error: 'notBackup' };
     if ((manifest.formatVersion ?? 0) > BLOOM_BACKUP_FORMAT_VERSION) return { ok: false, error: 'tooNew' };
     if (manifest.sha256 !== sha256Hex(dataBytes)) return { ok: false, error: 'corrupt' };
     const payload = JSON.parse(decoder.decode(dataBytes)) as Payload;
@@ -223,7 +223,11 @@ function replaceAll(payload: Payload): void {
     insert('project_rules', ['id', 'project_id', 'effective_from', 'rule_json', 'created_at'], payload.rules);
     insert('project_pauses', ['id', 'project_id', 'start_date', 'end_date'], payload.pauses);
     insert('reminders', ['id', 'project_id', 'time', 'enabled', 'created_at'], payload.reminders);
-    insert('checkins', ['id', 'project_id', 'date', 'checked_at', 'note', 'source', 'created_at'], payload.checkins);
+    insert(
+      'checkins',
+      ['id', 'project_id', 'date', 'checked_at', 'value_minor', 'note', 'source', 'created_at'],
+      payload.checkins,
+    );
     insert('moods', ['id', 'date', 'face', 'text', 'created_at', 'updated_at'], payload.moods);
     insert(
       'mood_projects',

@@ -12,7 +12,7 @@ import {
   pauseStartDate,
   resumePlan,
 } from '@/domain/project';
-import { ruleOn } from '@/domain/rule';
+
 import type { FrequencyRule, LocalDate, ProjectEntity } from '@/domain/types';
 import { getDatabase } from '@/data/db/client';
 import { achievementRepo } from '@/data/repositories/achievementRepo';
@@ -112,16 +112,22 @@ export const projectService = {
     } else {
       const error = validateSchedule(draft, today, checkinRepo.earliestDate(projectId));
       if (error) return { ok: false, error };
-      const ruleChanged = !isSameRule(ruleOn(project.ruleVersions, today), draft.rule);
+      const existing = project.ruleVersions.at(-1)!.rule;
+      const changedUnit =
+        existing.measure?.mode !== draft.rule.measure?.mode ||
+        existing.measure?.precision !== draft.rule.measure?.precision ||
+        (existing.measure && draft.unit !== project.unit);
+      if (changedUnit && checkinRepo.earliestDate(projectId)) return { ok: false, error: 'notFound' };
+      const ruleChanged = !isSameRule(existing, draft.rule);
       db.withTransactionSync(() => {
         projectRepo.updateInfo(projectId, info);
         projectRepo.updateSchedule(projectId, draft.startDate, draft.endDate, draft.durationPreset);
-        if (today < draft.startDate) {
-          if (ruleChanged || draft.startDate !== project.startDate) {
+        if (changedUnit || today < draft.startDate) {
+          if (changedUnit || ruleChanged || draft.startDate !== project.startDate) {
             projectRepo.replaceRules(projectId, draft.startDate, draft.rule);
           }
         } else if (ruleChanged) {
-          projectRepo.upsertRule(projectId, today, draft.rule);
+          projectRepo.upsertRule(projectId, draft.rule.measure ? addDays(today, 1) : today, draft.rule);
         }
         saveReminders();
       });

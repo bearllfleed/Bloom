@@ -14,7 +14,7 @@ export interface StoredFile {
 }
 
 function backups(): Directory {
-  const dir = new Directory(Paths.document, 'backups');
+  const dir = new Directory(Paths.document, 'next-backups');
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
 }
@@ -73,13 +73,13 @@ export const files = {
 
   /** 读取 media/mood 中的单张照片；文件名由备份模块预先校验 */
   readMoodPhoto(fileName: string): Uint8Array | null {
-    const file = new File(Paths.document, 'media', 'mood', fileName);
+    const file = new File(Paths.document, 'next-media', 'mood', fileName);
     return file.exists ? file.bytesSync() : null;
   },
 
   /** 恢复前把照片写进同文件系统的新目录，调用方成功后再整体替换 */
   writeMoodPhotoStaging(restoreId: string, fileName: string, bytes: Uint8Array): void {
-    const file = new File(Paths.document, 'media', `.restore-${restoreId}`, fileName);
+    const file = new File(Paths.document, 'next-media', `.restore-${restoreId}`, fileName);
     if (!file.parentDirectory.exists) file.parentDirectory.create({ intermediates: true, idempotent: true });
     if (file.exists) file.delete();
     file.create();
@@ -88,7 +88,7 @@ export const files = {
 
   /** 数据库恢复成功后切换媒体目录；旧目录先改名，避免半途丢照片 */
   commitMoodPhotoStaging(restoreId: string): void {
-    const media = new Directory(Paths.document, 'media');
+    const media = new Directory(Paths.document, 'next-media');
     if (!media.exists) media.create({ intermediates: true, idempotent: true });
     const current = new Directory(media, 'mood');
     const staged = new Directory(media, `.restore-${restoreId}`);
@@ -106,7 +106,7 @@ export const files = {
 
   /** 导入失败时只清掉临时目录，不碰现有照片 */
   removeMoodPhotoStaging(restoreId: string): void {
-    const staged = new Directory(Paths.document, 'media', `.restore-${restoreId}`);
+    const staged = new Directory(Paths.document, 'next-media', `.restore-${restoreId}`);
     if (staged.exists) staged.delete();
   },
 
