@@ -1,6 +1,6 @@
 import type { ProjectEntity } from '@/domain/types';
 import { useCelebration } from '@/features/today/celebration';
-import { checkInWithFeedback } from '@/features/today/checkInFlow';
+import { checkInWithFeedback, editLatestNote } from '@/features/today/checkInFlow';
 import { openNoteSheet } from '@/features/today/NoteSheet';
 import { checkinService } from '@/services/checkinService';
 import { getDayOverview } from '@/services/queries';
@@ -30,6 +30,13 @@ describe('打卡反馈', () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it('关掉记录成绩后，打卡完成和手动编辑都不弹出成绩面板', () => {
+    checkInWithFeedback(project, date);
+    jest.runAllTimers();
+    editLatestNote(project, date);
+    expect(openNoteSheet).not.toHaveBeenCalled();
   });
 
   it('仅当天首次全勤触发微光，日历反馈结束后不再重播', () => {

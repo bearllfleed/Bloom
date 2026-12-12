@@ -58,23 +58,29 @@ function RecordDetail({
           />
         ) : null}
       </View>
-      <TextField
-        value={note}
-        onChangeText={setNote}
-        maxLength={200}
-        placeholder={historyCopy.notePlaceholder}
-        multiline
-      />
-      <CandyButton
-        label={historyCopy.saveNote}
-        size="md"
-        disabled={note === (record.note ?? '')}
-        onPress={() => {
-          checkinService.updateNote(record.id, note);
-          onClose();
-          overlay.toast(toastCopy.noteSaved);
-        }}
-      />
+      {project.noteEnabled ? (
+        <>
+          <TextField
+            value={note}
+            onChangeText={setNote}
+            maxLength={200}
+            placeholder={historyCopy.notePlaceholder}
+            multiline
+          />
+          <CandyButton
+            label={historyCopy.saveNote}
+            size="md"
+            disabled={note === (record.note ?? '')}
+            onPress={() => {
+              checkinService.updateNote(record.id, note);
+              onClose();
+              overlay.toast(toastCopy.noteSaved);
+            }}
+          />
+        </>
+      ) : record.note ? (
+        <AppText variant="callout">{record.note}</AppText>
+      ) : null}
       <CandyButton
         label={historyCopy.deleteRecord}
         variant="text"

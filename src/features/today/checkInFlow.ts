@@ -71,6 +71,7 @@ export function undoLatestCheckIn(projectId: string, date: LocalDate): void {
 
 /** 给某天最近一条记录写/改成绩 */
 export function editLatestNote(project: ProjectEntity, date: LocalDate): void {
+  if (!project.noteEnabled) return;
   const record = getDayRecords(project.id, date)?.records[0];
   if (!record) return;
   openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' });

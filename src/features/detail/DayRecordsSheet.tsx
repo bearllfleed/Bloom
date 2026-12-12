@@ -45,22 +45,34 @@ function DayRecordsContent({ projectId, date }: { projectId: string; date: Local
   return (
     <View style={styles.root}>
       <SheetTitle title={`${formatMonthDayWeekday(date)} · ${project.name}`} subtitle={status} />
-      {records.map((record) => (
-        <SwipeToDelete key={record.id} label={historyCopy.delete} onDelete={() => deleteRecordWithUndo(record.id)}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' })
-            }
-            style={[styles.record, { backgroundColor: colors.sunken }]}
-          >
+      {records.map((record) => {
+        const row = (
+          <View style={[styles.record, { backgroundColor: colors.sunken }]}>
             <AppText variant="numberS">{recordTimeLabel(record)}</AppText>
-            <AppText variant="callout" tone={record.note ? 'primary' : 'muted'} numberOfLines={2} style={styles.note}>
-              {record.note ?? historyCopy.notePlaceholder}
-            </AppText>
-          </Pressable>
-        </SwipeToDelete>
-      ))}
+            {project.noteEnabled || record.note ? (
+              <AppText variant="callout" tone={record.note ? 'primary' : 'muted'} numberOfLines={2} style={styles.note}>
+                {record.note || historyCopy.notePlaceholder}
+              </AppText>
+            ) : null}
+          </View>
+        );
+        return (
+          <SwipeToDelete key={record.id} label={historyCopy.delete} onDelete={() => deleteRecordWithUndo(record.id)}>
+            {project.noteEnabled ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' })
+                }
+              >
+                {row}
+              </Pressable>
+            ) : (
+              row
+            )}
+          </SwipeToDelete>
+        );
+      })}
       {reason ? (
         <AppText variant="callout" tone="secondary" align="center" style={styles.reason}>
           {reason}
