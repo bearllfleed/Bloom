@@ -70,6 +70,8 @@ export function TextField({
         ]}
       >
         <TextInput
+          returnKeyType={rest.multiline ? 'default' : 'done'}
+          submitBehavior={rest.multiline ? 'newline' : 'blurAndSubmit'}
           {...rest}
           value={value}
           maxLength={nativeMaxLength ?? maxLength}
@@ -116,7 +118,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   input: { flex: 1, padding: 0 },
-  multiline: { minHeight: 88, textAlignVertical: 'top' },
+  multiline: { minHeight: 88, maxHeight: type.body.lineHeight * 8, textAlignVertical: 'top' },
   count: { marginLeft: 8 },
   error: { marginTop: 6, marginLeft: 4 },
 });

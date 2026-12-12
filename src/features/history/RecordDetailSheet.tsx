@@ -12,6 +12,7 @@ import { checkinService } from '@/services/checkinService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { ProjectBadge } from '@/ui/components/ProjectBadge';
 import { TextField } from '@/ui/components/TextField';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -43,7 +44,7 @@ function RecordDetail({
   const [note, setNote] = useState(record.note ?? '');
   const actualDate = localDateFromTimestamp(record.checkedAt);
   return (
-    <View style={styles.root}>
+    <KeyboardScrollView contentContainerStyle={styles.root}>
       <View style={styles.title}>
         <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={40} />
         <AppText variant="title3">{project.name}</AppText>
@@ -90,7 +91,7 @@ function RecordDetail({
           deleteRecordWithUndo(record.id);
         }}
       />
-    </View>
+    </KeyboardScrollView>
   );
 }
 

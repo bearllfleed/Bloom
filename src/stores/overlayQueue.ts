@@ -6,6 +6,7 @@
  *   有确认框或面板打开时先等待，关闭后间隔 300ms 再显示下一个。
  */
 import type { ReactNode } from 'react';
+import { Keyboard } from 'react-native';
 import { create } from 'zustand';
 
 import type { UiIconName } from '@/ui/icons/Icon';
@@ -131,6 +132,7 @@ export const overlay = {
 
   /** 确认框；返回用户是否点了确认 */
   confirm(spec: Omit<DialogSpec, 'id' | 'resolve'>): Promise<boolean> {
+    Keyboard.dismiss();
     return new Promise((resolve) => {
       useOverlayStore.setState({ dialog: { ...spec, id: nextId++, resolve } });
     });
@@ -146,6 +148,7 @@ export const overlay = {
 
   /** 打开底部面板，返回关闭函数 */
   openSheet(render: SheetSpec['render'], options: Pick<SheetSpec, 'canDismiss' | 'onClosed'> = {}): () => void {
+    Keyboard.dismiss();
     const id = nextId++;
     useOverlayStore.setState((s) => ({ sheets: [...s.sheets, { id, render, ...options }] }));
     return () => overlay.closeSheet(id);
@@ -159,6 +162,7 @@ export const overlay = {
   },
 
   openMenu(items: MenuItem[], anchorY: number, onCloseOrOptions?: (() => void) | MenuOptions) {
+    Keyboard.dismiss();
     const options: MenuOptions =
       typeof onCloseOrOptions === 'function' ? { onClose: onCloseOrOptions } : (onCloseOrOptions ?? {});
     useOverlayStore.setState({

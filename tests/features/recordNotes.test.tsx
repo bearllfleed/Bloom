@@ -30,6 +30,9 @@ jest.mock('@/ui/components/SwipeToDelete', () => ({
   SwipeToDelete: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock('@/ui/components/CandyButton', () => ({ CandyButton: ({ label }: { label: string }) => label }));
+jest.mock('@/ui/components/KeyboardForm', () => ({
+  KeyboardScrollView: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock('@/ui/components/TextField', () => ({
   TextField: ({ placeholder }: { placeholder: string }) => placeholder,
 }));

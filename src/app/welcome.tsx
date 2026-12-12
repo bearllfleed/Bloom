@@ -4,7 +4,7 @@
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -23,6 +23,7 @@ import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
+import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { TextField } from '@/ui/components/TextField';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { springs, useMotionReduced } from '@/ui/motion';
@@ -66,9 +67,11 @@ export default function WelcomeScreen() {
   };
 
   return (
-    <DotPaper style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.content}>
+    <DotPaper style={{ paddingTop: insets.top }}>
+      <KeyboardForm>
+        <KeyboardScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: keyboard > 0 ? space.md : insets.bottom }]}
+        >
           <Animated.View style={duoduoStyle}>
             <Duoduo size={keyboard > 0 ? 120 : 160} mood="happy" pose="wave" />
           </Animated.View>
@@ -88,8 +91,6 @@ export default function WelcomeScreen() {
               onChangeText={setNickname}
               maxLength={meCopy.nicknameMax}
               placeholder={welcomeCopy.placeholder}
-              returnKeyType="done"
-              onSubmitEditing={start}
             />
           </Animated.View>
           <Animated.View entering={enter(3)} style={styles.field}>
@@ -98,16 +99,15 @@ export default function WelcomeScreen() {
           <AppText variant="caption" tone="muted" align="center">
             {trustCopy.localOnly}
           </AppText>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardScrollView>
+      </KeyboardForm>
     </DotPaper>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: inset.page + 8,

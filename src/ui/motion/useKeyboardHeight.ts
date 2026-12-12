@@ -6,16 +6,20 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const show = Keyboard.addListener(showEvent, (e) => setHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener(hideEvent, () => setHeight(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
+    const subscriptions = [
+      Keyboard.addListener('keyboardDidShow', (event) => setHeight(event.endCoordinates.height)),
+      Keyboard.addListener('keyboardDidHide', () => setHeight(0)),
+    ];
+    if (Platform.OS === 'ios') {
+      subscriptions.push(
+        Keyboard.addListener('keyboardWillShow', (event) => setHeight(event.endCoordinates.height)),
+        Keyboard.addListener('keyboardWillHide', () => setHeight(0)),
+      );
+    }
+    setHeight(Keyboard.metrics()?.height ?? 0);
+    return () => subscriptions.forEach((subscription) => subscription.remove());
   }, []);
   return height;
 }

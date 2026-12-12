@@ -5,7 +5,7 @@
  * - 固定几天/几号一个都没选时"好的"置灰并提示；选了 29–31 号提示月末规则。
  */
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 
 import { describeRule, hasMonthEndDates, isRuleValid } from '@/domain/project';
@@ -16,6 +16,7 @@ import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { Chip } from '@/ui/components/Chip';
 import { BudGlyph } from '@/ui/components/FlowerMark';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { SheetTitle } from '@/ui/components/SheetTitle';
 import { Stepper } from '@/ui/components/Stepper';
@@ -165,7 +166,7 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
   );
 
   return (
-    <View style={{ maxHeight: height * 0.82 }}>
+    <View style={{ maxHeight: height * 0.82, flexShrink: 1 }}>
       <SheetTitle title={frequencyCopy.title} />
       <SegmentedControl
         options={[
@@ -176,7 +177,7 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
         value={s.period}
         onChange={(period) => setS((p) => ({ ...p, period }))}
       />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {s.period === 'day' ? timesPerDayStepper(s.dayTimes, (n) => setS((p) => ({ ...p, dayTimes: n }))) : null}
 
         {s.period === 'week' ? (
@@ -379,7 +380,7 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
             {frequencyCopy.monthEnd}
           </AppText>
         ) : null}
-      </ScrollView>
+      </KeyboardScrollView>
       <CandyButton
         label={frequencyCopy.done}
         disabled={!valid}

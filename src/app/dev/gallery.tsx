@@ -14,6 +14,7 @@ import { CandySwitch } from '@/ui/components/CandySwitch';
 import { Chip } from '@/ui/components/Chip';
 import { DayCell } from '@/ui/components/DayCell';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StatTile } from '@/ui/components/StatTile';
 import { Stepper } from '@/ui/components/Stepper';
@@ -75,7 +76,7 @@ export default function GalleryScreen() {
   );
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <KeyboardForm>
       <TopBar title="组件陈列" onBack={() => router.back()} />
       <View style={styles.toggles}>
         <View style={styles.toggleRow}>
@@ -96,7 +97,12 @@ export default function GalleryScreen() {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+      >
         {SECTIONS.map((item) => (
           <Chip
             key={item.value}
@@ -107,7 +113,7 @@ export default function GalleryScreen() {
         ))}
       </ScrollView>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardScrollView contentContainerStyle={styles.content}>
         {section === 'colors' ? (
           <>
             <SectionTitle>语义色</SectionTitle>
@@ -344,13 +350,12 @@ export default function GalleryScreen() {
             />
           </>
         ) : null}
-      </ScrollView>
-    </View>
+      </KeyboardScrollView>
+    </KeyboardForm>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   toggles: { paddingHorizontal: inset.page, gap: space.sm, paddingBottom: space.sm },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   chips: { paddingHorizontal: inset.page, gap: space.sm, paddingBottom: space.md },

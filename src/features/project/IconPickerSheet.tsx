@@ -20,6 +20,7 @@ import { haptics } from '@/platform/haptics';
 import { kv } from '@/platform/kv';
 import { AppText } from '@/ui/components/AppText';
 import { Chip } from '@/ui/components/Chip';
+import { keyboardScrollProps } from '@/ui/components/KeyboardForm';
 import { TextField } from '@/ui/components/TextField';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { projectIconCategories, projectIconRegistry } from '@/ui/icons/generated/projectIcons';
@@ -191,7 +192,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
   ];
 
   return (
-    <View style={{ height: height - insets.top - 96 }}>
+    <View style={{ height: height - insets.top - 96, flexShrink: 1 }}>
       <TextField
         value={query}
         onChangeText={setQuery}
@@ -203,6 +204,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
         <ScrollView
           ref={chipsScroll}
           horizontal
+          keyboardShouldPersistTaps="handled"
           style={styles.chipsScroll}
           showsHorizontalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
@@ -231,7 +233,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
         style={styles.flex}
         contentContainerStyle={styles.body}
         contentInsetAdjustmentBehavior="never"
-        keyboardShouldPersistTaps="handled"
+        {...keyboardScrollProps}
         scrollEventThrottle={16}
         onLayout={(e) => {
           listViewportHeight.current = e.nativeEvent.layout.height;

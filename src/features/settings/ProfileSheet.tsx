@@ -11,6 +11,7 @@ import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SheetTitle } from '@/ui/components/SheetTitle';
 import { TextField } from '@/ui/components/TextField';
 import { DUODUO_AVATARS } from '@/ui/illustrations/Duoduo';
@@ -25,14 +26,13 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
   const [avatarId, setAvatarId] = useState(prefs.avatarId);
 
   return (
-    <View style={styles.root}>
+    <KeyboardScrollView contentContainerStyle={styles.root}>
       <SheetTitle title={meCopy.editTitle} />
       <TextField
         value={nickname}
         onChangeText={setNickname}
         maxLength={meCopy.nicknameMax}
         placeholder={meCopy.nicknamePlaceholder}
-        returnKeyType="done"
       />
       <AppText variant="callout" tone="secondary">
         {meCopy.avatar}
@@ -65,7 +65,7 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
           overlay.toast(toastCopy.saved);
         }}
       />
-    </View>
+    </KeyboardScrollView>
   );
 }
 

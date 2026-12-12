@@ -9,7 +9,7 @@
  */
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -35,6 +35,7 @@ import { moodService } from '@/services/moodService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { Chip } from '@/ui/components/Chip';
+import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { TextField } from '@/ui/components/TextField';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -312,7 +313,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
+      <View style={styles.topBar} {...dismissOnBlank}>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={close} style={styles.titleSide}>
           <AppText variant="callout" tone="secondary">
             {moodCopy.cancel}
@@ -334,15 +335,8 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
           </Pressable>
         </View>
       </View>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={12}
-      >
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardForm>
+        <KeyboardScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}>
           <AppText variant="title2">{saved ? moodCopy.editDay : moodCopy.question}</AppText>
           <MoodFacePicker value={face} onChange={setFace} />
           {initial.projectOptions.length > 0 ? (
@@ -394,11 +388,14 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
               onReorder={(from, to) => {
                 setTiles((list) => movePhoto(list, from, to));
               }}
-              onOpen={setViewerIndex}
+              onOpen={(index) => {
+                Keyboard.dismiss();
+                setViewerIndex(index);
+              }}
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardScrollView>
+      </KeyboardForm>
       {viewerIndex !== null ? (
         <PhotoViewer
           photos={photos.map((photo) => ({ fileName: photo.fileName }))}
@@ -412,7 +409,6 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  flex: { flex: 1 },
   topBar: {
     height: 56,
     flexDirection: 'row',

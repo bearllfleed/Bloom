@@ -6,7 +6,7 @@
  */
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeInUp,
   FadeOutUp,
@@ -32,6 +32,7 @@ import { AppText } from '@/ui/components/AppText';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { Chip } from '@/ui/components/Chip';
+import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { ListRow } from '@/ui/components/ListRow';
 import { projectColorOf } from '@/ui/components/ProjectBadge';
 import { StickerCard } from '@/ui/components/StickerCard';
@@ -187,6 +188,7 @@ export function ProjectForm({
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const [draft, setDraft] = useState(initial);
+  const [shuffleCount, setShuffleCount] = useState(0);
   const [colorTouched, setColorTouched] = useState(mode === 'edit');
   const [nameError, setNameError] = useState<string | null>(null);
   const [permission, setPermission] = useState<PermissionState>('undetermined');
@@ -305,6 +307,7 @@ export function ProjectForm({
     dice.value = 0;
     if (!reduced) dice.value = withTiming(1, { duration: 300 });
     haptics.selection();
+    setShuffleCount((count) => count + 1);
     set({ motto: randomEncouragement(draft.motto) });
   };
   const diceStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${dice.value * 360}deg` }] }));
@@ -331,19 +334,15 @@ export function ProjectForm({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
+      <View style={styles.topBar} {...dismissOnBlank}>
         <RoundIconButton icon="close" label={formCopy.close} onPress={onClose} />
         <AppText variant="title2" numberOfLines={1} style={styles.title}>
           {title}
         </AppText>
         <View style={styles.topSpacer} />
       </View>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={12}
-      >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm>
+        <KeyboardScrollView contentContainerStyle={styles.content}>
           <TextField
             value={draft.name}
             onChangeText={(name) => {
@@ -356,11 +355,15 @@ export function ProjectForm({
             large
             textAlign="center"
             error={nameError}
-            returnKeyType="done"
           />
 
           {mode === 'create' && draft.name === '' ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templates}>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.templates}
+            >
               {templates.map((t) => (
                 <Chip key={t.id} label={t.name} onPress={() => pickTemplate(t)} />
               ))}
@@ -440,7 +443,7 @@ export function ProjectForm({
               </Pressable>
             </View>
             <Animated.View
-              key={draft.motto}
+              key={shuffleCount}
               entering={reduced ? undefined : FadeInUp.duration(200)}
               exiting={reduced ? undefined : FadeOutUp.duration(120)}
             >
@@ -466,11 +469,11 @@ export function ProjectForm({
               }
             />
           </StickerCard>
-        </ScrollView>
+        </KeyboardScrollView>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12, backgroundColor: colors.background }]}>
           <CandyButton label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </View>
   );
 }

@@ -12,6 +12,7 @@ import { clock } from '@/platform/clock';
 import { checkinService } from '@/services/checkinService';
 import { overlay } from '@/stores/overlayQueue';
 import { CandyButton } from '@/ui/components/CandyButton';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SheetTitle } from '@/ui/components/SheetTitle';
 import { TextField } from '@/ui/components/TextField';
 import { space } from '@/ui/tokens';
@@ -29,7 +30,7 @@ function NoteContent({ checkinId, projectName, date, initial, onClose }: NoteShe
   const title =
     date === clock.today() ? noteCopy.title(projectName) : noteCopy.titleOn(formatMonthDay(date), projectName);
   return (
-    <View style={styles.root}>
+    <KeyboardScrollView contentContainerStyle={styles.root}>
       <SheetTitle title={title} />
       <TextField
         value={text}
@@ -53,7 +54,7 @@ function NoteContent({ checkinId, projectName, date, initial, onClose }: NoteShe
           }}
         />
       </View>
-    </View>
+    </KeyboardScrollView>
   );
 }
 
