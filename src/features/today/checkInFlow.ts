@@ -46,7 +46,9 @@ export function checkInWithFeedback(
   perfTrace.end(write);
   if (!result.ok) {
     if (result.reason === 'tooFast') return false;
-    if (result.reason === 'writeFailed' || result.reason === 'notFound') {
+    if (result.reason === 'chooseWaterSource') {
+      overlay.toast('这天正在使用健康饮水量，请先切换为手动记录');
+    } else if (result.reason === 'writeFailed' || result.reason === 'notFound') {
       overlay.toast(toastCopy.writeFailed);
     } else {
       haptics.warning();

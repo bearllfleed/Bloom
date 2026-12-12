@@ -16,8 +16,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const appearance = usePrefs((s) => s.appearance);
   const choice = usePrefs((state) => resolveThemeColor(state.themeColor));
+  const customTheme = usePrefs((state) => state.customTheme);
   const scheme: ColorScheme = appearance === 'system' ? (system === 'dark' ? 'dark' : 'light') : appearance;
-  const value = useMemo(() => themeFor(scheme, choice), [scheme, choice]);
+  const value = useMemo(() => themeFor(scheme, choice, customTheme), [scheme, choice, customTheme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

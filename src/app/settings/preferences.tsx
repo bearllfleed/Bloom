@@ -7,11 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DayEndHour } from '@/domain/date';
 import { prefsCopy } from '@/copy/phase2';
+import { openThemeColorSheet } from '@/features/settings/ThemeColorSheet';
 import { haptics } from '@/platform/haptics';
 import { playSound, releaseSounds } from '@/platform/sound';
 import { reminderService } from '@/services/reminderService';
 import { usePrefs, type Appearance, type CalendarHome } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
+import { CandyButton } from '@/ui/components/CandyButton';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
@@ -20,6 +22,7 @@ import { TopBar } from '@/ui/components/TopBar';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, resolveThemeColor, space, themeChoices, themeSwatches } from '@/ui/tokens';
+import { resolveCustomTheme } from '@/ui/tokens/themes';
 
 const DAY_ENDS: DayEndHour[] = [0, 1, 2, 3, 4];
 
@@ -29,6 +32,7 @@ export default function PreferencesScreen() {
   const { colors, scheme, surfaces } = useTheme();
   const prefs = usePrefs();
   const theme = resolveThemeColor(prefs.themeColor);
+  const customTheme = resolveCustomTheme(prefs.customTheme);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
@@ -55,12 +59,12 @@ export default function PreferencesScreen() {
             <View style={styles.themeHeader}>
               <AppText variant="body">{prefsCopy.themeColor}</AppText>
               <AppText variant="callout" tone="link">
-                {prefsCopy.themes[theme]}
+                {customTheme ?? prefsCopy.themes[theme]}
               </AppText>
             </View>
             <View accessibilityRole="radiogroup" style={styles.swatches}>
               {themeChoices.map((choice) => {
-                const selected = choice === theme;
+                const selected = !customTheme && choice === theme;
                 const color = themeSwatches[choice][scheme];
                 return (
                   <Pressable
@@ -72,7 +76,7 @@ export default function PreferencesScreen() {
                     onPress={() => {
                       if (selected) return;
                       haptics.selection();
-                      prefs.update({ themeColor: choice });
+                      prefs.update({ themeColor: choice, customTheme: null });
                     }}
                   >
                     <View style={[styles.ring, { borderColor: selected ? color : 'transparent' }]}>
@@ -92,6 +96,7 @@ export default function PreferencesScreen() {
                 );
               })}
             </View>
+            <CandyButton size="sm" variant="text" label="自定义主题色" onPress={openThemeColorSheet} />
           </StickerCard>
 
           <StickerCard>

@@ -67,6 +67,7 @@ export interface ProjectFormProps {
   earliestRecord?: LocalDate | null;
   /** 再来一轮时替换标题 */
   heading?: string;
+  extraSettings?: React.ReactNode;
   onSubmit: (draft: ProjectDraft) => { ok: true } | { ok: false; error: SaveError };
   onClose: () => void;
 }
@@ -185,6 +186,7 @@ export function ProjectForm({
   graduated = false,
   earliestRecord = null,
   heading,
+  extraSettings,
   onSubmit,
   onClose,
 }: ProjectFormProps) {
@@ -581,6 +583,7 @@ export function ProjectForm({
               }
             />
           </StickerCard>
+          {extraSettings}
         </KeyboardScrollView>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12, backgroundColor: colors.background }]}>
           <CandyButton label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />

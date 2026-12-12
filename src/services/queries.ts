@@ -36,12 +36,12 @@ import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
 
-import { projectData, projectEntities, projectStreak } from './projectData';
+import { progressData, projectEntities, projectStreak } from './projectData';
 
 const EMPTY: DailyCounts = new Map();
 
 function countsOf(projectId: string): DailyCounts {
-  return projectData().counts.get(projectId) ?? EMPTY;
+  return progressData().counts.get(projectId) ?? EMPTY;
 }
 
 function settings(): RuleSettings {
@@ -71,7 +71,7 @@ const dayItems = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; 
 
 export function getDayView(date: LocalDate): DayView {
   const today = clock.today();
-  const { entities, items: all } = projectData();
+  const { entities, items: all } = progressData();
   const rules = settings();
   const key = `${date}:${today}:${rules.weekStart}`;
   const visible = all.filter(({ project }) => visibilityOn(project, date).visible);
@@ -94,7 +94,7 @@ export function getDayView(date: LocalDate): DayView {
 
 /** 只计算一天的概览，不读取卡片需要的最后打卡时间。 */
 export function getDayOverview(date: LocalDate): DayOverview {
-  return projectData().overview(date);
+  return progressData().overview(date);
 }
 
 export function hasAnyProject(): boolean {
@@ -104,7 +104,7 @@ export function hasAnyProject(): boolean {
 /** 日历区间内每天的花朵标记 */
 export function getDayMarks(from: LocalDate, to: LocalDate): Map<LocalDate, FlowerMark> {
   const today = clock.today();
-  const { items, overview } = projectData();
+  const { items, overview } = progressData();
   const marks = new Map<LocalDate, FlowerMark>();
   if (items.length === 0) return marks;
   for (const date of eachDay(from, to)) {

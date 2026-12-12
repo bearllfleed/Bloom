@@ -1,4 +1,5 @@
 import { colorSchemes, type ColorScheme, type SemanticColors } from './colors';
+import { luminance, validColor } from './customColor';
 import { sage } from './palette';
 
 export const themeSwatches = {
@@ -30,10 +31,31 @@ function mix(from: string, to: string, ratio: number): string {
   return `#${channels.join('')}`;
 }
 
-export function themeFor(scheme: ColorScheme, choice: ThemeColor) {
+export function resolveCustomTheme(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const hex = `#${value.trim().replace(/^#/, '').toUpperCase()}`;
+  return validColor(hex) ? hex : null;
+}
+
+function accessibleAccent(hex: string, scheme: ColorScheme) {
+  const dark = scheme === 'dark';
+  const reference = luminance(dark ? '#27282D' : '#E9E9EB');
+  for (let step = 0; step <= 100; step++) {
+    const candidate = mix(hex, dark ? '#FFFFFF' : '#000000', step / 100);
+    const level = luminance(candidate);
+    const ratio = dark ? (level + 0.05) / (reference + 0.05) : (reference + 0.05) / (level + 0.05);
+    if (ratio >= 4.5) return candidate;
+  }
+  return themeSwatches.sage[scheme];
+}
+
+export function themeFor(scheme: ColorScheme, choice: ThemeColor, customTheme?: string | null) {
   const dark = scheme === 'dark';
   const base = colorSchemes[scheme];
-  const swatch = themeSwatches[choice];
+  const custom = resolveCustomTheme(customTheme);
+  const swatch = custom
+    ? { light: accessibleAccent(custom, 'light'), dark: accessibleAccent(custom, 'dark') }
+    : themeSwatches[choice];
   const accent = swatch[scheme];
   const background = mix(dark ? '#101114' : '#F8F8FA', accent, dark ? 0.04 : 0.045);
   const card = dark ? mix('#1D1E22', accent, 0.045) : '#FFFFFF';

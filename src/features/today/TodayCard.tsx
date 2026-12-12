@@ -6,6 +6,7 @@ import { focusLink } from '@/features/detail/focusLink';
 import { formatValue } from '@/domain/quantity';
 import { openDayRecords } from '@/features/detail/DayRecordsSheet';
 import { openAmount } from './AmountSheet';
+import { healthWaterService } from '@/services/healthWaterService';
 import { useRouter } from 'expo-router';
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -153,9 +154,11 @@ export const TodayCard = memo(function TodayCard({
   };
   const openMenu = (withDetail: boolean) => {
     const items: MenuItem[] = [];
+    const water = measure?.mode === 'amount' ? healthWaterService.day(project, date) : null;
+    if (water) items.push({ label: '查看饮水来源', icon: 'note', onPress: () => openDayRecords(project.id, date) });
     if (measure && date <= today && state.tapAction !== 'blocked')
       items.push({ label: measure.mode === 'duration' ? '手动补时' : '输入其他数值', icon: 'edit', onPress: input });
-    if (state.count > 0) {
+    if (state.count > 0 && (!water || water.manual > 0)) {
       items.push({ label: todayCopy.menuUndo, icon: 'undo', onPress: () => undoLatestCheckIn(project.id, date) });
       if (project.noteEnabled) {
         items.push({ label: todayCopy.menuNote, icon: 'note', onPress: () => editLatestNote(project, date) });
@@ -189,6 +192,7 @@ export const TodayCard = memo(function TodayCard({
     }
     if (measure) {
       if (state.target !== null && state.dayCompleted) return openDayRecords(project.id, date);
+      if (healthWaterService.day(project, date)?.source === 'health') return input();
       if (!measure.quick) return input();
     }
     if (state.tapAction === 'menu') {

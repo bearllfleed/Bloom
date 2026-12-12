@@ -65,6 +65,9 @@ export default function ImportScreen() {
               <AppText variant="caption" tone="muted" align="center">
                 {backupCopy.autoHint}
               </AppText>
+              <AppText variant="caption" tone="muted" align="center">
+                备份不含健康快照。恢复后如需继续使用，请重新连接 Apple 健康。
+              </AppText>
               <CandyButton label={backupCopy.replace} onPress={restore} />
               <CandyButton label={backupCopy.cancel} variant="text" onPress={() => router.back()} />
             </>

@@ -11,6 +11,7 @@ export type DataEvent =
   | { type: 'moodChanged'; date: LocalDate; moodId: string }
   | { type: 'achievementChanged' }
   | { type: 'backupChanged' }
+  | { type: 'waterChanged' }
   | { type: 'dataReplaced' };
 
 type Listener = (event: DataEvent) => void;

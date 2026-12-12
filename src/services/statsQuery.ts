@@ -27,7 +27,8 @@ import { clock } from '@/platform/clock';
 import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 
-import { projectData, projectStreak } from './projectData';
+import { progressData, projectStreak } from './projectData';
+import { waterBinding } from './healthWaterService';
 
 export interface HeatCell {
   date: LocalDate;
@@ -65,7 +66,7 @@ interface StatsSnapshot {
   counts: Map<string, DailyCounts>;
   settings: { weekStart: 1 | 7 };
   today: LocalDate;
-  overviewOn: ReturnType<typeof projectData>['overview'];
+  overviewOn: ReturnType<typeof progressData>['overview'];
   unlocks: { revision: number; value: StoredUnlock[] } | null;
   heatByYear: Map<number, (HeatCell | null)[][]>;
   overview: ReturnType<typeof computeOverview> | null;
@@ -81,7 +82,7 @@ function bundle(): StatsSnapshot {
   const weekStart = usePrefs.getState().weekStart;
   const key = [revisions.projects, revisions.checkins, revisions.clock, weekStart].join(':');
   if (!snapshotCache || snapshotCache.key !== key) {
-    const { entities, counts, overview } = projectData();
+    const { entities, counts, overview } = progressData();
     snapshotCache = {
       key,
       entities,
@@ -203,9 +204,11 @@ function computeOverview() {
   const weeklyTotals = new Map<LocalDate, number>();
   let total = 0;
   counts.forEach((daily, projectId) => {
+    daily.forEach((value, date) => {
+      if (value > 0 && date <= today) recordDays.add(date);
+    });
     entriesFor(projectId, daily).forEach((n, date) => {
       if (date <= today) {
-        recordDays.add(date);
         total += n;
         if (date >= firstWeek) weeklyTotals.set(date, (weeklyTotals.get(date) ?? 0) + n);
       }
@@ -240,7 +243,7 @@ function computeOverview() {
       peakHourLabel: `${partOfDay(startHour)} ${startHour}–${startHour + 2} 点`,
     };
   }
-  return { active, recordDays: recordDays.size, total, best, weeks, habit, today, hasRecords: total > 0 };
+  return { active, recordDays: recordDays.size, total, best, weeks, habit, today, hasRecords: recordDays.size > 0 };
 }
 
 export function getOverview() {
@@ -277,6 +280,8 @@ export function monthCells(month: LocalDate) {
 
 export function getMonthStats(month: LocalDate) {
   const { entities, counts, settings, today, overviewOn } = bundle();
+  const linked = waterBinding()?.projectId;
+  const linkedDaily = linked ? counts.get(linked) : undefined;
   const { from, to, future } = monthRange(month, today);
   let checkinDays = 0;
   let perfectDays = 0;
@@ -294,7 +299,7 @@ export function getMonthStats(month: LocalDate) {
         const n = entriesFor(projectId, daily).get(date) ?? 0;
         dayCount += n;
       });
-      if (dayCount > 0) checkinDays += 1;
+      if (dayCount > 0 || (linkedDaily?.get(date) ?? 0) > 0) checkinDays += 1;
       if (dayCount > busiest.count) busiest = { date, count: dayCount };
     }
   }
@@ -376,10 +381,12 @@ export function getYearStats(year: number) {
   if (from <= today) {
     const seen = new Set<string>();
     counts.forEach((daily, projectId) => {
+      daily.forEach((value, date) => {
+        if (value > 0 && date >= from && date <= to) seen.add(date);
+      });
       entriesFor(projectId, daily).forEach((n, date) => {
         if (date >= from && date <= to) {
           total += n;
-          if (n > 0) seen.add(date);
         }
       });
     });
@@ -415,8 +422,8 @@ export function statsBounds() {
   if (snapshot.bounds) return snapshot.bounds;
   const { counts, today } = snapshot;
   let first: LocalDate | null = null;
-  counts.forEach((daily, projectId) => {
-    entriesFor(projectId, daily).forEach((n, date) => {
+  counts.forEach((daily) => {
+    daily.forEach((n, date) => {
       if (n > 0 && date <= today && (!first || date < first)) first = date;
     });
   });

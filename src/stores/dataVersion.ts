@@ -26,6 +26,8 @@ export function domainsForDataEvent(event: DataEvent): readonly DataDomain[] {
   switch (event.type) {
     case 'checkinChanged':
       return ['checkins', 'achievements'];
+    case 'waterChanged':
+      return ['checkins'];
     case 'projectChanged':
     case 'projectsChanged':
       return ['projects', 'achievements'];

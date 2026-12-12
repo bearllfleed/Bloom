@@ -4,6 +4,7 @@
  */
 import { formatValue } from '@/domain/quantity';
 import { openAmount } from '@/features/today/AmountSheet';
+import { healthWaterService } from '@/services/healthWaterService';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatMonthDayWeekday } from '@/domain/date';
@@ -30,6 +31,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
   if (!view) return null;
   const { project, state, records } = view;
   const measure = state.rule?.measure;
+  const water = measure?.mode === 'amount' ? healthWaterService.day(project, date) : null;
   const status = measure
     ? formatValue(state.count, measure) + ' ' + project.unit + ' · ' + records.length + ' 笔'
     : records.length === 0
@@ -51,6 +53,23 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
   return (
     <View style={styles.root}>
       <SheetTitle title={`${formatMonthDayWeekday(date)} · ${project.name}`} subtitle={status} />
+      {water && measure ? (
+        <View style={styles.root}>
+          <AppText variant="caption" tone="secondary">
+            健康 {formatValue(water.health, measure)} · 手动 {formatValue(water.manual, measure)} {project.unit} ·
+            当前使用{water.source === 'health' ? '健康' : '手动'}
+          </AppText>
+          <CandyButton
+            size="sm"
+            variant="secondary"
+            label={water.source === 'health' ? '改用手动' : '改用健康'}
+            onPress={() => {
+              if (!healthWaterService.choose(project, date, water.source === 'health' ? 'manual' : 'health'))
+                overlay.toast('未能更改来源');
+            }}
+          />
+        </View>
+      ) : null}
       {records.map((record) => {
         const row = (
           <View style={[styles.record, { backgroundColor: colors.sunken }]}>

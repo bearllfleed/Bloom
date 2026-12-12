@@ -14,6 +14,7 @@ import { createLogger } from '@/platform/logger';
 
 import { achievementService } from './achievementService';
 import { events } from './events';
+import { healthWaterService } from './healthWaterService';
 import { projectEntities } from './projectData';
 
 const log = createLogger('checkin');
@@ -41,7 +42,7 @@ export type CheckInResult =
       completing: boolean;
       perfect: PerfectCelebration;
     }
-  | { ok: false; reason: CheckInBlockReason | 'tooFast' | 'writeFailed' | 'notFound' };
+  | { ok: false; reason: CheckInBlockReason | 'tooFast' | 'writeFailed' | 'notFound' | 'chooseWaterSource' };
 
 export const checkinService = {
   checkIn(projectId: string, date: LocalDate, amount?: number): CheckInResult {
@@ -50,6 +51,7 @@ export const checkinService = {
     const entities = projectEntities();
     const project = entities.find((entity) => entity.id === projectId);
     if (!project) return { ok: false, reason: 'notFound' };
+    if (healthWaterService.day(project, date)?.source === 'health') return { ok: false, reason: 'chooseWaterSource' };
     const rule = ruleOn(project.ruleVersions, date);
     const target = dayTargetOf(rule);
     const value = rule.measure ? (amount ?? rule.measure.quick ?? 0) : 1;

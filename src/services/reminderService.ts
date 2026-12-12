@@ -10,7 +10,7 @@ import { notifications } from '@/platform/notifications';
 import { usePrefs } from '@/stores/prefsStore';
 
 import { events } from './events';
-import { projectData } from './projectData';
+import { progressData } from './projectData';
 
 const log = createLogger('reminder');
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -30,7 +30,7 @@ function schedulable(project: ProjectEntity): SchedulableProject {
 export function planNow(): PlanResult {
   const wall = clock.wallClock();
   const prefs = usePrefs.getState();
-  const { entities, counts } = projectData();
+  const { entities, counts } = progressData();
   return planReminders({
     nowDate: wall.date,
     nowMinutes: wall.minutes,
@@ -70,6 +70,7 @@ export const reminderService = {
     events.subscribe((event) => {
       if (
         event.type === 'checkinChanged' ||
+        event.type === 'waterChanged' ||
         event.type === 'projectChanged' ||
         event.type === 'projectsChanged' ||
         event.type === 'dataReplaced'

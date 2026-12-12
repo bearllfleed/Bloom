@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { toastCopy } from '@/copy/today';
 import { draftFromProject } from '@/features/project/draft';
+import { WaterSourceCard } from '@/features/detail/WaterSourceCard';
 import { ProjectForm } from '@/features/project/ProjectForm';
 import { clock } from '@/platform/clock';
 import { projectService } from '@/services/projectService';
@@ -35,6 +36,7 @@ export default function EditProjectScreen() {
       originalName={project.name}
       graduated={project.status === 'graduated'}
       earliestRecord={earliest}
+      extraSettings={<WaterSourceCard project={project} editing />}
       onSubmit={(draft) => {
         const result = projectService.update(project.id, draft);
         if (result.ok) overlay.toast(toastCopy.saved);

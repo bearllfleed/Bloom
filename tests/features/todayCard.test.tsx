@@ -10,6 +10,7 @@ import { CandyButton } from '@/ui/components/CandyButton';
 
 jest.mock('@/features/today/AmountSheet', () => ({ openAmount: jest.fn() }));
 jest.mock('@/features/detail/DayRecordsSheet', () => ({ openDayRecords: jest.fn() }));
+jest.mock('@/services/healthWaterService', () => ({ healthWaterService: { day: () => null } }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('react-native', () => ({
   View: 'View',

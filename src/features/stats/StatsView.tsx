@@ -11,15 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMonth, weekdayChar } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { statsCopy } from '@/copy/phase2';
-import { moodCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
-import { MoodFaceIcon } from '@/features/mood/MoodFace';
-import { readMoodPath } from '@/features/mood/links';
-import { TodayCard } from '@/features/today/TodayCard';
 import { haptics } from '@/platform/haptics';
-import { getDayView } from '@/services/queries';
-import { moodService } from '@/services/moodService';
 import {
   daysInYearSoFar,
   getStatsMonth,
@@ -29,9 +23,9 @@ import {
   type HeatCell,
   type WeekPoint,
 } from '@/services/statsQuery';
-import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
+import { CandyButton } from '@/ui/components/CandyButton';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FlowerMark } from '@/ui/components/FlowerMark';
 import { HeatGrid } from '@/ui/components/HeatGrid';
@@ -47,67 +41,14 @@ import { ActiveRegion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { duration, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
 
+import { openDay } from './DayList';
+
 type Tab = 'overview' | 'month' | 'year';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
 function percent(rate: number | null): string {
   return rate === null ? '—' : `${Math.round(rate * 100)}%`;
-}
-
-function openDay(date: LocalDate) {
-  overlay.openSheet((close) => <DayList date={date} onClose={close} />);
-}
-
-function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
-  const router = useRouter();
-  const { colors } = useTheme();
-  const view = useLiveQuery(() => getDayView(date), [date], ['projects', 'checkins', 'clock']);
-  const mood = useLiveQuery(() => moodService.getForDate(date), [date], ['moods']);
-  const projectSummary = mood?.projects.map((project) => project.projectNameSnapshot).join(' · ');
-  return (
-    <View style={styles.dayList}>
-      <AppText variant="title3">{formatMonthDay(date)}</AppText>
-      {mood ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={moodCopy.dayRead}
-          onPress={() => {
-            onClose();
-            router.push(readMoodPath(mood.id));
-          }}
-          style={[styles.dayMoodRow, { backgroundColor: colors.background }]}
-        >
-          {mood.face ? (
-            <MoodFaceIcon face={mood.face} size={20} />
-          ) : (
-            <Icon name="cloud" size={16} color={colors.textMuted} />
-          )}
-          <AppText variant="callout" numberOfLines={1} style={styles.dayMoodText}>
-            {mood.text || projectSummary || (mood.face ? moodCopy.faces[mood.face] : moodCopy.dayRead)}
-          </AppText>
-          <Icon name="chevron-right" size={16} color={colors.textMuted} />
-        </Pressable>
-      ) : null}
-      {view.items.map((item) => (
-        <TodayCard
-          key={item.project.id}
-          item={item}
-          date={date}
-          today={view.today}
-          onOpenDetail={() => {
-            onClose();
-            router.push(`/project/${item.project.id}`);
-          }}
-        />
-      ))}
-      {view.items.length === 0 ? (
-        <AppText variant="callout" tone="muted">
-          这天没有安排
-        </AppText>
-      ) : null}
-    </View>
-  );
 }
 
 export function StatsView() {
@@ -134,11 +75,18 @@ export function StatsView() {
         <AppText variant="title1" accessibilityRole="header">
           {statsCopy.title}
         </AppText>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/history')}>
-          <AppText variant="callout" tone="link">
-            {statsCopy.records}
-          </AppText>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" hitSlop={4} onPress={() => router.push('/annual-review')}>
+            <AppText variant="callout" tone="link">
+              年度回顾
+            </AppText>
+          </Pressable>
+          <Pressable accessibilityRole="button" hitSlop={4} onPress={() => router.push('/history')}>
+            <AppText variant="callout" tone="link">
+              {statsCopy.records}
+            </AppText>
+          </Pressable>
+        </View>
       </View>
       {!bounds.hasRecords ? (
         <EmptyState
@@ -531,6 +479,7 @@ const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDat
 });
 
 const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; min: LocalDate }) {
+  const router = useRouter();
   const [year, setYear] = useState(parseLocalDate(today).year);
   const weekStart = usePrefs((s) => s.weekStart);
   const { stats, heat } = useLiveQuery(
@@ -550,6 +499,12 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
         <AppText variant="title3">{year}</AppText>
         <Arrow enabled={year < maxYear} name="chevron-right" label="下一年" onPress={() => setYear(year + 1)} />
       </View>
+      <CandyButton
+        variant="secondary"
+        size="md"
+        label={`查看 ${year} 年度回顾`}
+        onPress={() => router.push({ pathname: '/annual-review', params: { year: String(year) } })}
+      />
       <StickerCard>
         <View style={styles.bars}>
           {stats.months.map((item) => (
@@ -652,6 +607,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerActions: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
   content: { paddingHorizontal: inset.page, gap: space.lg, paddingBottom: space.giant },
   stack: { gap: space.lg },
   tiles: { flexDirection: 'row', gap: space.sm },
@@ -685,14 +641,4 @@ const styles = StyleSheet.create({
   rankBody: { flex: 1, gap: 4 },
   track: { height: 6, borderRadius: radius.small, overflow: 'hidden' },
   fill: { height: 6, borderRadius: radius.small },
-  dayList: { gap: space.sm, paddingBottom: space.md },
-  dayMoodRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.small,
-  },
-  dayMoodText: { flex: 1 },
 });

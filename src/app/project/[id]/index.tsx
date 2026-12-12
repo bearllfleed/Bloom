@@ -15,6 +15,7 @@ import { focusLink } from '@/features/detail/focusLink';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { QuantityTrend } from '@/features/detail/QuantityTrend';
 import { ProjectCalendar } from '@/features/detail/ProjectCalendar';
+import { WaterSourceCard } from '@/features/detail/WaterSourceCard';
 import { recordTimeLabel } from '@/features/history/recordActions';
 import { deleteProject, graduateEarly, pauseProject, resumeProject } from '@/features/projects/projectActions';
 import { clock } from '@/platform/clock';
@@ -178,6 +179,7 @@ export default function ProjectDetailScreen() {
             </View>
           </View>
 
+          <WaterSourceCard project={project} />
           <StickerCard>
             <View style={styles.stats}>
               <StatTile

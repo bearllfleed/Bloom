@@ -28,6 +28,7 @@ jest.mock('@/features/history/recordActions', () => ({
 jest.mock('@/features/today/checkInFlow', () => ({}));
 jest.mock('@/features/today/NoteSheet', () => ({ openNoteSheet: jest.fn() }));
 jest.mock('@/services/checkinService', () => ({}));
+jest.mock('@/services/healthWaterService', () => ({ healthWaterService: { day: () => null } }));
 jest.mock('@/services/queries', () => ({}));
 jest.mock('@/stores/overlayQueue', () => ({ overlay: { openSheet: jest.fn(), confirm: jest.fn() } }));
 jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {} }) }));

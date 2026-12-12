@@ -27,6 +27,7 @@ import { createLogger } from '@/platform/logger';
 import { achievementService } from './achievementService';
 import { events } from './events';
 import { projectEntities } from './projectData';
+import { pruneWaterSnapshots, waterBinding } from './healthWaterService';
 
 const log = createLogger('project');
 
@@ -122,7 +123,8 @@ export const projectService = {
         existing.measure?.mode !== draft.rule.measure?.mode ||
         existing.measure?.precision !== draft.rule.measure?.precision ||
         (existing.measure && draft.unit !== project.unit);
-      if (changedUnit && checkinRepo.earliestDate(projectId)) return { ok: false, error: 'notFound' };
+      if (changedUnit && (checkinRepo.earliestDate(projectId) || waterBinding()?.projectId === projectId))
+        return { ok: false, error: 'notFound' };
       const ruleChanged = !isSameRule(existing, draft.rule);
       db.withTransactionSync(() => {
         projectRepo.updateInfo(projectId, info);
@@ -221,7 +223,10 @@ export const projectService = {
       purgeTimer = null;
     }
     const { removed, failed } = projectRepo.purgeDeleted();
-    if (removed > 0) log.info(`彻底删除了 ${removed} 个项目`);
+    if (removed > 0) {
+      pruneWaterSnapshots();
+      log.info(`彻底删除了 ${removed} 个项目`);
+    }
     // 软删除的项目在所有查询里都被过滤掉，删不掉只是留下不可见的垃圾，下次启动还会重试
     for (const failure of failed) log.warn(`彻底删除项目 ${failure.id} 失败，下次重试`, failure.message);
   },

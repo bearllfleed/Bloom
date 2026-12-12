@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import { checkinService } from '@/services/checkinService';
+import { healthWaterService } from '@/services/healthWaterService';
 import { useRef, useState } from 'react';
 import { formatMonthDay } from '@/domain/date';
 import { parseValue, formatValue } from '@/domain/quantity';
@@ -38,6 +39,8 @@ function AmountInput({
   const saving = useRef(false);
   const parsed = parseValue(raw, measure.precision);
   const value = parsed === null ? null : measure.mode === 'duration' ? parsed * 60 : parsed;
+  const water = measure.mode === 'amount' ? healthWaterService.day(project, date) : null;
+  const manualTotal = water?.manual ?? total;
   return (
     <KeyboardScrollView contentContainerStyle={{ gap: 14 }}>
       <SheetTitle
@@ -69,8 +72,8 @@ function AmountInput({
       ) : null}
       {value ? (
         <AppText tone="link">
-          {edit ? '原合计 ' + formatValue(total, measure) + ' → ' : ''}记录后合计{' '}
-          {formatValue(total + value - (edit?.value ?? 0), measure)} {project.unit}
+          {edit ? '手动原合计 ' + formatValue(manualTotal, measure) + ' → ' : ''}手动记录后合计{' '}
+          {formatValue(manualTotal + value - (edit?.value ?? 0), measure)} {project.unit}
         </AppText>
       ) : raw ? (
         <AppText tone="danger">请输入正数，整数部分最多六位，小数不超过 {measure.precision} 位</AppText>
@@ -79,9 +82,27 @@ function AmountInput({
         label={edit ? '保存更正' : '记录'}
         sound={false}
         disabled={!value}
-        onPress={() => {
+        onPress={async () => {
           if (!value || saving.current) return;
           saving.current = true;
+          if (!edit && healthWaterService.day(project, date)?.source === 'health') {
+            const confirmed = await overlay.confirm({
+              title: '这天改用手动记录？',
+              message: `健康值会保留，但不计入进度。录入后手动合计为 ${formatValue(manualTotal + value, measure)} ${project.unit}。`,
+              confirmLabel: '改用手动并记录',
+              cancelLabel: '取消',
+            });
+            if (!confirmed || !healthWaterService.choose(project, date, 'manual')) {
+              saving.current = false;
+              return;
+            }
+            if (checkInWithFeedback(project, date, onPerfect, value)) close();
+            else {
+              healthWaterService.choose(project, date, 'health');
+              saving.current = false;
+            }
+            return;
+          }
           if (edit ? checkinService.updateValue(edit.id, value) : checkInWithFeedback(project, date, onPerfect, value))
             close();
           else {

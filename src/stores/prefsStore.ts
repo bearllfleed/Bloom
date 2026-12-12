@@ -25,6 +25,7 @@ export interface Prefs {
   calendarMode: CalendarMode;
   appearance: Appearance;
   themeColor: ThemeColor;
+  customTheme: string | null;
   weekStart: WeekStart;
   dayEndHour: DayEndHour;
   haptics: boolean;
@@ -47,6 +48,7 @@ const DEFAULTS: Prefs = {
   calendarMode: 'week',
   appearance: 'system',
   themeColor: 'sage',
+  customTheme: null,
   weekStart: 1,
   dayEndHour: 0,
   haptics: true,

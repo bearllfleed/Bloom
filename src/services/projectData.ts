@@ -1,18 +1,41 @@
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { projectRepo } from '@/data/repositories/projectRepo';
 import { completionTotals } from '@/domain/achievement';
-import { isDayCompleted, ruleOn } from '@/domain/rule';
+import { mergeWaterCounts } from '@/domain/healthWater';
+import { isDayCompleted, ruleOn, visibilityOn } from '@/domain/rule';
 import { dayOverview, streakOf, type DayOverview, type StreakResult } from '@/domain/stats';
 import type { DailyCounts, ProjectEntity, RuleSettings } from '@/domain/types';
 import { checkinChangeAt, getDataRevisions } from '@/stores/dataVersion';
+import { healthWaterService, waterBinding } from './healthWaterService';
 
 const EMPTY: DailyCounts = new Map();
 let projects: { revision: number; entities: ProjectEntity[] } | undefined;
 let snapshot: ReturnType<typeof buildSnapshot> | undefined;
+let progressSnapshot:
+  { manual: ReturnType<typeof buildSnapshot>; clock: number; value: ReturnType<typeof buildSnapshot> } | undefined;
 
 export function resetProjectData() {
   projects = undefined;
   snapshot = undefined;
+  progressSnapshot = undefined;
+}
+
+export function progressData() {
+  const manual = projectData();
+  const clockRevision = getDataRevisions().clock;
+  if (progressSnapshot?.manual === manual && progressSnapshot.clock === clockRevision) return progressSnapshot.value;
+  const linked = waterBinding()?.projectId;
+  const project = linked ? manual.entities.find((entity) => entity.id === linked) : undefined;
+  if (!project) {
+    progressSnapshot = { manual, clock: clockRevision, value: manual };
+    return manual;
+  }
+  const counts = new Map(manual.counts);
+  const days = healthWaterService.days(project).filter(({ date }) => visibilityOn(project, date).visible);
+  counts.set(project.id, mergeWaterCounts(counts.get(project.id) ?? EMPTY, days));
+  const value = buildSnapshot(manual.entities, counts, manual.revision);
+  progressSnapshot = { manual, clock: clockRevision, value };
+  return value;
 }
 
 export function projectEntities() {
@@ -89,7 +112,7 @@ export function projectData() {
 const streaks = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; result: StreakResult }>();
 
 export function projectStreak(project: ProjectEntity, today: string, settings: RuleSettings) {
-  const counts = projectData().counts.get(project.id) ?? EMPTY;
+  const counts = progressData().counts.get(project.id) ?? EMPTY;
   const key = `${today}:${settings.weekStart}`;
   const cached = streaks.get(project);
   if (cached?.counts === counts && cached.key === key) return cached.result;

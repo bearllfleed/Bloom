@@ -40,6 +40,7 @@ import { CandyButton } from '@/ui/components/CandyButton';
 import { TimeTravelBanner } from '@/ui/components/TimeTravelBanner';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { focusService } from '@/services/focusService';
+import { healthWaterService } from '@/services/healthWaterService';
 import { focusGateLayout } from '@/ui/motion/idle';
 import { OverlayHost } from '@/ui/overlay/OverlayHost';
 import { ThemeProvider, useTheme } from '@/ui/theme/ThemeProvider';
@@ -100,6 +101,7 @@ function useLifecycle() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         focusService.refresh();
+        void healthWaterService.refresh();
         onForeground();
         useTodayStore.getState().syncWithClock();
       } else if (state === 'background') {
@@ -146,7 +148,10 @@ function RootNavigator() {
   const onboarded = usePrefs((s) => s.onboarded);
   const url = Linking.useURL();
   useLifecycle();
-  useEffect(() => focusService.load(), []);
+  useEffect(() => {
+    focusService.load();
+    void healthWaterService.refresh();
+  }, []);
 
   useEffect(() => {
     void notifications.prepare();
@@ -215,6 +220,7 @@ function RootNavigator() {
         <Stack.Screen name="project/[id]/index" />
         <Stack.Screen name="project/[id]/edit" options={formScreenOptions} />
         <Stack.Screen name="history" />
+        <Stack.Screen name="annual-review" />
         <Stack.Screen name="mood/index" />
         <Stack.Screen name="mood/[id]" />
         <Stack.Screen name="mood/editor" options={formScreenOptions} />

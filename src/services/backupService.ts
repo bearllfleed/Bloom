@@ -18,6 +18,7 @@ import { getDatabase } from '@/data/db/client';
 import { currentVersion } from '@/data/db/migrator';
 import { achievementRepo } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
+import { WATER_DATASET_KEY } from '@/data/repositories/healthWaterRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
 import { projectRepo } from '@/data/repositories/projectRepo';
 import { appVersion } from '@/platform/appInfo';
@@ -29,6 +30,7 @@ import { newId } from '@/utils/id';
 
 import { achievementService } from './achievementService';
 import { events } from './events';
+import { pruneWaterSnapshots } from './healthWaterService';
 
 const log = createLogger('backup');
 const LAST_BACKUP = 'last_backup_at';
@@ -94,7 +96,7 @@ function buildPayload(): Payload {
     moodPhotos: rows('SELECT * FROM mood_photos'),
     achievements: rows('SELECT * FROM achievement_unlocks'),
     counters: rows('SELECT * FROM counters'),
-    meta: rows('SELECT * FROM meta'),
+    meta: rows('SELECT * FROM meta').filter((row) => row.key !== WATER_DATASET_KEY),
   };
 }
 
@@ -251,7 +253,12 @@ function replaceAll(payload: Payload): void {
     insert('mood_photos', ['id', 'mood_id', 'file_name', 'width', 'height', 'sort_order'], payload.moodPhotos);
     insert('achievement_unlocks', ['achievement_id', 'unlocked_at', 'context_json', 'seen'], payload.achievements);
     insert('counters', ['key', 'value', 'updated_at'], payload.counters);
-    insert('meta', ['key', 'value'], payload.meta);
+    insert(
+      'meta',
+      ['key', 'value'],
+      payload.meta.filter((row) => row.key !== WATER_DATASET_KEY),
+    );
+    db.runSync('INSERT INTO meta (key, value) VALUES (?, ?)', [WATER_DATASET_KEY, newId()]);
   });
 }
 
@@ -358,8 +365,9 @@ export const backupService = {
         files.writeMoodPhotoStaging(restoreId, entry.name.slice('media/mood/'.length), entry.data);
       }
       replaceAll(payload);
+      pruneWaterSnapshots();
       files.commitMoodPhotoStaging(restoreId);
-      usePrefs.getState().update({ ...payload.prefs });
+      usePrefs.getState().update({ ...payload.prefs, customTheme: payload.prefs.customTheme ?? null });
       // 先静默结算：导入后新满足条件的进补发卡，随后的事件结算就不会再逐个弹出
       achievementService.settleSilently();
       events.emit({ type: 'dataReplaced' });

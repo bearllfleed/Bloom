@@ -19,6 +19,7 @@ const PAPER = '#F5F6F4';
 const NIGHT = '#121413';
 const ACCENT = '#2F6F5E';
 const enableRemoteNotifications = process.env.BLOOM_LOCAL_IOS_PERSONAL_TEAM !== '1';
+const enableHealthKit = process.env.BLOOM_ENABLE_HEALTHKIT === '1' && enableRemoteNotifications;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -35,8 +36,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: BASE_ID + suffix,
     buildNumber: '2',
     appleTeamId: '9849JR8DZU',
+    ...(enableHealthKit ? { entitlements: { 'com.apple.developer.healthkit': true } } : {}),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      ...(enableHealthKit ? { NSHealthShareUsageDescription: 'Bloom 仅读取饮水量，用于你选择的饮水项目。' } : {}),
       CFBundleDocumentTypes: [
         {
           CFBundleTypeName: 'Bloom Backup',
@@ -144,5 +147,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     appVariant: variant,
+    enableHealthKit,
   },
 });
