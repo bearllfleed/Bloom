@@ -13,6 +13,7 @@ export interface BackupPayload<TPrefs = unknown> {
   reminders: Record<string, unknown>[];
   checkins: Record<string, unknown>[];
   moods: Record<string, unknown>[];
+  moodProjects: Record<string, unknown>[];
   moodPhotos: Record<string, unknown>[];
   achievements: Record<string, unknown>[];
   counters: Record<string, unknown>[];

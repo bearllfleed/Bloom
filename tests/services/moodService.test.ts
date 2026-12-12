@@ -14,7 +14,6 @@ const mockProject = jest.fn();
 jest.mock('@/data/repositories/moodRepo', () => ({
   moodRepo: {
     getById: jest.fn(),
-    getFor: jest.fn(),
     list: jest.fn(),
     count: jest.fn(),
     listForProject: jest.fn(),
@@ -23,7 +22,9 @@ jest.mock('@/data/repositories/moodRepo', () => ({
     delete: jest.fn(),
   },
 }));
-jest.mock('@/data/repositories/projectRepo', () => ({ projectRepo: { getEntity: () => mockProject() } }));
+jest.mock('@/data/repositories/projectRepo', () => ({
+  projectRepo: { getEntity: (id: string) => mockProject(id) },
+}));
 jest.mock('@/platform/media', () => ({ media: { remove: (...args: unknown[]) => mockRemove(...args) } }));
 jest.mock('@/platform/kv', () => ({
   kv: {
@@ -38,19 +39,20 @@ jest.mock('@/services/events', () => ({ events: { emit: (...args: unknown[]) => 
 const saved = {
   id: 'm1',
   date: '2026-11-22',
-  projectId: 'p1',
-  projectNameSnapshot: '早睡',
   face: 'happy' as const,
   text: '今天很好',
   createdAt: 1,
   updatedAt: 1,
   photos: [{ id: 'a', fileName: 'a.jpg', width: 1200, height: 800 }],
+  projects: [{ projectId: 'p1', projectNameSnapshot: '早睡' }],
 };
 
 describe('心情服务', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockProject.mockReturnValue({ name: '早睡' });
+    mockProject.mockImplementation((id: string) =>
+      id === 'p1' ? { name: '早睡' } : id === 'p2' ? { name: '跑步' } : null,
+    );
     mockRemove.mockReset();
     mockClearDraft.mockReset();
     mockReadDraft.mockReset();
@@ -59,33 +61,41 @@ describe('心情服务', () => {
 
   it('空白文字不可保存，也不触碰数据库', () => {
     expect(
-      moodService.saveDraft({ date: '2026-11-22', projectId: 'p1', face: null, text: '  \n ', photos: [] }),
+      moodService.saveDraft({ date: '2026-11-22', projectIds: ['p1'], face: null, text: '  \n ', photos: [] }),
     ).toBeNull();
     expect(mockRepo.save).not.toHaveBeenCalled();
   });
 
-  it('保存前截断文字、附上项目名快照，并删除被换掉的照片文件', () => {
-    mockRepo.getFor.mockReturnValue({ ...saved, photos: [{ ...saved.photos[0], id: 'old', fileName: 'old.jpg' }] });
+  it('保存前截断文字、附上多项目名快照，并删除被换掉的照片文件', () => {
+    mockRepo.getById.mockReturnValue({ ...saved, photos: [{ ...saved.photos[0], id: 'old', fileName: 'old.jpg' }] });
     mockRepo.save.mockReturnValue(saved);
     const result = moodService.saveDraft({
+      id: 'm1',
       date: '2026-11-22',
-      projectId: 'p1',
+      projectIds: ['p1', 'p2', 'p1'],
       face: 'happy',
       text: `${'字'.repeat(499)}xy`,
       photos: saved.photos,
     });
     expect(result).toEqual(saved);
     expect(mockRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ projectNameSnapshot: '早睡', text: `${'字'.repeat(499)}x` }),
+      expect.objectContaining({
+        id: 'm1',
+        text: `${'字'.repeat(499)}x`,
+        projects: [
+          { projectId: 'p1', projectNameSnapshot: '早睡' },
+          { projectId: 'p2', projectNameSnapshot: '跑步' },
+        ],
+      }),
     );
     expect(mockRemove).toHaveBeenCalledWith('old.jpg');
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'moodChanged', date: '2026-11-22', projectId: 'p1' });
+    expect(mockEmit).toHaveBeenCalledWith({ type: 'moodChanged', date: '2026-11-22', moodId: 'm1' });
   });
 
   it('保存成功后清除对应草稿，失败时保留草稿', () => {
-    mockRepo.getFor.mockReturnValue(null);
+    mockRepo.getById.mockReturnValue(null);
     mockRepo.save.mockReturnValue(saved);
-    moodService.saveDraft({ date: '2026-11-22', projectId: 'p1', face: 'happy', text: '', photos: [] });
+    moodService.saveDraft({ date: '2026-11-22', projectIds: [], face: 'happy', text: '', photos: [] });
     expect(mockClearDraft).toHaveBeenCalledWith(expect.stringContaining('2026-11-22'));
 
     mockClearDraft.mockReset();
@@ -93,7 +103,7 @@ describe('心情服务', () => {
       throw new Error('写入失败');
     });
     expect(() =>
-      moodService.saveDraft({ date: '2026-11-22', projectId: 'p1', face: 'happy', text: '', photos: [] }),
+      moodService.saveDraft({ date: '2026-11-22', projectIds: [], face: 'happy', text: '', photos: [] }),
     ).toThrow('写入失败');
     expect(mockClearDraft).not.toHaveBeenCalled();
   });
@@ -103,13 +113,13 @@ describe('心情服务', () => {
     expect(moodService.delete('m1')).toBe(true);
     expect(mockRepo.delete).toHaveBeenCalledWith('m1');
     expect(mockRemove).toHaveBeenCalledWith('a.jpg');
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'moodChanged', date: '2026-11-22', projectId: 'p1' });
+    expect(mockEmit).toHaveBeenCalledWith({ type: 'moodChanged', date: '2026-11-22', moodId: 'm1' });
     mockRepo.getById.mockReturnValue(null);
     expect(moodService.delete('missing')).toBe(false);
   });
 
-  it('草稿以日期和项目为键存成 JSON，保存或放弃时清除', () => {
-    const draft = { face: 'calm' as const, text: '草稿', photos: [] };
+  it('草稿以日期和心情 id 为键存成 JSON，保存或放弃时清除', () => {
+    const draft = { face: 'calm' as const, text: '草稿', photos: [], projectIds: ['p1'] };
     moodService.saveLocalDraft('2026-11-22', null, draft);
     const key = mockWriteDraft.mock.calls[0][0] as string;
     expect(key).toContain('2026-11-22');

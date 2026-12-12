@@ -33,14 +33,9 @@ export function badgeDisplayName(def: { name: string; hidden: boolean }, unlocke
   return def.hidden && !unlocked ? '神秘徽章' : def.name;
 }
 
-/** 已完成可写心情；撤销后保留已有心情入口；未来不可写 */
-export function canShowProjectMood(input: { completed: boolean; hasMood: boolean; future: boolean }): boolean {
-  return !input.future && (input.completed || input.hasMood);
-}
-
-/** 当天入口只出现在完美日或已有当天心情时 */
-export function canShowDayMood(input: { perfect: boolean; hasMood: boolean; future: boolean }): boolean {
-  return !input.future && (input.perfect || input.hasMood);
+/** 当天入口在非未来日期均可写/查看 */
+export function canShowDayMood(input: { future: boolean }): boolean {
+  return !input.future;
 }
 
 /**

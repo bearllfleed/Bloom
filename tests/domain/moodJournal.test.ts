@@ -1,7 +1,7 @@
 /**
- * 心情手账、详情与图片查看的纯规则：按月分组、照片网格列数、照片重排、索引夹取与记录标记键。
+ * 心情手账、详情与图片查看的纯规则：按月分组、照片网格列数、照片重排与索引夹取。
  */
-import { clampPhotoIndex, journalMonths, moodMarkerKey, movePhoto, photoColumns } from '@/domain/mood';
+import { clampPhotoIndex, journalMonths, movePhoto, photoColumns } from '@/domain/mood';
 
 describe('心情手账规则', () => {
   it('按月分组，保持输入顺序（仓储已按日期倒序）', () => {
@@ -42,10 +42,5 @@ describe('心情手账规则', () => {
     expect(clampPhotoIndex(2, 5)).toBe(2);
     expect(clampPhotoIndex(8, 5)).toBe(4);
     expect(clampPhotoIndex(0, 0)).toBe(0);
-  });
-
-  it('打卡记录的心情标记按日期与项目唯一，当天整体心情用空串占位', () => {
-    expect(moodMarkerKey('2026-11-22', 'p1')).toBe('2026-11-22|p1');
-    expect(moodMarkerKey('2026-11-22', null)).toBe('2026-11-22|');
   });
 });

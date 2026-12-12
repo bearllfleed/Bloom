@@ -20,21 +20,38 @@ export interface MoodPhoto {
   height: number;
 }
 
+export interface MoodProjectRef {
+  projectId: string;
+  projectNameSnapshot: string;
+}
+
 /** 编辑页使用的内容形态；照片顺序就是展示顺序 */
 export interface MoodContent {
   face: MoodFace | null;
   text: string;
   photos: readonly MoodPhoto[];
+  projectIds: readonly string[];
 }
 
-/** 完整持久化心情；已删除项目的“已删除”后缀由界面附加 */
-export interface MoodEntity extends MoodContent {
+/** 完整持久化心情；可关联 0~N 个项目，已删除项目的"（已删除的项目）"后缀由界面附加 */
+export interface MoodEntity {
   id: string;
   date: LocalDate;
-  projectId: string | null;
-  projectNameSnapshot: string | null;
+  face: MoodFace | null;
+  text: string;
+  photos: readonly MoodPhoto[];
+  projects: readonly MoodProjectRef[];
   createdAt: number;
   updatedAt: number;
+}
+
+export function moodContentOf(entity: MoodEntity): MoodContent {
+  return {
+    face: entity.face,
+    text: entity.text,
+    photos: entity.photos,
+    projectIds: entity.projects.map((project) => project.projectId),
+  };
 }
 
 export function isMoodFace(value: unknown): value is MoodFace {
@@ -63,9 +80,9 @@ export function canSaveMood(content: { face: MoodFace | null; text: string; phot
   return content.face !== null || normalizeMoodText(content.text) !== '' || content.photoCount > 0;
 }
 
-/** 项目 id 放进 JSON，避免日期、项目 id 与“当天”标识拼接后产生歧义 */
-export function moodDraftKey(date: LocalDate, projectId: string | null): string {
-  return `mood.draft.${JSON.stringify([date, projectId])}`;
+/** 草稿键按日期与心情 id 区分：新建用 [date, null]，编辑用 [date, moodId] */
+export function moodDraftKey(date: LocalDate, moodId: string | null): string {
+  return `mood.draft.${JSON.stringify([date, moodId])}`;
 }
 
 function samePhotos(a: readonly MoodPhoto[], b: readonly MoodPhoto[]): boolean {
@@ -78,13 +95,24 @@ function samePhotos(a: readonly MoodPhoto[], b: readonly MoodPhoto[]): boolean {
   );
 }
 
-/** 只比较用户可编辑的内容；项目名、时间戳等存储元数据不算未保存变更 */
+function sameProjectIds(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  if (left.size !== right.size) return false;
+  for (const id of left) {
+    if (!right.has(id)) return false;
+  }
+  return true;
+}
+
+/** 只比较用户可编辑的内容；时间戳等存储元数据不算未保存变更 */
 export function hasMoodChanged(saved: MoodContent | null, editing: MoodContent): boolean {
   if (saved === null) return canSaveMood({ ...editing, photoCount: editing.photos.length });
   return (
     saved.face !== editing.face ||
     normalizeMoodText(saved.text) !== normalizeMoodText(editing.text) ||
-    !samePhotos(saved.photos, editing.photos)
+    !samePhotos(saved.photos, editing.photos) ||
+    !sameProjectIds(saved.projectIds, editing.projectIds)
   );
 }
 
@@ -137,9 +165,9 @@ export interface MoodDraftStorage {
 
 export interface MoodEditSessionOptions extends MoodDraftStorage {
   date: LocalDate;
-  projectId: string | null;
-  /** 已保存的完整内容；用于判断草稿是否真与原文不同 */
-  original: MoodEntity | null;
+  moodId: string | null;
+  /** 已保存的内容；用于判断草稿是否真与原文不同 */
+  original: MoodContent | null;
 }
 
 /**
@@ -147,7 +175,7 @@ export interface MoodEditSessionOptions extends MoodDraftStorage {
  * UI 把最新内容通过 onSave 回调交给 KV；恢复时由 UI 自行读 KV 并显示“接着上次写”。
  */
 export function editSession(options: MoodEditSessionOptions) {
-  const key = moodDraftKey(options.date, options.projectId);
+  const key = moodDraftKey(options.date, options.moodId);
   let latest: MoodContent | null = null;
   const scheduler = createMoodDraftScheduler(key, {
     save: (draftKey) => {

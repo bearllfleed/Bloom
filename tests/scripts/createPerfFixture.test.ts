@@ -1,5 +1,6 @@
 import { sha256Hex } from '@/data/backup/sha256';
 import { unzipStore } from '@/data/backup/zipStore';
+import { LATEST_SCHEMA_VERSION } from '@/data/db/migrations';
 import { PERF_FIXTURE_PROFILES, buildPerfFixture, type PerfFixtureKind } from '../../scripts/create-perf-fixture';
 
 interface FixturePayload {
@@ -10,6 +11,7 @@ interface FixturePayload {
   reminders: Record<string, unknown>[];
   checkins: Record<string, unknown>[];
   moods: Record<string, unknown>[];
+  moodProjects: Record<string, unknown>[];
   moodPhotos: Record<string, unknown>[];
   achievements: Record<string, unknown>[];
   counters: Record<string, unknown>[];
@@ -65,11 +67,12 @@ describe('性能备份夹具', () => {
     expect(payload.rules).toHaveLength(projects);
     expect(payload.checkins).toHaveLength(checkins);
     expect(payload.moods).toHaveLength(moods);
+    expect(payload.moodProjects).toHaveLength(moods);
     expect(payload.moodPhotos).toEqual([]);
     expect(manifest).toMatchObject({
       format: 'bloom-backup',
       formatVersion: 1,
-      schemaVersion: 1,
+      schemaVersion: LATEST_SCHEMA_VERSION,
       appVersion: 'perf-fixture',
       exportedAt: '2024-01-01T00:00:00+00:00',
       platform: 'fixture',
@@ -133,7 +136,7 @@ describe('性能备份夹具', () => {
 
     expect(payload.moodPhotos).toEqual([]);
     expect(payload.checkins.every((row) => row.note === null)).toBe(true);
-    expect(payload.moods.every((row) => row.text === '' && row.project_name_snapshot === null)).toBe(true);
+    expect(payload.moods.every((row) => row.text === '' && !('project_id' in row))).toBe(true);
     expect([...entries.keys()].some((name) => name.startsWith('media/'))).toBe(false);
     expect(JSON.stringify(payload)).not.toContain('.jpg');
   });

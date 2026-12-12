@@ -51,6 +51,7 @@ describe('数据库迁移', () => {
       'counters',
       'meta',
       'mood_photos',
+      'mood_projects',
       'moods',
       'project_pauses',
       'project_rules',
@@ -105,29 +106,38 @@ describe('数据库迁移', () => {
     }
   });
 
-  test('删除项目会级联删除打卡记录，心情保留并解除关联', () => {
+  test('删除项目会级联删除打卡记录，心情项目关联靠软引用与快照保留', () => {
     const db = nodeDatabase();
     runMigrations(db, MIGRATIONS);
     db.raw.exec(`
       INSERT INTO projects (id, name, icon_id, color_id, start_date, sort_order, created_at, updated_at)
         VALUES ('p1', '早睡', 'health/moon', 'blueberry', '2026-11-01', 1, 0, 0);
       INSERT INTO checkins (id, project_id, date, checked_at, created_at) VALUES ('c1', 'p1', '2026-11-20', 0, 0);
-      INSERT INTO moods (id, date, project_id, project_name_snapshot, created_at, updated_at)
-        VALUES ('m1', '2026-11-20', 'p1', '早睡', 0, 0);
+      INSERT INTO moods (id, date, created_at, updated_at) VALUES ('m1', '2026-11-20', 0, 0);
+      INSERT INTO mood_projects (mood_id, project_id, project_name_snapshot, sort_order)
+        VALUES ('m1', 'p1', '早睡', 0);
       DELETE FROM projects WHERE id = 'p1';
     `);
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM checkins').get()).toEqual(expect.objectContaining({ n: 0 }));
-    expect(db.raw.prepare("SELECT project_id FROM moods WHERE id = 'm1'").get()).toEqual(
-      expect.objectContaining({ project_id: null }),
-    );
+    expect(
+      db.raw.prepare("SELECT project_id, project_name_snapshot FROM mood_projects WHERE mood_id = 'm1'").get(),
+    ).toEqual(expect.objectContaining({ project_id: 'p1', project_name_snapshot: '早睡' }));
   });
 
-  test('同一天同一项目只能有一篇心情，当天心情也只能有一篇', () => {
+  test('删除心情时级联删除照片与项目关联，同一天允许记录多篇心情', () => {
     const db = nodeDatabase();
     runMigrations(db, MIGRATIONS);
-    db.raw.exec("INSERT INTO moods (id, date, created_at, updated_at) VALUES ('a', '2026-11-20', 0, 0)");
-    expect(() =>
-      db.raw.exec("INSERT INTO moods (id, date, created_at, updated_at) VALUES ('b', '2026-11-20', 0, 0)"),
-    ).toThrow();
+    db.raw.exec(`
+      INSERT INTO moods (id, date, created_at, updated_at)
+        VALUES ('m1', '2026-11-20', 0, 0), ('m2', '2026-11-20', 1, 1);
+      INSERT INTO mood_projects (mood_id, project_id, project_name_snapshot, sort_order)
+        VALUES ('m1', 'p1', '早睡', 0);
+      INSERT INTO mood_photos (id, mood_id, file_name, width, height, sort_order)
+        VALUES ('ph1', 'm1', 'a.jpg', 1200, 800, 0);
+      DELETE FROM moods WHERE id = 'm1';
+    `);
+    expect(db.raw.prepare('SELECT id FROM moods').all()).toEqual([{ id: 'm2' }]);
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM mood_photos').get()).toEqual(expect.objectContaining({ n: 0 }));
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM mood_projects').get()).toEqual(expect.objectContaining({ n: 0 }));
   });
 });

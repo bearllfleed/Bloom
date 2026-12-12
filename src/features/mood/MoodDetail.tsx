@@ -1,6 +1,6 @@
 /**
  * 心情详情（第 3 期 3-9）：
- * - 标题"11月22日 · 早睡"，来自已删除项目的心情显示"（已删除的项目）"；
+ * - 标题"11月22日 · 这一天"，下方展示关联的项目胶囊（已删除项目显示"（已删除的项目）"）；
  * - 表情 56pt 进入时轻弹一次；
  * - 全文 + 照片网格：1 张通栏、2 张两列、3–5 张三列，点开图片查看；
  * - 更多：编辑 / 删除（先确认，照片一起删除）。
@@ -11,13 +11,11 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatMonthDay } from '@/domain/date';
 import { photoColumns } from '@/domain/mood';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { haptics } from '@/platform/haptics';
 import { media } from '@/platform/media';
-import { getProject } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
@@ -28,8 +26,10 @@ import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
-import { moodProjectLabel } from './heading';
+import { moodHeading } from './heading';
+import { writeMoodPath } from './links';
 import { MoodFaceIcon } from './MoodFace';
+import { MoodProjectTags } from './MoodProjectTags';
 import { PhotoViewer } from './PhotoViewer';
 
 const GAP = space.sm;
@@ -85,8 +85,8 @@ export function MoodDetail({ id }: { id: string }) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const moreAnchor = useRef<ComponentRef<typeof View>>(null);
 
-  // 数据版本变化（编辑、删除、导入）后自动重读
-  const mood = useLiveQuery(() => moodService.getById(id), [id], ['moods']);
+  // 数据版本变化（编辑、删除、导入、项目改名/删除）后自动重读
+  const mood = useLiveQuery(() => moodService.getById(id), [id], ['moods', 'projects']);
 
   // 进入时表情轻弹一次；减弱动态时直接显示
   const faceScale = useSharedValue(reduced ? 1 : 0.82);
@@ -106,9 +106,7 @@ export function MoodDetail({ id }: { id: string }) {
     );
   }
 
-  const projectExists = mood.projectId !== null && getProject(mood.projectId) !== null;
-  const projectLabel = moodProjectLabel(mood.projectNameSnapshot, projectExists);
-  const title = `${formatMonthDay(mood.date)} · ${projectLabel ?? moodCopy.dayTitle}`;
+  const title = moodHeading(mood.date);
 
   const confirmDelete = () => {
     void overlay
@@ -135,11 +133,7 @@ export function MoodDetail({ id }: { id: string }) {
           {
             label: moodCopy.edit,
             icon: 'edit',
-            onPress: () =>
-              router.push({
-                pathname: '/mood/editor',
-                params: { date: mood.date, projectId: mood.projectId ?? undefined },
-              }),
+            onPress: () => router.push(writeMoodPath(mood.date, mood.id)),
           },
           { label: moodCopy.delete, icon: 'trash', destructive: true, onPress: confirmDelete },
         ],
@@ -173,6 +167,11 @@ export function MoodDetail({ id }: { id: string }) {
               <MoodFaceIcon face={mood.face} size={56} />
             </Animated.View>
           ) : null}
+          <MoodProjectTags
+            projects={mood.projects}
+            centered={mood.face !== null}
+            onPressProject={(projectId) => router.push(`/project/${projectId}`)}
+          />
           {mood.text ? <AppText variant="body">{mood.text}</AppText> : null}
           {mood.photos.length > 0 && width > 0 ? (
             <PhotoGrid photos={mood.photos} width={width} onOpen={setViewerIndex} />

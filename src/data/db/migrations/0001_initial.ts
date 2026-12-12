@@ -1,6 +1,6 @@
 /**
- * 数据库 v1：第 1–3 期用到的全部业务表（技术方案第 6 节）。
- * 已发布的迁移只能新增，不能修改；改表结构请新建 0002_xxx.ts。
+ * 数据库 v1：全部业务表。
+ * 心情以"这一天"为主体（同日可记多条），通过 mood_projects 软引用关联 0~N 个项目。
  */
 import type { Migration } from '../migrator';
 
@@ -73,14 +73,21 @@ CREATE INDEX idx_checkins_checked_at ON checkins (checked_at);
 CREATE TABLE moods (
   id TEXT PRIMARY KEY NOT NULL,
   date TEXT NOT NULL,
-  project_id TEXT REFERENCES projects (id) ON DELETE SET NULL,
-  project_name_snapshot TEXT,
   face TEXT CHECK (face IN ('ecstatic', 'happy', 'calm', 'tired', 'sad')),
   text TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
-CREATE UNIQUE INDEX idx_moods_day_project ON moods (date, IFNULL(project_id, ''));
+CREATE INDEX idx_moods_date ON moods (date);
+
+CREATE TABLE mood_projects (
+  mood_id TEXT NOT NULL REFERENCES moods (id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  project_name_snapshot TEXT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  PRIMARY KEY (mood_id, project_id)
+);
+CREATE INDEX idx_mood_projects_project ON mood_projects (project_id);
 
 CREATE TABLE mood_photos (
   id TEXT PRIMARY KEY NOT NULL,

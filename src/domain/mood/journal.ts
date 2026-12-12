@@ -1,6 +1,6 @@
 /**
  * 心情手账与详情展示的纯规则（第 3 期 3-9）。
- * 负责：按月分组、照片网格列数、照片拖动重排、图片查看索引夹取、打卡记录上的心情标记键。
+ * 负责：按月分组、照片网格列数、照片拖动重排、图片查看索引夹取、毕业回顾照片选取。
  * 不负责：读写数据库和文件（见 moodRepo、platform/media）。
  */
 import type { LocalDate } from '../types';
@@ -48,26 +48,6 @@ export function movePhoto<T>(photos: readonly T[], from: number, to: number): T[
 export function clampPhotoIndex(index: number, count: number): number {
   if (count <= 0) return 0;
   return Math.max(0, Math.min(count - 1, index));
-}
-
-/**
- * 打卡记录行上的心情标记键：同一天的当天整体心情用空串占位，
- * 与项目心情互不覆盖。
- */
-export function moodMarkerKey(date: LocalDate, projectId: string | null): string {
-  return `${date}|${projectId ?? ''}`;
-}
-
-/** 能定位到某天某个项目的心情 */
-export interface MoodAttributed extends MoodDated {
-  projectId: string | null;
-}
-
-/** 打卡记录列表用的标记索引：一行一次查表，不逐行查库 */
-export function moodMarkerMap<T extends MoodAttributed>(moods: readonly T[]): Map<string, T> {
-  const map = new Map<string, T>();
-  for (const mood of moods) map.set(moodMarkerKey(mood.date, mood.projectId), mood);
-  return map;
 }
 
 /** 毕业回顾的“心情片段”最多放几张缩略图 */

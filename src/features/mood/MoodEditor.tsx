@@ -1,6 +1,7 @@
 /**
- * 心情编辑器（第 3 期 3-8）：表情、文字、照片与草稿。
+ * 心情编辑器（第 3 期 3-8）：表情、关联项目、文字、照片与草稿。
  * - 表情、文字、照片至少有一项才能保存；点选表情播放 M30，再点取消选择；
+ * - 关联项目（可选）：横向展示当天有安排的项目，已打卡排在最前，支持多选；
  * - 粘贴超长文字截断到 500 字并提示；到上限后无法继续输入；
  * - 照片最多 5 张：相册多选上限为剩余张数，压缩处理中显示花瓣转圈，失败可重试；
  * - 草稿每 2 秒与切到后台时保存，再次进入恢复并提示"接着上次写"；
@@ -16,6 +17,7 @@ import {
   canSaveMood,
   editSession,
   hasMoodChanged,
+  moodContentOf,
   movePhoto,
   remainingPhotoSlots,
   truncateMoodText,
@@ -23,16 +25,16 @@ import {
   type MoodEntity,
   type MoodFace,
 } from '@/domain/mood';
-import { formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { moodCopy } from '@/copy/phase3';
 import { haptics } from '@/platform/haptics';
 import { kv } from '@/platform/kv';
 import { media } from '@/platform/media';
-import { getProject } from '@/services/queries';
+import { getDayView, getProject } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
+import { Chip } from '@/ui/components/Chip';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { TextField } from '@/ui/components/TextField';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -41,11 +43,17 @@ import { inset, space } from '@/ui/tokens';
 import { MoodFacePicker } from './MoodFacePicker';
 import { MoodPhotoGrid, type PhotoTile } from './MoodPhotoGrid';
 import { PhotoViewer } from './PhotoViewer';
-import { moodProjectLabel } from './heading';
+import { moodHeading, moodProjectLabel } from './heading';
 
 export interface MoodEditorProps {
   date: LocalDate;
-  projectId: string | null;
+  moodId: string | null;
+}
+
+interface ProjectOption {
+  id: string;
+  label: string;
+  checkedIn: boolean;
 }
 
 /** KV 适配层：键与 moodService 的草稿键一致 */
@@ -62,29 +70,63 @@ function readyTiles(photos: readonly { id: string; fileName: string; width: numb
   return photos.map((photo) => ({ key: nextKey(), status: 'ready', photo }));
 }
 
-export function MoodEditor({ date, projectId }: MoodEditorProps) {
+export function MoodEditor({ date, moodId }: MoodEditorProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  // 进入时读一次已保存心情、项目名与草稿；保存后不再重读，避免覆盖正在输入的内容
+  // 进入时读一次已保存心情、当日项目列表与草稿；保存后不再重读，避免覆盖正在输入的内容
   const [initial] = useState(() => {
-    const saved: MoodEntity | null = moodService.getFor(date, projectId);
-    const project = projectId ? getProject(projectId) : null;
-    const projectName = saved?.projectNameSnapshot ?? project?.name ?? null;
-    const session = editSession({ ...draftStorage, date, projectId, original: saved });
+    const saved: MoodEntity | null = moodId ? moodService.getById(moodId) : null;
+    const effectiveDate = saved?.date ?? date;
+    const savedContent = saved ? moodContentOf(saved) : null;
+    const session = editSession({ ...draftStorage, date: effectiveDate, moodId, original: savedContent });
     const restored = session.restore();
     session.dispose();
-    const draft = restored.draft;
+    const draft = restored.draft ? { ...restored.draft, projectIds: restored.draft.projectIds ?? [] } : null;
     // 草稿里的照片文件可能已被清理（例如上一次放弃后）；与原文相同也不算改动
     const usable =
-      draft !== null && hasMoodChanged(saved, draft) && draft.photos.every((photo) => media.exists(photo.fileName));
-    return { saved, projectName, draft: usable ? draft : null };
+      draft !== null &&
+      hasMoodChanged(savedContent, draft) &&
+      draft.photos.every((photo) => media.exists(photo.fileName));
+
+    const dayItems = getDayView(effectiveDate).items;
+    const sortedDayItems = [...dayItems].sort((a, b) => {
+      const rank = (item: typeof a) => (item.state.dayCompleted ? 0 : item.state.count > 0 ? 1 : 2);
+      return rank(a) - rank(b);
+    });
+    const projectOptions: ProjectOption[] = sortedDayItems.map((item) => ({
+      id: item.project.id,
+      label: item.project.name,
+      checkedIn: item.state.count > 0 || item.state.dayCompleted,
+    }));
+    const seen = new Set(projectOptions.map((option) => option.id));
+    for (const ref of saved?.projects ?? []) {
+      if (seen.has(ref.projectId)) continue;
+      seen.add(ref.projectId);
+      const live = getProject(ref.projectId);
+      projectOptions.push({
+        id: ref.projectId,
+        label: moodProjectLabel(live?.name ?? ref.projectNameSnapshot, live !== null),
+        checkedIn: false,
+      });
+    }
+
+    return {
+      saved,
+      savedContent,
+      effectiveDate,
+      draft: usable ? draft : null,
+      projectOptions,
+    };
   });
 
   const saved = initial.saved;
   const savedPhotoIds = useRef(new Set(saved?.photos.map((photo) => photo.id) ?? []));
   const [face, setFace] = useState<MoodFace | null>(initial.draft?.face ?? saved?.face ?? null);
   const [text, setText] = useState(initial.draft?.text ?? saved?.text ?? '');
+  const [projectIds, setProjectIds] = useState<string[]>(() => [
+    ...(initial.draft?.projectIds ?? initial.savedContent?.projectIds ?? []),
+  ]);
   const [tiles, setTiles] = useState<PhotoTile[]>(() => readyTiles(initial.draft?.photos ?? saved?.photos ?? []));
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const sessionRef = useRef<ReturnType<typeof editSession> | null>(null);
@@ -92,12 +134,17 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
 
   const photos = useMemo(() => tiles.flatMap((tile) => (tile.status === 'ready' ? [tile.photo] : [])), [tiles]);
   const processing = tiles.some((tile) => tile.status === 'processing');
-  const dirty = hasMoodChanged(saved, { face, text, photos });
+  const dirty = hasMoodChanged(initial.savedContent, { face, text, photos, projectIds });
   const canSave = canSaveMood({ face, text, photoCount: photos.length }) && !processing;
 
   // 草稿会话：卸载时只取消计时，不清除（下次进入接着写）
   useEffect(() => {
-    const session = editSession({ ...draftStorage, date, projectId, original: saved });
+    const session = editSession({
+      ...draftStorage,
+      date: initial.effectiveDate,
+      moodId,
+      original: initial.savedContent,
+    });
     sessionRef.current = session;
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') session.background();
@@ -107,7 +154,7 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
       session.dispose();
       sessionRef.current = null;
     };
-  }, [date, projectId, saved]);
+  }, [initial.effectiveDate, initial.savedContent, moodId]);
 
   useEffect(() => {
     if (initial.draft) overlay.toast(moodCopy.draft);
@@ -115,8 +162,12 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
 
   // 内容变化时重新计时，2 秒后写草稿；与原文相同时调度器自己会清掉草稿
   useEffect(() => {
-    sessionRef.current?.update({ face, text, photos });
-  }, [face, text, photos]);
+    sessionRef.current?.update({ face, text, photos, projectIds });
+  }, [face, text, photos, projectIds]);
+
+  const toggleProject = (id: string) => {
+    setProjectIds((list) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]));
+  };
 
   const removeTile = (key: string) => {
     const tile = tiles.find((item) => item.key === key);
@@ -202,7 +253,14 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
 
   const save = () => {
     if (!canSave) return;
-    const result = moodService.saveDraft({ date, projectId, face, text, photos });
+    const result = moodService.saveDraft({
+      id: moodId,
+      date: initial.effectiveDate,
+      face,
+      text,
+      photos,
+      projectIds,
+    });
     if (!result) return;
     sessionRef.current?.saved();
     haptics.success();
@@ -245,8 +303,7 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
     });
   };
 
-  const projectLabel = moodProjectLabel(initial.projectName, projectId !== null && getProject(projectId) !== null);
-  const title = `${formatMonthDay(date)} · ${projectLabel ?? moodCopy.dayTitle}`;
+  const title = moodHeading(initial.effectiveDate);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -279,6 +336,28 @@ export function MoodEditor({ date, projectId }: MoodEditorProps) {
         >
           <AppText variant="title2">{moodCopy.question}</AppText>
           <MoodFacePicker value={face} onChange={setFace} />
+          {initial.projectOptions.length > 0 ? (
+            <View style={styles.projectsSection}>
+              <AppText variant="caption" tone="secondary">
+                {moodCopy.linkProjects}
+              </AppText>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.projectChips}
+                keyboardShouldPersistTaps="handled"
+              >
+                {initial.projectOptions.map((option) => (
+                  <Chip
+                    key={option.id}
+                    label={option.checkedIn ? `✓ ${option.label}` : option.label}
+                    selected={projectIds.includes(option.id)}
+                    onPress={() => toggleProject(option.id)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
           <TextField
             value={text}
             onChangeText={(next) => {
@@ -336,4 +415,6 @@ const styles = StyleSheet.create({
   titleRight: { justifyContent: 'flex-end' },
   title: { flex: 1, textAlign: 'center' },
   content: { padding: inset.page, gap: space.lg, paddingTop: space.sm },
+  projectsSection: { gap: space.sm },
+  projectChips: { gap: space.sm, paddingVertical: 2 },
 });

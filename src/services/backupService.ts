@@ -87,6 +87,7 @@ function buildPayload(): Payload {
     reminders: rows('SELECT * FROM reminders'),
     checkins: rows('SELECT * FROM checkins'),
     moods: rows('SELECT * FROM moods'),
+    moodProjects: rows('SELECT * FROM mood_projects'),
     moodPhotos: rows('SELECT * FROM mood_photos'),
     achievements: rows('SELECT * FROM achievement_unlocks'),
     counters: rows('SELECT * FROM counters'),
@@ -206,6 +207,7 @@ function replaceAll(payload: Payload): void {
   db.withTransactionSync(() => {
     db.execSync(`
       DELETE FROM mood_photos;
+      DELETE FROM mood_projects;
       DELETE FROM moods;
       DELETE FROM checkins;
       DELETE FROM reminders;
@@ -221,10 +223,11 @@ function replaceAll(payload: Payload): void {
     insert('project_pauses', ['id', 'project_id', 'start_date', 'end_date'], payload.pauses);
     insert('reminders', ['id', 'project_id', 'time', 'enabled', 'created_at'], payload.reminders);
     insert('checkins', ['id', 'project_id', 'date', 'checked_at', 'note', 'source', 'created_at'], payload.checkins);
+    insert('moods', ['id', 'date', 'face', 'text', 'created_at', 'updated_at'], payload.moods);
     insert(
-      'moods',
-      ['id', 'date', 'project_id', 'project_name_snapshot', 'face', 'text', 'created_at', 'updated_at'],
-      payload.moods,
+      'mood_projects',
+      ['mood_id', 'project_id', 'project_name_snapshot', 'sort_order'],
+      payload.moodProjects ?? [],
     );
     insert('mood_photos', ['id', 'mood_id', 'file_name', 'width', 'height', 'sort_order'], payload.moodPhotos);
     insert('achievement_unlocks', ['achievement_id', 'unlocked_at', 'context_json', 'seen'], payload.achievements);

@@ -4,11 +4,10 @@
 import {
   badgeDisplayName,
   badgesEarnedDuring,
-  canShowProjectMood,
   canShowDayMood,
   groupAchievementUnlocks,
 } from '@/domain/achievement/presentation';
-import { moodMarkerKey, moodMarkerMap, reviewPhotoPicks } from '@/domain/mood';
+import { reviewPhotoPicks } from '@/domain/mood';
 
 const unlock = (id: string, presentation: 'popup' | 'reissue') => ({
   id,
@@ -36,36 +35,13 @@ describe('成就展示', () => {
 });
 
 describe('心情入口', () => {
-  it('项目只有完成后才出现，未来或撤销后已有心情仍可查看', () => {
-    expect(canShowProjectMood({ completed: false, hasMood: false, future: false })).toBe(false);
-    expect(canShowProjectMood({ completed: true, hasMood: false, future: false })).toBe(true);
-    expect(canShowProjectMood({ completed: false, hasMood: true, future: false })).toBe(true);
-    expect(canShowProjectMood({ completed: true, hasMood: false, future: true })).toBe(false);
-  });
-
-  it('当天入口只在完美日或已有当天心情时出现', () => {
-    expect(canShowDayMood({ perfect: false, hasMood: false, future: false })).toBe(false);
-    expect(canShowDayMood({ perfect: true, hasMood: false, future: false })).toBe(true);
-    expect(canShowDayMood({ perfect: false, hasMood: true, future: false })).toBe(true);
-    expect(canShowDayMood({ perfect: true, hasMood: false, future: true })).toBe(false);
+  it('当天入口在非未来日期均可展示，未来不可写', () => {
+    expect(canShowDayMood({ future: false })).toBe(true);
+    expect(canShowDayMood({ future: true })).toBe(false);
   });
 });
 
-describe('打卡记录的心情标记与回顾', () => {
-  const marked = (id: string, date: string, projectId: string | null) => ({ id, date, projectId, photos: [] });
-
-  it('按日期与项目建立标记索引，当天整体心情单独占位', () => {
-    const map = moodMarkerMap([
-      marked('a', '2026-11-22', 'p1'),
-      marked('b', '2026-11-22', null),
-      marked('c', '2026-11-21', 'p2'),
-    ]);
-    expect(map.get(moodMarkerKey('2026-11-22', 'p1'))?.id).toBe('a');
-    expect(map.get(moodMarkerKey('2026-11-22', null))?.id).toBe('b');
-    expect(map.get(moodMarkerKey('2026-11-21', 'p2'))?.id).toBe('c');
-    expect(map.get(moodMarkerKey('2026-11-21', 'p1'))).toBeUndefined();
-  });
-
+describe('回顾照片', () => {
   it('回顾照片按时间先后排列，超过 3 张时均匀取首、中、尾', () => {
     const mood = (id: string, date: string, photos: string[]) => ({ id, date, photos });
     const picks = reviewPhotoPicks([mood('new', '2026-11-22', ['e', 'f']), mood('old', '2026-11-01', ['a', 'b', 'c'])]);

@@ -1,6 +1,6 @@
 /**
  * 心情手账与详情用的标题规则（第 3 期 3-8、3-9）。
- * 编辑页标题"11月22日 · 早睡"、当天整体心情"11月22日 · 这一天"；
+ * 编辑页与详情标题为"11月22日 · 这一天"；
  * 项目被删除后名称快照仍在，界面附加"（已删除的项目）"。
  */
 import { formatMonthDay } from '@/domain/date';
@@ -8,14 +8,13 @@ import type { LocalDate } from '@/domain/types';
 
 import { moodCopy } from '@/copy/phase3';
 
-/** 编辑页与详情的标题：有项目名写项目名，否则写"这一天" */
-export function moodHeading(date: LocalDate, projectName: string | null): string {
-  return `${formatMonthDay(date)} · ${projectName ?? moodCopy.dayTitle}`;
+/** 编辑页与详情的标题 */
+export function moodHeading(date: LocalDate): string {
+  return `${formatMonthDay(date)} · ${moodCopy.dayTitle}`;
 }
 
-/** 项目名展示：项目还在用快照名，已删除时附加提示；当天整体心情没有项目名 */
-export function moodProjectLabel(snapshot: string | null, projectExists: boolean): string | null {
-  if (snapshot === null) return null;
+/** 项目名展示：项目还在用快照名，已删除时附加提示 */
+export function moodProjectLabel(snapshot: string, projectExists: boolean): string {
   return projectExists ? snapshot : `${snapshot}${moodCopy.deletedProject}`;
 }
 

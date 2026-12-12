@@ -47,6 +47,16 @@ export interface ProjectInfoPatch {
   noteEnabled: boolean;
 }
 
+export interface PurgeFailure {
+  id: string;
+  message: string;
+}
+
+export interface PurgeDeletedResult {
+  removed: number;
+  failed: readonly PurgeFailure[];
+}
+
 function groupBy<T extends { project_id: string }>(rows: T[]): Map<string, T[]> {
   const map = new Map<string, T[]>();
   for (const row of rows) {
@@ -261,9 +271,26 @@ export const projectRepo = {
     getDatabase().runSync('UPDATE projects SET deleted_at = NULL WHERE id = ?', [projectId]);
   },
 
-  /** 彻底删除已打标记的项目；记录、规则、暂停、提醒随外键级联删除 */
-  purgeDeleted(): number {
-    return getDatabase().runSync('DELETE FROM projects WHERE deleted_at IS NOT NULL').changes;
+  /**
+   * 彻底删除已打标记的项目；记录、规则、暂停、提醒随外键级联删除。
+   * 逐个项目提交：单个项目的外键动作失败只影响它自己。以前一条 DELETE 打包全部项目，
+   * 一个项目报错就整体回滚，导致其余项目连同打卡记录永远删不掉、启动的 cleanup 阶段永久失败。
+   */
+  purgeDeleted(): PurgeDeletedResult {
+    const db = getDatabase();
+    const rows = db.getAllSync<{ id: string }>(
+      'SELECT id FROM projects WHERE deleted_at IS NOT NULL ORDER BY sort_order',
+    );
+    const failed: PurgeFailure[] = [];
+    let removed = 0;
+    for (const row of rows) {
+      try {
+        removed += db.runSync('DELETE FROM projects WHERE id = ? AND deleted_at IS NOT NULL', [row.id]).changes;
+      } catch (error) {
+        failed.push({ id: row.id, message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return { removed, failed };
   },
 
   /** 按传入顺序重写排序 */

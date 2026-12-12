@@ -99,8 +99,10 @@ export function bootstrap(): BootResult {
     );
     if (!achievementBaseline.ok) return (booted = achievementBaseline.failure);
 
+    // 回收软删除的项目属于尽力而为：失败时项目仍是软删除状态（界面里已不可见），
+    // 下次启动会重试，不能因此阻断自动毕业与提醒重排
     const cleanup = runStartupStage('startup.cleanup', 'cleanup', () => projectService.purgeDeleted());
-    if (!cleanup.ok) return (booted = cleanup.failure);
+    if (!cleanup.ok) log.warn('清理待删项目失败，本次跳过，下次启动重试', cleanup.failure.message);
 
     const autoGraduate = runStartupStage('startup.auto_graduate', 'auto_graduate', () => projectService.autoGraduate());
     if (!autoGraduate.ok) return (booted = autoGraduate.failure);

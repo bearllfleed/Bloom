@@ -181,20 +181,6 @@ describe('启动性能阶段接线', () => {
       nextStage: 'startup.cleanup',
     },
     {
-      label: '清理',
-      reason: 'cleanup',
-      perfStage: 'startup.cleanup',
-      fail: () =>
-        mockPurgeDeleted.mockImplementationOnce(
-          () =>
-            void (() => {
-              throw new Error('清理失败');
-            })(),
-        ),
-      message: '清理失败',
-      nextStage: 'startup.auto_graduate',
-    },
-    {
       label: '自动毕业',
       reason: 'auto_graduate',
       perfStage: 'startup.auto_graduate',
@@ -220,6 +206,20 @@ describe('启动性能阶段接线', () => {
     if (nextStage) expect(mockBegin.mock.calls.map(([stage]) => stage)).not.toContain(nextStage);
     expect(mockLogInfo).not.toHaveBeenCalledWith('启动完成');
     expect(mockLogError).toHaveBeenCalledWith(`启动阶段失败：${reason}`, expect.any(Error));
+  });
+
+  it('清理待删项目失败不阻断启动，自动毕业与提醒照常执行', () => {
+    mockPurgeDeleted.mockImplementationOnce(() => {
+      throw new Error('清理失败');
+    });
+    const { bootstrap } = loadLifecycle();
+
+    // 删不掉的项目仍是软删除状态（界面不可见），下次启动重试；不能因此让 App 停在启动失败页
+    expect(bootstrap()).toEqual({ ok: true });
+    expect(mockAutoGraduate).toHaveBeenCalledTimes(1);
+    expect(mockReminderStart).toHaveBeenCalledTimes(1);
+    expect(mockLogInfo).toHaveBeenCalledWith('启动完成');
+    expect(mockLogError).toHaveBeenCalledWith('启动阶段失败：cleanup', expect.any(Error));
   });
 
   it('同一天普通回前台不再发全量数据失效事件', () => {

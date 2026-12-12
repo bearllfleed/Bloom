@@ -127,17 +127,21 @@ function buildPayload(kind: PerfFixtureKind): BackupPayload<Prefs> {
         }) satisfies CheckinRow,
     ),
   );
-  const moods = days.slice(0, profile.moods).map((date, index) => {
+  const moods = days.slice(0, profile.moods).map((date, index) => ({
+    id: `perf-${kind}-mood-${String(index + 1).padStart(3, '0')}`,
+    date,
+    face: FACES[Math.floor(random() * FACES.length)],
+    text: '',
+    created_at: timestamp(date, 21 * 60),
+    updated_at: timestamp(date, 21 * 60),
+  }));
+  const moodProjects = moods.map((mood, index) => {
     const project = projects[index % projects.length];
     return {
-      id: `perf-${kind}-mood-${String(index + 1).padStart(3, '0')}`,
-      date,
+      mood_id: mood.id,
       project_id: project.id,
-      project_name_snapshot: null,
-      face: FACES[Math.floor(random() * FACES.length)],
-      text: '',
-      created_at: timestamp(date, 21 * 60),
-      updated_at: timestamp(date, 21 * 60),
+      project_name_snapshot: project.name,
+      sort_order: 0,
     };
   });
 
@@ -150,6 +154,7 @@ function buildPayload(kind: PerfFixtureKind): BackupPayload<Prefs> {
     reminders: [],
     checkins,
     moods,
+    moodProjects,
     moodPhotos: [],
     achievements: [],
     counters: [],

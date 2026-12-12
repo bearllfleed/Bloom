@@ -1,9 +1,9 @@
 /**
- * 心情与照片仓储：完整心情查询、(date, projectId|null) UPSERT、照片顺序与级联删除。
- * 项目删除由外键 SET NULL，project_name_snapshot 不随项目改名或删除而丢失。
+ * 心情、关联项目与照片仓储：完整心情查询、按 id 保存、照片与项目关联的事务替换。
+ * mood_projects 对项目使用软引用，项目删除后仍保留 project_name_snapshot。
  */
 import type { LocalDate } from '@/domain/types';
-import type { MoodEntity, MoodFace, MoodPhoto } from '@/domain/mood';
+import type { MoodEntity, MoodFace, MoodPhoto, MoodProjectRef } from '@/domain/mood';
 import { clock } from '@/platform/clock';
 import { newId } from '@/utils/id';
 
@@ -12,12 +12,17 @@ import { getDatabase } from '../db/client';
 interface MoodRow {
   id: string;
   date: LocalDate;
-  project_id: string | null;
-  project_name_snapshot: string | null;
   face: MoodFace | null;
   text: string;
   created_at: number;
   updated_at: number;
+}
+
+interface MoodProjectRow {
+  mood_id: string;
+  project_id: string;
+  project_name_snapshot: string;
+  sort_order: number;
 }
 
 interface PhotoRow {
@@ -30,43 +35,57 @@ interface PhotoRow {
 }
 
 export interface SaveMoodInput {
+  id?: string | null;
   date: LocalDate;
-  projectId: string | null;
-  projectNameSnapshot: string | null;
   face: MoodFace | null;
   text: string;
   photos: readonly MoodPhoto[];
+  projects: readonly MoodProjectRef[];
 }
 
-function toEntity(row: MoodRow, photos: readonly MoodPhoto[]): MoodEntity {
+function toEntity(row: MoodRow, photos: readonly MoodPhoto[], projects: readonly MoodProjectRef[]): MoodEntity {
   return {
     id: row.id,
     date: row.date,
-    projectId: row.project_id,
-    projectNameSnapshot: row.project_name_snapshot,
     face: row.face,
     text: row.text,
+    photos: [...photos],
+    projects: [...projects],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    photos: [...photos],
   };
 }
 
-/** 两次查询取齐，避免每篇心情单独查照片 */
+/** 批量查出照片与关联项目，避免 N+1 查询 */
 function hydrate(rows: readonly MoodRow[]): MoodEntity[] {
   if (rows.length === 0) return [];
   const db = getDatabase();
+  const placeholders = rows.map(() => '?').join(', ');
+  const ids = rows.map((row) => row.id);
+
   const photos = db.getAllSync<PhotoRow>(
-    `SELECT * FROM mood_photos WHERE mood_id IN (${rows.map(() => '?').join(', ')}) ORDER BY mood_id, sort_order`,
-    rows.map((row) => row.id),
+    `SELECT * FROM mood_photos WHERE mood_id IN (${placeholders}) ORDER BY mood_id, sort_order`,
+    ids,
   );
-  const grouped = new Map<string, MoodPhoto[]>();
+  const photoMap = new Map<string, MoodPhoto[]>();
   for (const row of photos) {
-    const list = grouped.get(row.mood_id) ?? [];
+    const list = photoMap.get(row.mood_id) ?? [];
     list.push({ id: row.id, fileName: row.file_name, width: row.width, height: row.height });
-    grouped.set(row.mood_id, list);
+    photoMap.set(row.mood_id, list);
   }
-  return rows.map((row) => toEntity(row, grouped.get(row.id) ?? []));
+
+  const projects = db.getAllSync<MoodProjectRow>(
+    `SELECT * FROM mood_projects WHERE mood_id IN (${placeholders}) ORDER BY mood_id, sort_order`,
+    ids,
+  );
+  const projectMap = new Map<string, MoodProjectRef[]>();
+  for (const row of projects) {
+    const list = projectMap.get(row.mood_id) ?? [];
+    list.push({ projectId: row.project_id, projectNameSnapshot: row.project_name_snapshot });
+    projectMap.set(row.mood_id, list);
+  }
+
+  return rows.map((row) => toEntity(row, photoMap.get(row.id) ?? [], projectMap.get(row.id) ?? []));
 }
 
 function byId(id: string): MoodEntity | null {
@@ -79,20 +98,12 @@ export const moodRepo = {
     return byId(id);
   },
 
-  getFor(date: LocalDate, projectId: string | null): MoodEntity | null {
-    const row = getDatabase().getFirstSync<MoodRow>('SELECT * FROM moods WHERE date = ? AND project_id IS ?', [
-      date,
-      projectId,
-    ]);
-    return row ? hydrate([row])[0] : null;
-  },
-
-  /** 手账按日期倒序；同一天当天心情在前，其余按更新时间倒序 */
+  /** 手账按日期倒序；同日按最近更新倒序 */
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
     const where = filter.hasPhotos ? 'WHERE EXISTS (SELECT 1 FROM mood_photos p WHERE p.mood_id = moods.id)' : '';
     return hydrate(
       getDatabase().getAllSync<MoodRow>(
-        `SELECT * FROM moods ${where} ORDER BY date DESC, project_id IS NOT NULL, updated_at DESC, id`,
+        `SELECT * FROM moods ${where} ORDER BY date DESC, updated_at DESC, created_at DESC, id`,
       ),
     );
   },
@@ -104,7 +115,10 @@ export const moodRepo = {
   listForProject(projectId: string): MoodEntity[] {
     return hydrate(
       getDatabase().getAllSync<MoodRow>(
-        'SELECT * FROM moods WHERE project_id = ? ORDER BY date DESC, updated_at DESC',
+        `SELECT m.* FROM moods m
+         INNER JOIN mood_projects mp ON mp.mood_id = m.id
+         WHERE mp.project_id = ?
+         ORDER BY m.date DESC, m.updated_at DESC, m.created_at DESC, m.id`,
         [projectId],
       ),
     );
@@ -113,34 +127,49 @@ export const moodRepo = {
   listForDate(date: LocalDate): MoodEntity[] {
     return hydrate(
       getDatabase().getAllSync<MoodRow>(
-        'SELECT * FROM moods WHERE date = ? ORDER BY project_id IS NOT NULL, updated_at DESC, id',
+        'SELECT * FROM moods WHERE date = ? ORDER BY created_at DESC, updated_at DESC, id',
         [date],
       ),
     );
   },
 
-  /** 心情与整组照片一个事务；再次保存同一天同一项目时沿用原 id 与创建时间 */
+  /** 心情、关联项目与整组照片一个事务；传入已存在 id 时沿用原创建时间 */
   save(input: SaveMoodInput): MoodEntity {
     const db = getDatabase();
-    const existing = this.getFor(input.date, input.projectId);
-    const id = existing?.id ?? newId();
+    const existing = input.id ? byId(input.id) : null;
+    const id = existing?.id ?? input.id ?? newId();
     const now = clock.now();
     db.withTransactionSync(() => {
       if (existing) {
-        db.runSync(`UPDATE moods SET project_name_snapshot = ?, face = ?, text = ?, updated_at = ? WHERE id = ?`, [
-          input.projectNameSnapshot,
+        db.runSync('UPDATE moods SET face = ?, text = ?, updated_at = ? WHERE id = ?', [
           input.face,
           input.text,
           now,
           id,
         ]);
       } else {
+        db.runSync('INSERT INTO moods (id, date, face, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', [
+          id,
+          input.date,
+          input.face,
+          input.text,
+          now,
+          now,
+        ]);
+      }
+
+      db.runSync('DELETE FROM mood_projects WHERE mood_id = ?', [id]);
+      const seenProjects = new Set<string>();
+      let projectOrder = 0;
+      for (const project of input.projects) {
+        if (seenProjects.has(project.projectId)) continue;
+        seenProjects.add(project.projectId);
         db.runSync(
-          `INSERT INTO moods (id, date, project_id, project_name_snapshot, face, text, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [id, input.date, input.projectId, input.projectNameSnapshot, input.face, input.text, now, now],
+          'INSERT INTO mood_projects (mood_id, project_id, project_name_snapshot, sort_order) VALUES (?, ?, ?, ?)',
+          [id, project.projectId, project.projectNameSnapshot, projectOrder++],
         );
       }
+
       // 备份或旧实现可能留下重复照片 id；替换整组时不能因主键冲突留下半组数据
       const current = existing?.photos.map((photo) => photo.id) ?? [];
       const obsolete = input.photos.filter((photo) => !current.includes(photo.id));

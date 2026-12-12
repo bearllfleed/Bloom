@@ -186,8 +186,10 @@ export const projectService = {
       clearTimeout(purgeTimer);
       purgeTimer = null;
     }
-    const removed = projectRepo.purgeDeleted();
+    const { removed, failed } = projectRepo.purgeDeleted();
     if (removed > 0) log.info(`彻底删除了 ${removed} 个项目`);
+    // 软删除的项目在所有查询里都被过滤掉，删不掉只是留下不可见的垃圾，下次启动还会重试
+    for (const failure of failed) log.warn(`彻底删除项目 ${failure.id} 失败，下次重试`, failure.message);
   },
 
   reorder(projectIds: readonly string[]): void {

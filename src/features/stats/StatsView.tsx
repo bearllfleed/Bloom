@@ -9,9 +9,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMonth, weekdayChar } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { statsCopy } from '@/copy/phase2';
+import { moodCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
-import { assignDayMoods } from '@/features/today/moodAssignments';
+import { MoodFaceIcon } from '@/features/mood/MoodFace';
+import { readMoodPath } from '@/features/mood/links';
 import { TodayCard } from '@/features/today/TodayCard';
 import { getDayView } from '@/services/queries';
 import { moodService } from '@/services/moodService';
@@ -46,23 +48,45 @@ function percent(rate: number | null): string {
 }
 
 function openDay(date: LocalDate) {
-  overlay.openSheet(() => <DayList date={date} />);
+  overlay.openSheet((close) => <DayList date={date} onClose={close} />);
 }
 
-function DayList({ date }: { date: LocalDate }) {
+function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
+  const router = useRouter();
+  const { colors } = useTheme();
   const view = useLiveQuery(() => getDayView(date), [date], ['projects', 'checkins', 'clock']);
-  const moods = useLiveQuery(() => assignDayMoods(moodService.listForDate(date)), [date], ['moods']);
+  const dayMoods = useLiveQuery(() => moodService.listForDate(date), [date], ['moods']);
   return (
     <View style={styles.dayList}>
       <AppText variant="title3">{formatMonthDay(date)}</AppText>
+      {dayMoods.map((mood) => {
+        const projectSummary = mood.projects.map((p) => p.projectNameSnapshot).join(' · ');
+        const headline = mood.text || projectSummary || (mood.face ? moodCopy.faces[mood.face] : moodCopy.dayRead);
+        return (
+          <Pressable
+            key={mood.id}
+            accessibilityRole="button"
+            accessibilityLabel={moodCopy.dayRead}
+            onPress={() => {
+              onClose();
+              router.push(readMoodPath(mood.id));
+            }}
+            style={[styles.dayMoodRow, { backgroundColor: colors.background }]}
+          >
+            {mood.face ? (
+              <MoodFaceIcon face={mood.face} size={20} />
+            ) : (
+              <Icon name="cloud" size={16} color={colors.textMuted} />
+            )}
+            <AppText variant="callout" numberOfLines={1} style={styles.dayMoodText}>
+              {headline}
+            </AppText>
+            <Icon name="chevron-right" size={16} color={colors.textMuted} />
+          </Pressable>
+        );
+      })}
       {view.items.map((item) => (
-        <TodayCard
-          key={item.project.id}
-          item={item}
-          date={date}
-          today={view.today}
-          mood={moods.projectMoods.get(item.project.id) ?? null}
-        />
+        <TodayCard key={item.project.id} item={item} date={date} today={view.today} />
       ))}
       {view.items.length === 0 ? (
         <AppText variant="callout" tone="muted">
@@ -502,4 +526,13 @@ const styles = StyleSheet.create({
   track: { height: 6, borderRadius: radius.small, backgroundColor: '#F5EEF1', overflow: 'hidden' },
   fill: { height: 6, borderRadius: radius.small },
   dayList: { gap: space.sm, paddingBottom: space.md },
+  dayMoodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.small,
+  },
+  dayMoodText: { flex: 1 },
 });

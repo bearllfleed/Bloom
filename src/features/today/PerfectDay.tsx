@@ -98,7 +98,7 @@ function Banner({ onClose }: { onClose: () => void }) {
   const writeMood = () => {
     haptics.light();
     onClose();
-    router.push(writeMoodPath(clock.today(), null));
+    router.push(writeMoodPath(clock.today()));
   };
   return (
     <GestureDetector gesture={pan}>

@@ -39,15 +39,15 @@ describe('心情编辑', () => {
     expect(canSaveMood({ face: 'happy', text: '记一笔', photoCount: 6 })).toBe(false);
   });
 
-  it('同一天同一项目有独立草稿，当天心情不与项目心情冲突', () => {
-    expect(moodDraftKey('2026-11-22', 'p1')).toBe(moodDraftKey('2026-11-22', 'p1'));
-    expect(moodDraftKey('2026-11-22', 'p1')).not.toBe(moodDraftKey('2026-11-22', 'p2'));
-    expect(moodDraftKey('2026-11-22', 'p1')).not.toBe(moodDraftKey('2026-11-23', 'p1'));
-    expect(moodDraftKey('2026-11-22', null)).not.toBe(moodDraftKey('2026-11-22', 'p1'));
+  it('新建与编辑各自拥有独立草稿键，按日期和心情 id 区分', () => {
+    expect(moodDraftKey('2026-11-22', 'm1')).toBe(moodDraftKey('2026-11-22', 'm1'));
+    expect(moodDraftKey('2026-11-22', 'm1')).not.toBe(moodDraftKey('2026-11-22', 'm2'));
+    expect(moodDraftKey('2026-11-22', 'm1')).not.toBe(moodDraftKey('2026-11-23', 'm1'));
+    expect(moodDraftKey('2026-11-22', null)).not.toBe(moodDraftKey('2026-11-22', 'm1'));
     expect(moodDraftKey('2026-11-22', null)).toBe(moodDraftKey('2026-11-22', null));
   });
 
-  it('编辑变更比较规范化文字和照片顺序', () => {
+  it('编辑变更比较规范化文字、照片顺序以及关联项目集合', () => {
     const saved = {
       face: 'happy' as const,
       text: '今天很好',
@@ -55,15 +55,37 @@ describe('心情编辑', () => {
         { id: 'a', fileName: 'a.jpg', width: 100, height: 100 },
         { id: 'b', fileName: 'b.jpg', width: 100, height: 100 },
       ],
+      projectIds: ['p1', 'p2'],
     };
-    expect(hasMoodChanged(saved, { face: 'happy', text: ' 今天很好\r\n', photos: saved.photos })).toBe(false);
-    expect(hasMoodChanged(saved, { face: 'calm', text: '今天很好', photos: saved.photos })).toBe(true);
-    expect(hasMoodChanged(saved, { face: 'happy', text: '改一下', photos: saved.photos })).toBe(true);
-    expect(hasMoodChanged(saved, { face: 'happy', text: '今天很好', photos: [saved.photos[1], saved.photos[0]] })).toBe(
+    expect(
+      hasMoodChanged(saved, { face: 'happy', text: ' 今天很好\r\n', photos: saved.photos, projectIds: ['p2', 'p1'] }),
+    ).toBe(false);
+    expect(
+      hasMoodChanged(saved, { face: 'calm', text: '今天很好', photos: saved.photos, projectIds: saved.projectIds }),
+    ).toBe(true);
+    expect(
+      hasMoodChanged(saved, { face: 'happy', text: '改一下', photos: saved.photos, projectIds: saved.projectIds }),
+    ).toBe(true);
+    expect(
+      hasMoodChanged(saved, {
+        face: 'happy',
+        text: '今天很好',
+        photos: [saved.photos[1], saved.photos[0]],
+        projectIds: saved.projectIds,
+      }),
+    ).toBe(true);
+    expect(
+      hasMoodChanged(saved, {
+        face: 'happy',
+        text: '今天很好',
+        photos: [saved.photos[0]],
+        projectIds: saved.projectIds,
+      }),
+    ).toBe(true);
+    expect(hasMoodChanged(saved, { face: 'happy', text: '今天很好', photos: saved.photos, projectIds: ['p1'] })).toBe(
       true,
     );
-    expect(hasMoodChanged(saved, { face: 'happy', text: '今天很好', photos: [saved.photos[0]] })).toBe(true);
-    expect(hasMoodChanged(null, { face: null, text: '  ', photos: [] })).toBe(false);
+    expect(hasMoodChanged(null, { face: null, text: '  ', photos: [], projectIds: ['p1'] })).toBe(false);
   });
 
   it('编辑草稿每两秒与退到后台时保存，保存或明确放弃时清理', () => {

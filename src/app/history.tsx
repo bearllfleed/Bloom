@@ -1,8 +1,7 @@
 /**
  * 打卡记录（第 1 期 1-7）：项目筛选芯片 + 按月分段（月份标题吸顶）。
  * 按归属日期倒序、同一天按实际时间倒序；首次加载最近 3 个月，滚到底再加载。
- * 左滑删除（5 秒撤销）；点一行打开记录详情。
- * 第 3 期 3-10：有心情的记录行右侧出现迷你表情，点击进入心情详情。
+ * 左滑删除（5 秒撤销）；点一行打开记录详情；当天有心情时在日期卡片底部展示，点击进入详情。
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -10,9 +9,8 @@ import { Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatYearMonth, weekdayLabel } from '@/domain/date';
-import { moodMarkerKey, moodMarkerMap } from '@/domain/mood';
 import type { MoodEntity } from '@/domain/mood';
-import type { ProjectEntity } from '@/domain/types';
+import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { historyCopy } from '@/copy/project';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
@@ -34,36 +32,26 @@ import { inset, radius, space } from '@/ui/tokens';
 
 const PAGE_MONTHS = 3;
 
-/** 记录行上的迷你心情标记：有表情画表情，只有文字或照片时画一小朵云 */
-function MoodMark({ mood }: { mood: MoodEntity }) {
-  const router = useRouter();
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={moodCopy.read}
-      hitSlop={8}
-      onPress={() => router.push(readMoodPath(mood.id))}
-      style={styles.moodMark}
-    >
-      {mood.face ? (
-        <MoodFaceIcon face={mood.face} size={20} />
-      ) : (
-        <Icon name="cloud" size={16} color={colors.textMuted} />
-      )}
-    </Pressable>
-  );
+function groupMoodsByDate(moods: readonly MoodEntity[]): Map<LocalDate, MoodEntity[]> {
+  const map = new Map<LocalDate, MoodEntity[]>();
+  for (const mood of moods) {
+    const list = map.get(mood.date) ?? [];
+    list.push(mood);
+    map.set(mood.date, list);
+  }
+  return map;
 }
 
 function DayGroup({
   day,
   projects,
-  moods,
+  dayMoods,
 }: {
   day: HistoryDay;
   projects: Map<string, ProjectEntity>;
-  moods: Map<string, MoodEntity>;
+  dayMoods: readonly MoodEntity[];
 }) {
+  const router = useRouter();
   const { colors } = useTheme();
   return (
     <View style={[styles.day, { backgroundColor: colors.card, borderBottomColor: colors.cardEdge }]}>
@@ -77,7 +65,6 @@ function DayGroup({
         {day.records.map((record, index) => {
           const project = projects.get(record.projectId);
           if (!project) return null;
-          const mood = moods.get(moodMarkerKey(record.date, record.projectId));
           return (
             <SwipeToDelete key={record.id} label={historyCopy.delete} onDelete={() => deleteRecordWithUndo(record.id)}>
               <Pressable
@@ -97,7 +84,6 @@ function DayGroup({
                   <AppText variant="numberS" tone="secondary">
                     {recordTimeLabel(record)}
                   </AppText>
-                  {mood ? <MoodMark mood={mood} /> : null}
                 </View>
                 {record.note ? (
                   <AppText variant="caption" tone="secondary" numberOfLines={1} style={styles.recordNote}>
@@ -106,6 +92,29 @@ function DayGroup({
                 ) : null}
               </Pressable>
             </SwipeToDelete>
+          );
+        })}
+        {dayMoods.map((mood) => {
+          const projectSummary = mood.projects.map((p) => p.projectNameSnapshot).join(' · ');
+          const summary = mood.text || projectSummary || (mood.face ? moodCopy.faces[mood.face] : moodCopy.read);
+          return (
+            <Pressable
+              key={mood.id}
+              accessibilityRole="button"
+              accessibilityLabel={moodCopy.read}
+              onPress={() => router.push(readMoodPath(mood.id))}
+              style={[styles.moodRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline }]}
+            >
+              {mood.face ? (
+                <MoodFaceIcon face={mood.face} size={20} />
+              ) : (
+                <Icon name="cloud" size={16} color={colors.textMuted} />
+              )}
+              <AppText variant="caption" tone="secondary" numberOfLines={1} style={styles.recordName}>
+                {summary}
+              </AppText>
+              <Icon name="chevron-right" size={14} color={colors.textMuted} />
+            </Pressable>
           );
         })}
       </View>
@@ -124,8 +133,8 @@ export default function HistoryScreen() {
   const projects = useLiveQuery(listProjects, [], ['projects']);
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const months = useLiveQuery(() => getHistoryMonths(filter), [filter], ['projects', 'checkins']);
-  // 记录列表一次取出心情索引，不为每一行单独查库
-  const moodIndex = useLiveQuery(() => moodMarkerMap(moodService.list()), [], ['moods']);
+  // 一次按日分组全部心情，不为每一天单独查库
+  const moodsByDate = useLiveQuery(() => groupMoodsByDate(moodService.list()), [], ['moods']);
   const sections = useLiveQuery(
     () =>
       months.slice(0, loaded).map((m) => ({
@@ -166,7 +175,12 @@ export default function HistoryScreen() {
             </AppText>
           </View>
         )}
-        renderItem={({ item }) => <DayGroup day={item} projects={projectMap} moods={moodIndex} />}
+        renderItem={({ item }) => {
+          const rawMoods = moodsByDate.get(item.date) ?? [];
+          const dayMoods =
+            filter === null ? rawMoods : rawMoods.filter((m) => m.projects.some((p) => p.projectId === filter));
+          return <DayGroup day={item} projects={projectMap} dayMoods={dayMoods} />;
+        }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
           filter === null ? (
@@ -202,5 +216,11 @@ const styles = StyleSheet.create({
   recordMain: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   recordName: { flex: 1 },
   recordNote: { marginLeft: 38 },
-  moodMark: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  moodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: 10,
+    paddingRight: inset.card,
+  },
 });

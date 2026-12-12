@@ -1,7 +1,7 @@
 /**
- * 今日页（第 1 期 1-2）：顶栏 + 月/周日历 + 选中日期的项目列表。
+ * 今日页（第 1 期 1-2）：顶栏 + 月/周日历 + 当天心情入口 + 选中日期的项目列表。
  * 选中过去的日期打卡就是补卡，不弹任何提示；未来日期只能看不能打。
- * 第 3 期 3-7：列表标题行右侧在完美日或已有当天心情时出现 20pt 小云朵。
+ * 心情以当天为单位（可关联多个项目）：未写时在标题行右侧提示"记心情"，已有心情时在下方轻卡片展示并支持右上角 + 再记一条。
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -17,9 +17,9 @@ import { listTitle } from '@/copy/today';
 import { moodCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath, writeMoodPath } from '@/features/mood/links';
 import { Calendar } from '@/features/today/Calendar';
-import { assignDayMoods } from '@/features/today/moodAssignments';
 import { usePlanted } from '@/features/today/celebration';
 import { PerfectDayLayer } from '@/features/today/PerfectDay';
 import { TodayCard } from '@/features/today/TodayCard';
@@ -35,35 +35,91 @@ import { Icon } from '@/ui/icons/Icon';
 import type { DuoduoMood } from '@/ui/illustrations/Duoduo';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space, spring } from '@/ui/tokens';
+import { inset, radius, space, spring } from '@/ui/tokens';
 
-/** 列表标题行右侧的当天心情入口：完美日或当天已有心情时才出现 */
-function DayMoodEntry({
-  date,
-  today,
-  perfect,
-  dayMood,
-  hasAnyMood,
-}: {
-  date: string;
-  today: string;
-  perfect: boolean;
-  dayMood: MoodEntity | null;
-  hasAnyMood: boolean;
-}) {
+/** 标题行右侧的心情操作：当天 0 篇时显示"记心情"胶囊，已有心情时显示轻量的 + 按钮 */
+function DayMoodAction({ date, future, hasMood }: { date: string; future: boolean; hasMood: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
-  const show = canShowDayMood({ perfect, hasMood: hasAnyMood, future: date > today });
-  if (!show) return null;
+  if (!canShowDayMood({ future })) return null;
+  if (hasMood) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={moodCopy.addMore}
+        hitSlop={10}
+        onPress={() => router.push(writeMoodPath(date))}
+        style={[styles.addMoodBtn, { backgroundColor: colors.card, borderColor: colors.hairline }]}
+      >
+        <Icon name="plus" size={14} color={colors.textSecondary} />
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={dayMood ? moodCopy.dayRead : moodCopy.dayWrite}
-      hitSlop={12}
-      onPress={() => router.push(dayMood ? readMoodPath(dayMood.id) : writeMoodPath(date, null))}
+      accessibilityLabel={moodCopy.dayWrite}
+      hitSlop={8}
+      onPress={() => router.push(writeMoodPath(date))}
+      style={[styles.writeMoodPill, { backgroundColor: colors.card, borderColor: colors.hairline }]}
     >
-      <Icon name="cloud" size={20} color={colors.textMuted} />
+      <Icon name="cloud" size={14} color={colors.textMuted} />
+      <AppText variant="caption" tone="secondary">
+        {moodCopy.writeShort}
+      </AppText>
     </Pressable>
+  );
+}
+
+/** 当天已写心情的轻卡片展示 */
+function DayMoodList({ moods }: { moods: readonly MoodEntity[] }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  if (moods.length === 0) return null;
+  return (
+    <View style={[styles.moodCard, { backgroundColor: colors.card, borderBottomColor: colors.cardEdge }]}>
+      {moods.map((item, index) => {
+        const projectSummary = item.projects.map((p) => p.projectNameSnapshot).join(' · ');
+        const headline = item.text || projectSummary || (item.face ? moodCopy.faces[item.face] : moodCopy.dayRead);
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={moodCopy.dayRead}
+            onPress={() => router.push(readMoodPath(item.id))}
+            style={[
+              styles.moodRow,
+              index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+            ]}
+          >
+            {item.face ? (
+              <MoodFaceIcon face={item.face} size={22} />
+            ) : (
+              <Icon name="cloud" size={18} color={colors.textMuted} />
+            )}
+            <View style={styles.moodTextCol}>
+              <AppText variant="callout" numberOfLines={1}>
+                {headline}
+              </AppText>
+              {item.text && projectSummary ? (
+                <AppText variant="caption" tone="muted" numberOfLines={1}>
+                  {projectSummary}
+                </AppText>
+              ) : null}
+            </View>
+            {item.photos.length > 0 ? (
+              <View style={styles.photoCount}>
+                <Icon name="photo" size={13} color={colors.textMuted} />
+                <AppText variant="caption" tone="muted">
+                  {item.photos.length}
+                </AppText>
+              </View>
+            ) : null}
+            <Icon name="chevron-right" size={16} color={colors.textMuted} />
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -91,7 +147,7 @@ export default function TodayScreen() {
     ['projects', 'checkins', 'clock'],
   );
   const bounds = useLiveQuery(getCalendarBounds, [], ['projects', 'clock']);
-  const moods = useLiveQuery(() => assignDayMoods(moodService.listForDate(selected)), [selected], ['moods']);
+  const dayMoods = useLiveQuery(() => moodService.listForDate(selected), [selected], ['moods']);
   const startTodayTrace = useCommitPerfTrace('interaction.today', selected);
 
   const noProjects = view.empty === 'noProjects';
@@ -133,16 +189,21 @@ export default function TodayScreen() {
           ? 'cheer'
           : 'expectant';
 
-  const title = listTitle({
-    date: selected,
-    today: view.today,
-    yesterday: addDays(view.today, -1),
-    dateLabel: formatMonthDayWeekday(selected),
-    completed: view.overview.completed,
-    planned: view.overview.planned,
-    visibleCount: view.items.length,
-    perfect: view.overview.isPerfect,
-  });
+  const future = selected > view.today;
+  const title =
+    view.items.length > 0
+      ? listTitle({
+          date: selected,
+          today: view.today,
+          yesterday: addDays(view.today, -1),
+          dateLabel: formatMonthDayWeekday(selected),
+          completed: view.overview.completed,
+          planned: view.overview.planned,
+          visibleCount: view.items.length,
+          perfect: view.overview.isPerfect,
+        })
+      : formatMonthDayWeekday(selected);
+  const showTitleRow = view.items.length > 0 || !future;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -170,25 +231,20 @@ export default function TodayScreen() {
           }}
         />
         <View style={styles.list}>
-          {view.items.length > 0 ? (
+          {showTitleRow ? (
             <View style={styles.titleRow}>
               <AppText
                 variant="callout"
-                tone={view.overview.isPerfect ? 'link' : 'secondary'}
+                tone={view.overview.isPerfect && view.items.length > 0 ? 'link' : 'secondary'}
                 style={styles.title}
                 numberOfLines={1}
               >
                 {title}
               </AppText>
-              <DayMoodEntry
-                date={selected}
-                today={view.today}
-                perfect={view.overview.isPerfect}
-                dayMood={moods.dayMood}
-                hasAnyMood={moods.hasAnyMood}
-              />
+              <DayMoodAction date={selected} future={future} hasMood={dayMoods.length > 0} />
             </View>
           ) : null}
+          {!future ? <DayMoodList moods={dayMoods} /> : null}
           {view.items.map((item) => (
             <Animated.View
               key={item.project.id}
@@ -208,7 +264,6 @@ export default function TodayScreen() {
                 item={item}
                 date={selected}
                 today={view.today}
-                mood={moods.projectMoods.get(item.project.id) ?? null}
                 pulseToken={focusId === item.project.id ? focusToken : 0}
               />
             </Animated.View>
@@ -225,6 +280,38 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: space.giant * 2 },
   list: { paddingHorizontal: inset.page, gap: inset.cardGap, marginTop: space.sm },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   title: { marginLeft: 4, flexShrink: 1 },
+  writeMoodPill: {
+    height: 28,
+    borderRadius: radius.pill(28),
+    borderWidth: 1,
+    paddingHorizontal: space.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  addMoodBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moodCard: {
+    borderRadius: radius.card,
+    borderBottomWidth: 3,
+    overflow: 'hidden',
+  },
+  moodRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: inset.card,
+    paddingVertical: space.sm,
+  },
+  moodTextCol: { flex: 1, gap: 2 },
+  photoCount: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 });

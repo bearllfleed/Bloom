@@ -8,7 +8,7 @@ describe('数据版本域映射', () => {
     [{ type: 'checkinChanged', projectId: 'p1', date: '2026-11-22' }, ['checkins', 'achievements']],
     [{ type: 'projectChanged', projectId: 'p1' }, ['projects', 'achievements']],
     [{ type: 'projectsChanged' }, ['projects', 'achievements']],
-    [{ type: 'moodChanged', date: '2026-11-22', projectId: 'p1' }, ['moods', 'achievements']],
+    [{ type: 'moodChanged', date: '2026-11-22', moodId: 'm1' }, ['moods', 'achievements']],
     [{ type: 'achievementChanged' }, ['achievements']],
     [{ type: 'backupChanged' }, ['backup']],
   ] as const)('$type 只更新相关域', (event, expected) => {

@@ -1,12 +1,12 @@
 /**
  * 心情手账（第 3 期 3-9）：入口在"我的"。
- * - 顶部"全部 / 只看有照片"，月份标题吸顶；
+ * - 顶部"全部 / 只看有照片"，月份标题吸顶，右上角支持直接记一篇今天的心情；
  * - 每篇是便签卡片，奇偶交替 ±1° 微旋转，带一段和纸胶带；正文最多 3 行；
- * - 照片最多显示 3 张缩略图，多出的写 +N；
+ * - 照片最多显示 3 张缩略图，多出的写 +N；关联项目以胶囊展示；
  * - 空状态：朵朵趴着写日记 + 一句引导。
  */
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Image, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,18 +14,22 @@ import { formatMonthDayWeekday, formatYearMonth } from '@/domain/date';
 import { journalMonths, type MoodEntity } from '@/domain/mood';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { clock } from '@/platform/clock';
 import { media } from '@/platform/media';
 import { moodService } from '@/services/moodService';
+import { listProjects } from '@/services/queries';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
-import { TopBar } from '@/ui/components/TopBar';
+import { RoundIconButton, TopBar } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
-import { journalMonthTitle, moodProjectLabel } from './heading';
+import { journalMonthTitle } from './heading';
+import { readMoodPath, writeMoodPath } from './links';
 import { MoodFaceIcon } from './MoodFace';
+import { MoodProjectTags } from './MoodProjectTags';
 
 type Filter = 'all' | 'photos';
 
@@ -37,9 +41,18 @@ const FILTERS: readonly { value: Filter; label: string }[] = [
 const THUMB = 44;
 
 /** 便签卡片，奇偶交替微旋转；照片最多 3 张 +N */
-function MoodNote({ index, mood, onPress }: { index: number; mood: MoodEntity; onPress: () => void }) {
+function MoodNote({
+  index,
+  mood,
+  liveProjectIds,
+  onPress,
+}: {
+  index: number;
+  mood: MoodEntity;
+  liveProjectIds: ReadonlySet<string>;
+  onPress: () => void;
+}) {
   const { colors } = useTheme();
-  const projectLabel = moodProjectLabel(mood.projectNameSnapshot, mood.projectId !== null);
   const extra = mood.photos.length - 3;
   return (
     <View style={[styles.noteWrap, { transform: [{ rotate: index % 2 === 0 ? '-1deg' : '1deg' }] }]}>
@@ -56,7 +69,7 @@ function MoodNote({ index, mood, onPress }: { index: number; mood: MoodEntity; o
         <View style={styles.noteHead}>
           {mood.face ? <MoodFaceIcon face={mood.face} size={28} /> : null}
           <AppText variant="callout" tone="secondary" numberOfLines={1} style={styles.flex}>
-            {`${formatMonthDayWeekday(mood.date)}${projectLabel ? ` · ${projectLabel}` : ''}`}
+            {formatMonthDayWeekday(mood.date)}
           </AppText>
         </View>
         {mood.text ? (
@@ -64,6 +77,7 @@ function MoodNote({ index, mood, onPress }: { index: number; mood: MoodEntity; o
             {mood.text}
           </AppText>
         ) : null}
+        <MoodProjectTags projects={mood.projects} liveProjectIds={liveProjectIds} />
         {mood.photos.length > 0 ? (
           <View style={styles.photos}>
             {mood.photos.slice(0, 3).map((photo) => (
@@ -94,11 +108,23 @@ export function MoodJournal() {
   const { colors } = useTheme();
   const [filter, setFilter] = useState<Filter>('all');
   const moods = useLiveQuery(() => moodService.list({ hasPhotos: filter === 'photos' }), [filter], ['moods']);
+  const projects = useLiveQuery(listProjects, [], ['projects']);
+  const liveProjectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
   const groups = journalMonths(moods);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <TopBar title={moodCopy.title} onBack={() => router.back()} />
+      <TopBar
+        title={moodCopy.title}
+        onBack={() => router.back()}
+        right={
+          <RoundIconButton
+            icon="plus"
+            label={moodCopy.dayWrite}
+            onPress={() => router.push(writeMoodPath(clock.today()))}
+          />
+        }
+      />
       <DotPaper>
         <View style={styles.filter}>
           <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
@@ -123,7 +149,8 @@ export function MoodJournal() {
             <MoodNote
               index={index}
               mood={item}
-              onPress={() => router.push({ pathname: '/mood/[id]', params: { id: item.id } })}
+              liveProjectIds={liveProjectIds}
+              onPress={() => router.push(readMoodPath(item.id))}
             />
           )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
