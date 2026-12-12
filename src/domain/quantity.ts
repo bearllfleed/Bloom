@@ -6,6 +6,7 @@ export function parseValue(raw: string, precision: number) {
   return result > 0 ? result : null;
 }
 export function formatValue(value: number, measure: Measurement) {
+  if (measure.mode === 'duration') return String(Number((value / 60).toFixed(2)));
   const digits = measure.precision;
   const text = String(value).padStart(digits + 1, '0');
   return digits ? text.slice(0, -digits) + '.' + text.slice(-digits) : text;

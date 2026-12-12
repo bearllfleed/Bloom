@@ -419,7 +419,7 @@ export function ProjectForm({
             <ListRow
               icon="repeat"
               label="记录方式"
-              value={draft.rule.measure ? '数值' : '次数'}
+              value={draft.rule.measure?.mode === 'duration' ? '时长' : draft.rule.measure ? '数值' : '次数'}
               disabled={graduated}
               onPress={() =>
                 overlay.openSheet((close) => (
@@ -440,6 +440,36 @@ export function ProjectForm({
                       onPress={() => {
                         close();
                         openMeasurement();
+                      }}
+                    />
+                    <CandyButton
+                      label="时长 · 按分钟或专注计时"
+                      disabled={mode === 'edit' && initial.rule.measure?.mode !== 'duration'}
+                      variant="secondary"
+                      onPress={() => {
+                        close();
+                        overlay.openSheet((closeDuration) => (
+                          <MeasurementSheet
+                            draft={
+                              draft.rule.measure?.mode === 'duration'
+                                ? draft
+                                : {
+                                    ...draft,
+                                    unit: '分钟',
+                                    rule: {
+                                      kind: 'daily',
+                                      timesPerDay: 1800,
+                                      measure: { mode: 'duration', precision: 0 },
+                                    },
+                                  }
+                            }
+                            locked={mode === 'edit'}
+                            save={(patch) => {
+                              set(patch);
+                              closeDuration();
+                            }}
+                          />
+                        ));
                       }}
                     />
                   </View>

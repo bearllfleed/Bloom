@@ -151,7 +151,7 @@ export const checkinService = {
 
   updateValue(id: string, value: number): boolean {
     const previous = checkinRepo.getById(id);
-    if (!previous || !Number.isSafeInteger(value) || value < 1 || value > 99999999) return false;
+    if (!previous || previous.sessionId || !Number.isSafeInteger(value) || value < 1 || value > 99999999) return false;
     const project = projectEntities().find((entity) => entity.id === previous.projectId);
     if (!project || !ruleOn(project.ruleVersions, previous.date).measure) return false;
     const total = checkinRepo.dailyCounts(previous.projectId, previous.date, previous.date).get(previous.date) ?? 0;

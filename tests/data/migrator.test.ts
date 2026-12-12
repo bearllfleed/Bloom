@@ -43,12 +43,13 @@ describe('数据库迁移', () => {
     const db = nodeDatabase();
     const backup = jest.fn();
     const result = runMigrations(db, MIGRATIONS, backup);
-    expect(result).toMatchObject({ fromVersion: 0, toVersion: 2, applied: [1, 2] });
+    expect(result).toMatchObject({ fromVersion: 0, toVersion: 3, applied: [1, 2, 3] });
     expect(backup).not.toHaveBeenCalled();
     expect(tableNames(db.raw)).toEqual([
       'achievement_unlocks',
       'checkins',
       'counters',
+      'focus_sessions',
       'meta',
       'mood_photos',
       'mood_projects',

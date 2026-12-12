@@ -98,6 +98,12 @@ export const moodRepo = {
     return byId(id);
   },
 
+  reviewRows(from: string, to: string) {
+    return getDatabase().getAllSync<Pick<MoodRow, 'id' | 'date' | 'face'>>(
+      'SELECT id,date,face FROM moods WHERE date BETWEEN ? AND ? ORDER BY date',
+      [from, to],
+    );
+  },
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
     const where = filter.hasPhotos ? 'WHERE EXISTS (SELECT 1 FROM mood_photos p WHERE p.mood_id = moods.id)' : '';
     return hydrate(getDatabase().getAllSync<MoodRow>(`SELECT * FROM moods ${where} ORDER BY date DESC`));

@@ -87,7 +87,11 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  if (measure) {
+                  if (record.sessionId) {
+                    overlay.toast('计时来源请从专注日志管理');
+                    return;
+                  }
+                  if (measure && !record.sessionId) {
                     close();
                     openAmount({
                       project,

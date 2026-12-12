@@ -3,6 +3,7 @@
  * 负责前后台切换（自动毕业、跨天刷新、彻底删除撤销期内的项目）和升级后的更新说明。
  * 启动失败时展示"数据升级没有成功"，可导出诊断日志。
  */
+import { focusLink } from '@/features/detail/focusLink';
 import { Inter_500Medium, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
@@ -38,6 +39,7 @@ import { AppText, FontAvailabilityProvider } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { TimeTravelBanner } from '@/ui/components/TimeTravelBanner';
 import { Duoduo } from '@/ui/illustrations/Duoduo';
+import { focusService } from '@/services/focusService';
 import { focusGateLayout } from '@/ui/motion/idle';
 import { OverlayHost } from '@/ui/overlay/OverlayHost';
 import { ThemeProvider, useTheme } from '@/ui/theme/ThemeProvider';
@@ -97,6 +99,7 @@ function useLifecycle() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        focusService.refresh();
         onForeground();
         useTodayStore.getState().syncWithClock();
       } else if (state === 'background') {
@@ -143,10 +146,16 @@ function RootNavigator() {
   const onboarded = usePrefs((s) => s.onboarded);
   const url = Linking.useURL();
   useLifecycle();
+  useEffect(() => focusService.load(), []);
 
   useEffect(() => {
     void notifications.prepare();
     return notifications.onResponse((data) => {
+      if (data.kind === 'focus' && typeof data.projectId === 'string') {
+        focusService.refresh();
+        router.navigate(focusLink(data.projectId));
+        return;
+      }
       const projectId = typeof data.projectId === 'string' ? data.projectId : null;
       useTodayStore
         .getState()

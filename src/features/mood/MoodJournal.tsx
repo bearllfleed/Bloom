@@ -27,14 +27,16 @@ import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
+import { MoodReview } from './MoodReview';
 import { journalMonthTitle } from './heading';
 import { readMoodPath, writeMoodPath } from './links';
 import { MoodFaceIcon } from './MoodFace';
 import { MoodProjectTags } from './MoodProjectTags';
 
-type Filter = 'all' | 'photos';
+type Filter = 'all' | 'photos' | 'review';
 
 const FILTERS: readonly { value: Filter; label: string }[] = [
+  { value: 'review', label: '回顾' },
   { value: 'all', label: moodCopy.all },
   { value: 'photos', label: moodCopy.withPhotos },
 ];
@@ -139,44 +141,48 @@ export function MoodJournal() {
           <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
         </View>
         <ContentTransition value={filter} style={styles.flex}>
-          <SectionList
-            sections={sections}
-            initialNumToRender={6}
-            maxToRenderPerBatch={5}
-            windowSize={5}
-            keyExtractor={(mood) => mood.id}
-            stickySectionHeadersEnabled
-            contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
-            renderSectionHeader={({ section }) => (
-              <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
-                <AppText variant="callout" tone="secondary">
-                  {section.title}
-                </AppText>
-              </View>
-            )}
-            renderItem={({ item, index }) => (
-              <MoodNote
-                index={index}
-                mood={item}
-                liveProjectIds={liveProjectIds}
-                onPress={() => router.push(readMoodPath(item.id))}
-              />
-            )}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-            ListEmptyComponent={
-              filter === 'all' ? (
-                <EmptyState
-                  message={moodCopy.empty}
-                  mood="happy"
-                  pose="write"
-                  actionLabel={moodCopy.firstEntry}
-                  onAction={() => router.push(writeMoodPath(clock.today()))}
+          {filter === 'review' ? (
+            <MoodReview />
+          ) : (
+            <SectionList
+              sections={sections}
+              initialNumToRender={6}
+              maxToRenderPerBatch={5}
+              windowSize={5}
+              keyExtractor={(mood) => mood.id}
+              stickySectionHeadersEnabled
+              contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.giant }]}
+              renderSectionHeader={({ section }) => (
+                <View style={[styles.sectionHead, { backgroundColor: colors.background }]}>
+                  <AppText variant="callout" tone="secondary">
+                    {section.title}
+                  </AppText>
+                </View>
+              )}
+              renderItem={({ item, index }) => (
+                <MoodNote
+                  index={index}
+                  mood={item}
+                  liveProjectIds={liveProjectIds}
+                  onPress={() => router.push(readMoodPath(item.id))}
                 />
-              ) : (
-                <EmptyState message={moodCopy.emptyPhotos} mood="puzzled" pose="write" />
-              )
-            }
-          />
+              )}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+              ListEmptyComponent={
+                filter === 'all' ? (
+                  <EmptyState
+                    message={moodCopy.empty}
+                    mood="happy"
+                    pose="write"
+                    actionLabel={moodCopy.firstEntry}
+                    onAction={() => router.push(writeMoodPath(clock.today()))}
+                  />
+                ) : (
+                  <EmptyState message={moodCopy.emptyPhotos} mood="puzzled" pose="write" />
+                )
+              }
+            />
+          )}
         </ContentTransition>
       </DotPaper>
     </View>

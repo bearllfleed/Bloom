@@ -20,7 +20,7 @@ export type WeekStart = 1 | 7;
  * 规则一经保存不再修改；改频率会新增一个版本，见 ProjectRuleVersion。
  */
 export interface Measurement {
-  mode: 'amount';
+  mode: 'amount' | 'duration';
   precision: 0 | 1 | 2;
   quick?: number;
 }
@@ -111,6 +111,7 @@ export type CheckinSource = 'app' | 'widget' | 'notification';
 /** 一条打卡记录：date 为归属日期，checkedAt 为实际打卡时刻 */
 export interface CheckinRecord {
   valueMinor?: number;
+  sessionId?: string | null;
   id: string;
   projectId: string;
   date: LocalDate;

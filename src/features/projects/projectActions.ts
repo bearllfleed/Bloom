@@ -7,12 +7,19 @@ import { graduationCopy } from '@/copy/phase2';
 import { confirmCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
 import { haptics } from '@/platform/haptics';
+import { useFocusSession } from '@/services/focusService';
 import { projectService } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
 
+function activeFocus(projectId: string) {
+  if (useFocusSession.getState().session?.projectId !== projectId) return false;
+  overlay.toast('请先结束或放弃进行中的专注');
+  return true;
+}
 const DELETE_UNDO_MS = 5000;
 
 export function pauseProject(project: ProjectEntity): void {
+  if (activeFocus(project.id)) return;
   if (!projectService.pause(project.id)) return;
   haptics.soft();
   overlay.toast(toastCopy.paused(project.name), {
@@ -29,6 +36,7 @@ export function resumeProject(project: ProjectEntity): void {
 
 /** 提前毕业：确认后进入已毕业，典礼由队列补上 */
 export async function graduateEarly(project: ProjectEntity): Promise<boolean> {
+  if (activeFocus(project.id)) return false;
   const confirmed = await overlay.confirm({
     title: graduationCopy.earlyTitle(project.name),
     message: graduationCopy.earlyMessage,
@@ -42,6 +50,7 @@ export async function graduateEarly(project: ProjectEntity): Promise<boolean> {
 
 /** 删除：确认后返回 true（调用方可据此离开详情页） */
 export async function deleteProject(project: ProjectEntity): Promise<boolean> {
+  if (activeFocus(project.id)) return false;
   const count = projectService.recordCount(project.id);
   const confirmed = await overlay.confirm({
     title: confirmCopy.deleteTitle(project.name),

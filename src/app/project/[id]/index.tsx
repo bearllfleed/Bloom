@@ -11,6 +11,8 @@ import { formatMonthDay } from '@/domain/date';
 import { graduationCopy } from '@/copy/phase2';
 import { detailCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { focusLink } from '@/features/detail/focusLink';
+import { CandyButton } from '@/ui/components/CandyButton';
 import { QuantityTrend } from '@/features/detail/QuantityTrend';
 import { ProjectCalendar } from '@/features/detail/ProjectCalendar';
 import { recordTimeLabel } from '@/features/history/recordActions';
@@ -205,6 +207,9 @@ export default function ProjectDetailScreen() {
             </View>
           </StickerCard>
 
+          {project.ruleVersions.at(-1)?.rule.measure?.mode === 'duration' ? (
+            <CandyButton label="专注与日志" onPress={() => router.push(focusLink(project.id))} />
+          ) : null}
           {project.ruleVersions.at(-1)?.rule.measure ? (
             <QuantityTrend project={project} measure={project.ruleVersions.at(-1)!.rule.measure!} />
           ) : null}

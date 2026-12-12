@@ -29,7 +29,7 @@ export const checkinRepo = {
   /** 撤销删除：按原样写回 */
   restore(record: CheckinRecord): void {
     getDatabase().runSync(
-      'INSERT OR IGNORE INTO checkins (id, project_id, date, checked_at, note, source, created_at,value_minor) VALUES (?, ?, ?, ?, ?, ?, ?,?)',
+      'INSERT OR IGNORE INTO checkins (id, project_id, date, checked_at, note, source, created_at,value_minor,session_id) VALUES (?, ?, ?, ?, ?, ?, ?,?,?)',
       [
         record.id,
         record.projectId,
@@ -39,6 +39,7 @@ export const checkinRepo = {
         record.source,
         record.createdAt,
         record.valueMinor ?? 1,
+        record.sessionId ?? null,
       ],
     );
   },
@@ -228,9 +229,9 @@ export const checkinRepo = {
     if (!projectIds.length) return result;
     const filter = projectIds.length <= 900 ? ` WHERE project_id IN (${projectIds.map(() => '?').join(',')})` : '';
     const rows = getDatabase().getAllSync<
-      Pick<CheckinRow, 'project_id' | 'date' | 'checked_at' | 'source'> & { has_note: number }
+      Pick<CheckinRow, 'project_id' | 'date' | 'checked_at' | 'source' | 'session_id'> & { has_note: number }
     >(
-      `SELECT project_id, date, checked_at, note IS NOT NULL AS has_note, source FROM checkins${filter}`,
+      `SELECT project_id, date, checked_at, session_id, note IS NOT NULL AS has_note, source FROM checkins${filter}`,
       filter ? projectIds : [],
     );
     for (const row of rows) {
@@ -239,6 +240,7 @@ export const checkinRepo = {
         projectId: row.project_id,
         date: row.date,
         checkedAt: row.checked_at,
+        sessionId: row.session_id,
         hasNote: row.has_note === 1,
         source: row.source,
       });

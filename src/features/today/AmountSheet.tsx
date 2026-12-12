@@ -36,7 +36,8 @@ function AmountInput({
 }: InputProps & { close: () => void }) {
   const [raw, setRaw] = useState(edit ? formatValue(edit.value, measure) : '');
   const saving = useRef(false);
-  const value = parseValue(raw, measure.precision);
+  const parsed = parseValue(raw, measure.precision);
+  const value = parsed === null ? null : measure.mode === 'duration' ? parsed * 60 : parsed;
   return (
     <KeyboardScrollView contentContainerStyle={{ gap: 14 }}>
       <SheetTitle
@@ -51,7 +52,7 @@ function AmountInput({
         keyboardType="decimal-pad"
         autoFocus
       />
-      {!edit ? (
+      {!edit && measure.mode !== 'duration' ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {Array.from(new Set([...(project.options?.presets ?? []), measure.quick, recentValue]))
             .filter((value) => value !== undefined)

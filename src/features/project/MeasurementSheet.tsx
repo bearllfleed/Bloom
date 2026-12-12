@@ -20,10 +20,15 @@ export function MeasurementSheet({
 }) {
   const { rule } = draft;
   const measure = rule.measure;
+  const duration = measure?.mode === 'duration';
   const [unit, setUnit] = useState(measure ? draft.unit : '毫升');
   const [precision, setPrecision] = useState(measure?.precision ?? 0);
   const [target, setTarget] = useState(
-    measure ? formatValue('times' in rule ? rule.times : rule.timesPerDay, measure) : '',
+    measure
+      ? duration
+        ? String(('times' in rule ? rule.times : rule.timesPerDay) / 60)
+        : formatValue('times' in rule ? rule.times : rule.timesPerDay, measure)
+      : '',
   );
   const [quick, setQuick] = useState(measure?.quick ? formatValue(measure.quick, measure) : '');
   const [period, setPeriod] = useState<'day' | 'week' | 'month'>(
@@ -37,17 +42,17 @@ export function MeasurementSheet({
   const [days, setDays] = useState<Weekday[]>(
     ('weekdays' in rule ? rule.weekdays : undefined) ?? [1, 2, 3, 4, 5, 6, 7],
   );
-  const goal = parseValue(target, precision);
+  const goal = duration ? (parseValue(target, 0) ?? 0) * 60 : parseValue(target, precision);
   const step = parseValue(quick, precision);
   return (
     <KeyboardScrollView contentContainerStyle={{ gap: 12 }}>
       <SheetTitle
-        title="数值目标"
+        title={duration ? '时长目标' : '数值目标'}
         subtitle={locked ? '已有记录，单位和精度不可修改' : '按实际数量累计，例如每天喝水 2000 毫升'}
       />
       <AppText variant="caption">计量单位</AppText>
-      <TextField editable={!locked} value={unit} onChangeText={setUnit} maxLength={8} />
-      {!locked ? (
+      <TextField editable={!locked && !duration} value={unit} onChangeText={setUnit} maxLength={8} />
+      {!locked && !duration ? (
         <SegmentedControl
           options={[
             { value: '0', label: '整数' },
@@ -104,10 +109,16 @@ export function MeasurementSheet({
       ) : null}
       <CandyButton
         label="完成"
-        disabled={invalidPresets || !goal || !unit.trim() || !days.length || (!!quick && !step)}
+        disabled={
+          invalidPresets || !goal || (duration && goal > 99999999) || !unit.trim() || !days.length || (!!quick && !step)
+        }
         onPress={() => {
           if (!goal) return;
-          const config = { mode: 'amount' as const, precision, quick: step ?? undefined };
+          const config = {
+            mode: duration ? ('duration' as const) : ('amount' as const),
+            precision,
+            quick: duration ? undefined : (step ?? undefined),
+          };
           save({
             unit: unit.trim(),
             options: { ...draft.options, presets: values.filter((value) => value !== null) },

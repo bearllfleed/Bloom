@@ -6,6 +6,7 @@ import { MIGRATIONS } from '@/data/db/migrations';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo, PENDING_CHECKINS } from '@/data/repositories/metaRepo';
 import { achievementService } from '@/services/achievementService';
+import { focusService, useFocusSession } from '@/services/focusService';
 import { checkinService } from '@/services/checkinService';
 import { getDayView, getProjectGroups } from '@/services/queries';
 import { getStatsOverview } from '@/services/statsQuery';
@@ -36,6 +37,7 @@ jest.mock('@/data/db/client', () => ({
     },
   }),
 }));
+jest.mock('@/platform/notifications', () => ({ notifications: { focusEnd: jest.fn() } }));
 jest.mock('@/platform/clock', () => ({
   clock: { today: () => '2024-01-01', now: () => mockTime, subscribe: jest.fn() },
 }));
@@ -188,6 +190,22 @@ test('更正数值保留原笔数、日期和目标，只重新结算进度', ()
   expect(second.ok && checkinService.updateValue(second.checkinId, 9)).toBe(true);
   expect(getDayView(today).items[0].state.period).toMatchObject({ met: false, achieved: 17, target: 20 });
   expect(checkinRepo.countForProject(projectId)).toBe(2);
+});
+test('已过截止时间的专注重启两次只入账一次', () => {
+  const fixture = load('standard', true);
+  const id = String(fixture.projects[0].id);
+  const start = Date.parse(today + 'T09:00:00Z');
+  mockTime = start;
+  mockDatabase
+    .prepare('UPDATE project_rules SET rule_json=? WHERE project_id=?')
+    .run(JSON.stringify({ kind: 'daily', timesPerDay: 60, measure: { mode: 'duration', precision: 0 } }), id);
+  expect(focusService.start(id, 'timer', 1)).toBe(true);
+  mockTime = start + 180000;
+  useFocusSession.setState({ session: null });
+  focusService.load();
+  focusService.load();
+  expect(checkinRepo.listOnDate(id, today)).toMatchObject([{ valueMinor: 60 }]);
+  expect(focusService.list(id)).toHaveLength(1);
 });
 test('写入标记失败时打卡事务回滚，不发出成功反馈', () => {
   const fixture = load('standard', true);

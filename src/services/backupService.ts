@@ -77,6 +77,7 @@ function rows(sql: string): Record<string, unknown>[] {
 }
 
 function buildPayload(): Payload {
+  if (getDatabase().getFirstSync('SELECT id FROM focus_sessions WHERE active=1')) throw Error('请先结束专注再备份');
   achievementService.flushPending();
   const { update: _update, ...prefs } = usePrefs.getState();
   return {
@@ -86,6 +87,7 @@ function buildPayload(): Payload {
     rules: rows('SELECT * FROM project_rules'),
     pauses: rows('SELECT * FROM project_pauses'),
     reminders: rows('SELECT * FROM reminders'),
+    focusSessions: rows('SELECT * FROM focus_sessions WHERE active=0'),
     checkins: rows('SELECT * FROM checkins'),
     moods: rows('SELECT * FROM moods'),
     moodProjects: rows('SELECT * FROM mood_projects'),
@@ -221,6 +223,7 @@ function replaceAll(payload: Payload): void {
       DELETE FROM mood_projects;
       DELETE FROM moods;
       DELETE FROM checkins;
+      DELETE FROM focus_sessions;
       DELETE FROM reminders;
       DELETE FROM project_pauses;
       DELETE FROM project_rules;
@@ -233,9 +236,10 @@ function replaceAll(payload: Payload): void {
     insert('project_rules', ['id', 'project_id', 'effective_from', 'rule_json', 'created_at'], payload.rules);
     insert('project_pauses', ['id', 'project_id', 'start_date', 'end_date'], payload.pauses);
     insert('reminders', ['id', 'project_id', 'time', 'enabled', 'created_at'], payload.reminders);
+    insert('focus_sessions', ['id', 'project_id', 'active', 'state_json'], payload.focusSessions ?? []);
     insert(
       'checkins',
-      ['id', 'project_id', 'date', 'checked_at', 'value_minor', 'note', 'source', 'created_at'],
+      ['id', 'project_id', 'date', 'checked_at', 'value_minor', 'session_id', 'note', 'source', 'created_at'],
       payload.checkins,
     );
     insert('moods', ['id', 'date', 'face', 'text', 'created_at', 'updated_at'], payload.moods);

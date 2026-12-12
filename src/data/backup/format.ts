@@ -11,6 +11,7 @@ export interface BackupPayload<TPrefs = unknown> {
   rules: Record<string, unknown>[];
   pauses: Record<string, unknown>[];
   reminders: Record<string, unknown>[];
+  focusSessions?: Record<string, unknown>[];
   checkins: Record<string, unknown>[];
   moods: Record<string, unknown>[];
   moodProjects: Record<string, unknown>[];

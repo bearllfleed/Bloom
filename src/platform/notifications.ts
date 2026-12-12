@@ -107,6 +107,22 @@ export const notifications = {
     }
   },
 
+  async focusEnd(at: number | null, projectId?: string) {
+    const id = 'next:focus:done';
+    await Notifications.cancelScheduledNotificationAsync(id);
+    if (at === null || at <= clock.systemNow() || (await this.permission()) !== 'granted') return;
+    await this.prepare();
+    await Notifications.scheduleNotificationAsync({
+      identifier: id,
+      content: {
+        title: '专注完成',
+        body: '打开 Bloom 查看这次专注。',
+        data: { kind: 'focus', projectId: projectId ?? null },
+        sound: 'default',
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+    });
+  },
   async scheduleIn(seconds: number, title: string, body: string): Promise<void> {
     await this.prepare();
     await Notifications.scheduleNotificationAsync({

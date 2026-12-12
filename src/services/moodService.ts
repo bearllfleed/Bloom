@@ -102,6 +102,9 @@ export const moodService = {
     return moodRepo.getById(id);
   },
 
+  reviewRows(from: string, to: string) {
+    return moodRepo.reviewRows(from, to);
+  },
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
     return moodRepo.list(filter);
   },

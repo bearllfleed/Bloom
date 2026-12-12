@@ -66,6 +66,7 @@ export interface CheckinRow {
   date: string;
   checked_at: number;
   value_minor: number;
+  session_id?: string | null;
   note: string | null;
   source: 'app' | 'widget' | 'notification';
   created_at: number;
@@ -131,6 +132,7 @@ export function toCheckin(row: CheckinRow): CheckinRecord {
     date: row.date,
     checkedAt: row.checked_at,
     valueMinor: row.value_minor,
+    sessionId: row.session_id,
     note: row.note,
     source: row.source,
     createdAt: row.created_at,

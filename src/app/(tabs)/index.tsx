@@ -6,6 +6,9 @@
 import { useRouter } from 'expo-router';
 import { matchesSlot, projectSlots, type ProjectSlot } from '@/domain/project/options';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
+import { useFocusSession } from '@/services/focusService';
+import { CandyButton } from '@/ui/components/CandyButton';
+import { focusLink } from '@/features/detail/focusLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -104,6 +107,8 @@ function DayMoodCard({ mood }: { mood: MoodEntity }) {
 }
 
 export default function TodayScreen() {
+  const focusRouter = useRouter();
+  const session = useFocusSession((state) => state.session);
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const selected = useTodayStore((s) => s.selectedDate);
@@ -278,6 +283,14 @@ export default function TodayScreen() {
                 </View>
               ) : null}
               {!future && dayMood ? <DayMoodCard mood={dayMood} /> : null}
+              {session ? (
+                <CandyButton
+                  label={session.status === 'review' ? '保存待处理专注' : '回到正在进行的专注'}
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => focusRouter.push(focusLink(session.projectId))}
+                />
+              ) : null}
               {slotsVisible ? <SegmentedControl options={projectSlots} value={slot} onChange={setSlot} /> : null}
               {!items.length && view.items.length ? (
                 <AppText variant="caption" tone="secondary">

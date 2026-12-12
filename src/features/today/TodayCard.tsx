@@ -2,6 +2,7 @@
  * 今日页项目卡片（第 1 期 1-2"项目卡片"）：左贴纸图标、中名称与副文案、右花苞按钮。
  * - 完成后底色从花苞中心圆形扩散为项目浅色（M02 卡片部分）。
  */
+import { focusLink } from '@/features/detail/focusLink';
 import { formatValue } from '@/domain/quantity';
 import { openDayRecords } from '@/features/detail/DayRecordsSheet';
 import { openAmount } from './AmountSheet';
@@ -153,7 +154,7 @@ export const TodayCard = memo(function TodayCard({
   const openMenu = (withDetail: boolean) => {
     const items: MenuItem[] = [];
     if (measure && date <= today && state.tapAction !== 'blocked')
-      items.push({ label: '输入其他数值', icon: 'edit', onPress: input });
+      items.push({ label: measure.mode === 'duration' ? '手动补时' : '输入其他数值', icon: 'edit', onPress: input });
     if (state.count > 0) {
       items.push({ label: todayCopy.menuUndo, icon: 'undo', onPress: () => undoLatestCheckIn(project.id, date) });
       if (project.noteEnabled) {
@@ -179,6 +180,11 @@ export const TodayCard = memo(function TodayCard({
     if (blocked || state.tapAction === 'blocked') {
       haptics.warning();
       if (blocked) blockedFeedback(blocked);
+      return;
+    }
+    if (measure?.mode === 'duration') {
+      if (date === today) router.push(focusLink(project.id));
+      else input();
       return;
     }
     if (measure) {

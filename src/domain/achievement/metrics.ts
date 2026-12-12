@@ -119,6 +119,7 @@ export interface AchievementCheckin {
   checkedAt: number;
   hasNote: boolean;
   source: CheckinSource;
+  sessionId?: string | null;
 }
 
 export interface MoodFact {
@@ -202,7 +203,9 @@ function checkinMetrics({ checkins, projects, dayEndHour }: AchievementInput, da
     if (isOnTime(c.checkedAt, remindersOf.get(c.projectId) ?? [])) onTime++;
   }
   return {
-    totalCheckins: checkins.length,
+    totalCheckins:
+      checkins.filter((entry) => !entry.sessionId).length +
+      new Set(checkins.flatMap((entry) => (entry.sessionId ? [entry.sessionId] : []))).size,
     notesWritten: notes,
     widgetCheckins: widget,
     earlyCheckins: early,
