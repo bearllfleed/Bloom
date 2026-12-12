@@ -47,12 +47,14 @@ export function TodayCard({
   date,
   today,
   pulseToken = 0,
+  onPerfectToday,
 }: {
   item: DayItem;
   date: LocalDate;
   today: LocalDate;
   /** 变化时把卡片轻轻弹一下，用来响应通知点击 */
   pulseToken?: number;
+  onPerfectToday?: (card: ComponentRef<typeof View>, color: string) => void;
 }) {
   const router = useRouter();
   const { scheme } = useTheme();
@@ -90,7 +92,10 @@ export function TodayCard({
 
   const onBloomPress = () => {
     if (state.tapAction === 'menu') openMenu(false);
-    else if (state.tapAction === 'checkIn') checkInWithFeedback(project, date);
+    else if (state.tapAction === 'checkIn')
+      checkInWithFeedback(project, date, () => {
+        if (anchor.current) onPerfectToday?.(anchor.current, color.base);
+      });
   };
 
   const subtitle = subtitleOf(item, date, today);

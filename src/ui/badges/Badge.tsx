@@ -1,7 +1,7 @@
 /**
  * 徽章组件（方案 B：高精扁平微缩场景插画 WebP + 无黑线渐变等级金属光环）：
  * - 已获得：圆形高精微缩插画 + 4 档无黑线渐变外环（暖铜 / 鼠尾草银 / 流光金 / 极光）+ 顶部玻璃内高光；
- * - 未获得 / 隐藏神秘：现代圆角六边形浅灰占位 + 柔和内高光 + 极简锁/问号（对标 iBetter 成就馆）；
+ * - 未获得 / 隐藏神秘：普通灰底锁，神秘灰绿色底问号；
  * - mode="static"：纯静态渲染路径（React.memo），零 SharedValue、零 AnimatedProps、不订阅焦点上下文；
  * - mode="idle" / "celebrate"：iBetter 风格放射光束与四角星闪烁 + 弹入动画。
  */
@@ -25,6 +25,7 @@ import { timing, useMotionReduced } from '@/ui/motion';
 import { useIdleMotion } from '@/ui/motion/idle';
 import { partMatrix } from '@/ui/motion/matrix';
 import { AnimatedG } from '@/ui/motion/svg';
+import { useTheme } from '@/ui/theme/ThemeProvider';
 
 import { BADGE_ARTWORK } from './artwork';
 import { BadgeDigits } from './BadgeDigits';
@@ -72,34 +73,34 @@ function LockedHexBadge({
   obscured: boolean;
   accessibilityLabel?: string;
 }) {
+  const { colors, scheme } = useTheme();
   return (
     <View style={{ width: size, height: size }}>
       <Svg
+        key={scheme}
         width={size}
         height={size}
         viewBox={`0 0 ${VIEW} ${VIEW}`}
         accessibilityRole="image"
         accessibilityLabel={accessibilityLabel}
       >
-        <Defs>
-          <LinearGradient id="locked-hex-grad" x1="20%" y1="10%" x2="80%" y2="90%">
-            <Stop offset="0%" stopColor="#ECEFEE" />
-            <Stop offset="100%" stopColor="#DCE1DF" />
-          </LinearGradient>
-        </Defs>
-        <Path d={LOCKED_HEX_CLEAN} fill="url(#locked-hex-grad)" />
-        <Path d={LOCKED_HEX_CLEAN} fill="none" stroke="#FFFFFF" strokeWidth={2.5} opacity={0.65} />
+        <Path
+          d={LOCKED_HEX_CLEAN}
+          fill={obscured ? colors.hiddenBadge : colors.weak}
+          stroke={obscured ? colors.hiddenBadge : colors.cardEdge}
+          strokeWidth={2.5}
+        />
         {obscured ? (
           <G>
             {/* 极简圆润问号 */}
             <Path
               d="M84 82 C84 68 95 62 103 62 C113 62 120 69 120 78 C120 88 108 92 103 98 C100 101 100 105 100 110"
               fill="none"
-              stroke="#FFFFFF"
+              stroke={colors.hiddenBadgeInk}
               strokeWidth={11}
               strokeLinecap="round"
             />
-            <Circle cx={100} cy={131} r={6.5} fill="#FFFFFF" />
+            <Circle cx={100} cy={131} r={6.5} fill={colors.hiddenBadgeInk} />
           </G>
         ) : (
           <G>
@@ -107,15 +108,15 @@ function LockedHexBadge({
             <Path
               d="M84 94 V82 C84 72 91 66 100 66 C109 66 116 72 116 82 V94"
               fill="none"
-              stroke="#FFFFFF"
+              stroke={colors.textMuted}
               strokeWidth={8.5}
               strokeLinecap="round"
             />
             <Path
               d="M78 92 H122 Q130 92 130 100 V126 Q130 134 122 134 H78 Q70 134 70 126 V100 Q70 92 78 92 Z"
-              fill="#FFFFFF"
+              fill={colors.textMuted}
             />
-            <Circle cx={100} cy={113} r={5} fill="#D5DBD8" />
+            <Circle cx={100} cy={113} r={5} fill={colors.weak} />
           </G>
         )}
       </Svg>

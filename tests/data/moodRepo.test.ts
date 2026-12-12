@@ -1,11 +1,11 @@
 /**
- * 心情仓储：用 Node SQLite 真库验证按 id 保存、多项目关联、同日多篇、照片顺序、筛选、事务与软引用行为。
+ * 心情仓储：用 Node SQLite 真库验证按 id 保存、多项目关联、每日一篇、照片顺序、筛选、事务与软引用行为。
  */
 import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from '@/data/db/migrations';
 import { runMigrations } from '@/data/db/migrator';
-import { moodRepo } from '@/data/repositories/moodRepo';
+import { moodRepo, type SaveMoodInput } from '@/data/repositories/moodRepo';
 
 jest.mock('@/data/db/client', () => ({ getDatabase: () => mockDatabase }));
 jest.mock('@/platform/clock', () => ({ clock: { now: () => 1_000 } }));
@@ -60,9 +60,15 @@ afterEach(() => raw.close());
 
 const photo = (id: string) => ({ id, fileName: `${id}.jpg`, width: 1200, height: 800 });
 
+function saveMood(input: SaveMoodInput) {
+  const saved = moodRepo.save(input);
+  if (!saved) throw new Error('心情保存失败');
+  return saved;
+}
+
 describe('心情仓储', () => {
-  it('支持同日多篇、按 id 更新并保留创建时间，完整保存照片与多项目关联', () => {
-    const created = moodRepo.save({
+  it('同日只能新建一篇，按 id 编辑保留创建时间，重复新建不改动照片与项目关联', () => {
+    const created = saveMood({
       date: '2026-11-22',
       face: 'happy',
       text: '今天很好',
@@ -87,7 +93,7 @@ describe('心情仓储', () => {
     expect(created.photos.map((p) => p.id)).toEqual(['b', 'a']);
 
     raw.prepare('UPDATE moods SET created_at = 100 WHERE id = ?').run(created.id);
-    const updated = moodRepo.save({
+    const updated = saveMood({
       id: created.id,
       date: '2026-11-22',
       face: 'calm',
@@ -108,11 +114,25 @@ describe('心情仓储', () => {
       photos: [],
       projects: [],
     });
-    expect(secondSameDay.id).not.toBe(created.id);
-    expect(moodRepo.count()).toBe(2);
-    expect(moodRepo.listForDate('2026-11-22')).toHaveLength(2);
+    expect(secondSameDay).toBeNull();
+    expect(moodRepo.count()).toBe(1);
+    expect(moodRepo.getForDate('2026-11-22')).toEqual(updated);
     expect(moodRepo.getById(created.id)?.projects[0]?.projectNameSnapshot).toBe('新名字');
     expect(moodRepo.getById('missing')).toBeNull();
+  });
+
+  it('删除后可以重新记录，过期的编辑不能覆盖或重建旧记录', () => {
+    const input = { date: '2026-11-22', face: null, text: '周末', photos: [], projects: [] };
+    expect(moodRepo.hasForDate(input.date)).toBe(false);
+    const original = saveMood(input);
+    expect(moodRepo.hasForDate(input.date)).toBe(true);
+    expect(moodRepo.save({ ...input, id: original.id, date: '2026-11-23' })).toBeNull();
+    moodRepo.delete(original.id);
+    expect(moodRepo.hasForDate(input.date)).toBe(false);
+    expect(moodRepo.save({ ...input, id: original.id })).toBeNull();
+    const replacement = saveMood(input);
+    expect(replacement.id).not.toBe(original.id);
+    expect(moodRepo.getForDate(input.date)).toEqual(replacement);
   });
 
   it('支持全部、有照片筛选、按项目和按日期查询，照片保持排序', () => {
@@ -121,7 +141,7 @@ describe('心情仓储', () => {
       .newId.mockReturnValueOnce('with-photo')
       .mockReturnValueOnce('project-text')
       .mockReturnValueOnce('day-text');
-    const withPhoto = moodRepo.save({
+    const withPhoto = saveMood({
       date: '2026-11-22',
       face: null,
       text: '',
@@ -131,15 +151,15 @@ describe('心情仓储', () => {
         { projectId: 'p2', projectNameSnapshot: '跑步' },
       ],
     });
-    moodRepo.save({
+    saveMood({
       date: '2026-11-21',
       face: 'happy',
       text: '',
       photos: [],
       projects: [{ projectId: 'p1', projectNameSnapshot: '早睡' }],
     });
-    moodRepo.save({
-      date: '2026-11-22',
+    saveMood({
+      date: '2026-11-20',
       face: 'calm',
       text: '当天',
       photos: [],
@@ -149,14 +169,14 @@ describe('心情仓储', () => {
     expect(moodRepo.list({ hasPhotos: true }).map((m) => m.id)).toEqual([withPhoto.id]);
     expect(moodRepo.listForProject('p1')).toHaveLength(2);
     expect(moodRepo.listForProject('p2')).toHaveLength(1);
-    expect(moodRepo.listForDate('2026-11-22')).toHaveLength(2);
+    expect(moodRepo.getForDate('2026-11-22')).toEqual(withPhoto);
     expect(moodRepo.listForProject('missing')).toEqual([]);
-    expect(moodRepo.listForDate('2026-11-23')).toEqual([]);
+    expect(moodRepo.getForDate('2026-11-23')).toBeNull();
     expect(moodRepo.getById(withPhoto.id)?.photos.map((p) => p.id)).toEqual(['x', 'y']);
   });
 
   it('删除心情时级联删除照片与项目关联', () => {
-    const mood = moodRepo.save({
+    const mood = saveMood({
       date: '2026-11-22',
       face: null,
       text: '',
@@ -185,7 +205,7 @@ describe('心情仓储', () => {
   });
 
   it('彻底删除项目后心情保留原项目关联、项目名快照与照片', () => {
-    const mood = moodRepo.save({
+    const mood = saveMood({
       date: '2026-11-22',
       face: 'calm',
       text: '保留',

@@ -49,6 +49,8 @@ export default function ProjectDetailScreen() {
   const recent = useLiveQuery(() => getRecentRecords(id, 5), [id], ['checkins']);
   const notes = useLiveQuery(() => projectNotes(id, 3), [id], ['checkins']);
   const [view, setView] = useState<'month' | 'year'>('month');
+  const [pastHeader, setPastHeader] = useState(false);
+  const headerBottom = useRef(0);
   const year = Number(clock.today().slice(0, 4));
   const yearCells = useLiveQuery(
     () => (view === 'year' ? projectYearCells(id, year) : []),
@@ -111,7 +113,8 @@ export default function ProjectDetailScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar
-        title={project.name}
+        title={pastHeader ? project.name : detailCopy.title}
+        scrolled={pastHeader}
         onBack={() => router.back()}
         right={
           <>
@@ -127,8 +130,20 @@ export default function ProjectDetailScreen() {
         }
       />
       <DotPaper>
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={[styles.head, { backgroundColor: color.base }]}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          scrollEventThrottle={64}
+          onScroll={({ nativeEvent }) => {
+            const past = headerBottom.current > 0 && nativeEvent.contentOffset.y >= headerBottom.current;
+            if (past !== pastHeader) setPastHeader(past);
+          }}
+        >
+          <View
+            style={[styles.head, { backgroundColor: color.base }]}
+            onLayout={({ nativeEvent: { layout } }) => {
+              headerBottom.current = layout.y + layout.height;
+            }}
+          >
             <ProjectIcon id={project.iconId} size={64} sticker idle />
             <View style={styles.headText}>
               <AppText variant="title2" color={color.onBase} numberOfLines={1}>

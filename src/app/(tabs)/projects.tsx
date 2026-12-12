@@ -8,7 +8,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { projectsCopy } from '@/copy/project';
+import { formCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { ProjectListCard } from '@/features/projects/ProjectListCard';
 import { SortList } from '@/features/projects/SortList';
@@ -18,8 +18,9 @@ import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
+import { RoundIconButton } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, space, tabHeaderHeight } from '@/ui/tokens';
 
 type Group = 'active' | 'paused' | 'graduated';
 
@@ -66,7 +67,9 @@ export default function ProjectsScreen() {
   return (
     <DotPaper style={{ paddingTop: insets.top }}>
       <View style={styles.header}>
-        <AppText variant="title1">{projectsCopy.title}</AppText>
+        <AppText variant="title1" accessibilityRole="header" style={styles.title}>
+          {projectsCopy.title}
+        </AppText>
         {canSort || sorting ? (
           <Pressable
             accessibilityRole="button"
@@ -78,6 +81,9 @@ export default function ProjectsScreen() {
               {sorting ? projectsCopy.sortDone : projectsCopy.sort}
             </AppText>
           </Pressable>
+        ) : null}
+        {!sorting ? (
+          <RoundIconButton icon="plus" label={formCopy.newTitle} onPress={() => router.push('/project/new')} />
         ) : null}
       </View>
       <View style={styles.segment}>
@@ -118,11 +124,11 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: space.sm,
     paddingHorizontal: inset.page,
-    paddingTop: space.md,
-    paddingBottom: space.sm,
+    minHeight: tabHeaderHeight,
   },
+  title: { flex: 1 },
   sortButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
   segment: { paddingHorizontal: inset.page, paddingBottom: space.md },
   content: { paddingHorizontal: inset.page, gap: inset.cardGap, paddingBottom: space.giant * 2, paddingTop: space.xs },

@@ -71,7 +71,7 @@ export const TabButton = memo(function TabButton({ tab, isFocused, onPressIn, ..
       <AppText
         variant="micro"
         color={isFocused ? colors.link : colors.textSecondary}
-        style={[styles.label, isFocused && styles.focusedLabel]}
+        style={isFocused && styles.focusedLabel}
       >
         {tabLabels[tab]}
       </AppText>
@@ -112,7 +112,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 11, lineHeight: 14 },
   focusedLabel: { fontWeight: '700' },
   badgeDot: { position: 'absolute', right: 1, top: 0, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
 });

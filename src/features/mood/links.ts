@@ -4,7 +4,7 @@
  */
 import type { LocalDate } from '@/domain/types';
 
-/** 新建某天心情，或传 moodId 编辑已有心情 */
+/** 按日记录或编辑心情，传 moodId 可指定历史记录 */
 export function writeMoodPath(date: LocalDate, moodId?: string | null) {
   return {
     pathname: '/mood/editor' as const,

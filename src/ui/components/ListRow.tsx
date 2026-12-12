@@ -47,7 +47,7 @@ export function ListRow({
     >
       <View style={styles.main}>
         {icon ? <Icon name={icon} size={22} color={disabled ? colors.textMuted : colors.text} /> : null}
-        <AppText variant="body" tone={disabled ? 'muted' : 'primary'} style={styles.label} numberOfLines={1}>
+        <AppText variant="body" tone={disabled ? 'muted' : 'primary'} style={!value && styles.label} numberOfLines={1}>
           {label}
         </AppText>
         {value ? (
@@ -86,7 +86,7 @@ export function ListRow({
 const styles = StyleSheet.create({
   row: { paddingHorizontal: inset.card, paddingVertical: 14, minHeight: 52, justifyContent: 'center' },
   main: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  label: { flexShrink: 0 },
+  label: { flex: 1 },
   value: { flex: 1, textAlign: 'right' },
   hint: { marginTop: 4, marginLeft: 32 },
 });

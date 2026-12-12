@@ -1,6 +1,6 @@
 /**
  * 心情手账（第 3 期 3-9）：入口在"我的"。
- * - 顶部"全部 / 只看有照片"，月份标题吸顶，右上角支持直接记一篇今天的心情；
+ * - 顶部"全部 / 只看有照片"，月份标题吸顶，右上角支持记录或编辑今天的心情；
  * - 每篇是便签卡片，奇偶交替 ±1° 微旋转，带一段和纸胶带；正文最多 3 行；
  * - 照片最多显示 3 张缩略图，多出的写 +N；关联项目以胶囊展示；
  * - 空状态：朵朵趴着写日记 + 一句引导。
@@ -108,6 +108,7 @@ export function MoodJournal() {
   const { colors } = useTheme();
   const [filter, setFilter] = useState<Filter>('all');
   const moods = useLiveQuery(() => moodService.list({ hasPhotos: filter === 'photos' }), [filter], ['moods']);
+  const hasTodayMood = useLiveQuery(() => moodService.hasForDate(clock.today()), [], ['moods', 'clock']);
   const projects = useLiveQuery(listProjects, [], ['projects']);
   const liveProjectIds = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
   const groups = journalMonths(moods);
@@ -119,8 +120,8 @@ export function MoodJournal() {
         onBack={() => router.back()}
         right={
           <RoundIconButton
-            icon="plus"
-            label={moodCopy.dayWrite}
+            icon={hasTodayMood ? 'edit' : 'plus'}
+            label={hasTodayMood ? moodCopy.editDay : moodCopy.dayWrite}
             onPress={() => router.push(writeMoodPath(clock.today()))}
           />
         }
@@ -156,7 +157,13 @@ export function MoodJournal() {
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             filter === 'all' ? (
-              <EmptyState message={moodCopy.empty} mood="happy" pose="write" />
+              <EmptyState
+                message={moodCopy.empty}
+                mood="happy"
+                pose="write"
+                actionLabel={moodCopy.firstEntry}
+                onAction={() => router.push(writeMoodPath(clock.today()))}
+              />
             ) : (
               <EmptyState message={moodCopy.emptyPhotos} mood="puzzled" pose="write" />
             )

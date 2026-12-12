@@ -5,12 +5,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Metrics } from '@/domain/achievement';
 import { ACHIEVEMENTS, type AchievementDef, type SeriesDef } from '@/domain/achievement/catalog';
 import {
-  badgeProgressLabel,
+  badgeDisplayName,
+  badgeGalleryHint,
   galleryCounts,
   seriesGroups,
   seriesProgress,
@@ -20,7 +22,9 @@ import { achievementCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/features/common/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { achievementService } from '@/services/achievementService';
+import { haptics } from '@/platform/haptics';
 import { useNewBadges } from '@/stores/achievementSignals';
+import { useOverlayStore } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
@@ -28,8 +32,10 @@ import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StickerCard } from '@/ui/components/StickerCard';
+import { useMotionReduced } from '@/ui/motion';
+import { useAppActive, useScreenActive } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { duration, inset, space, tabHeaderHeight } from '@/ui/tokens';
 
 import { openBadgeDetail } from './BadgeDetailSheet';
 import { VineProgress } from './VineProgress';
@@ -53,8 +59,53 @@ function badgeRows(badges: readonly AchievementDef[]): AchievementDef[][] {
   return rows;
 }
 
+function NewBadge({ id, size, visible }: { id: string; size: number; visible: boolean }) {
+  const screenActive = useScreenActive();
+  const appActive = useAppActive();
+  const reduced = useMotionReduced();
+  const covered = useOverlayStore((state) => !!(state.active || state.sheets.length || state.dialog || state.menu));
+  const phase = useSharedValue(1);
+  useEffect(() => {
+    if (!visible || !screenActive || !appActive || covered) {
+      phase.value = 1;
+      return;
+    }
+    if (reduced) {
+      phase.value = 1;
+      useNewBadges.getState().takeStamp(id);
+      return;
+    }
+    if (!useNewBadges.getState().takeStamp(id)) return;
+    phase.value = 0;
+    phase.value = withTiming(1, { duration: duration.bloom });
+    haptics.soft();
+  }, [appActive, covered, id, phase, reduced, screenActive, visible]);
+  const stamp = useAnimatedStyle(() => {
+    const enter = Math.min(1, phase.value * 2);
+    return {
+      transform: [
+        { rotate: `${-10 * (1 - enter)}deg` },
+        { scale: 0.82 + enter * 0.18 + Math.sin(enter * Math.PI) * 0.13 },
+      ],
+    };
+  });
+  const shine = useAnimatedStyle(() => ({
+    opacity: Math.sin(phase.value * Math.PI) * 0.55,
+    transform: [{ translateX: (phase.value - 0.5) * size * 1.6 }, { rotate: '25deg' }],
+  }));
+  return (
+    <Animated.View style={stamp}>
+      <Badge id={id} size={size} mode="static" rays={false} />
+      <View pointerEvents="none" style={[styles.shineMask, { borderRadius: size / 2 }]}>
+        <Animated.View style={[styles.shine, shine]} />
+      </View>
+    </Animated.View>
+  );
+}
+
 const GalleryRow = memo(function GalleryRow({
   row,
+  visible,
   owned,
   progress,
   newSet,
@@ -62,6 +113,7 @@ const GalleryRow = memo(function GalleryRow({
   accentColor,
 }: {
   row: readonly AchievementDef[];
+  visible: boolean;
   owned: ReadonlySet<string>;
   progress: Metrics;
   newSet: ReadonlySet<string>;
@@ -74,24 +126,30 @@ const GalleryRow = memo(function GalleryRow({
       {row.map((definition) => {
         const unlocked = owned.has(definition.id);
         const current = progress[definition.metric] ?? null;
-        const hint = badgeProgressLabel(definition, current, unlocked) ?? (unlocked ? null : definition.condition);
+        const name = badgeDisplayName(definition, unlocked);
+        const hint = badgeGalleryHint(definition, current, unlocked);
         return (
           <Pressable
             key={definition.id}
             accessibilityRole="button"
-            accessibilityLabel={`${definition.name}，${unlocked ? achievementCopy.owned : achievementCopy.locked}`}
+            accessibilityLabel={`${name}，${unlocked ? achievementCopy.owned : achievementCopy.locked}`}
+            accessibilityValue={hint ? { text: hint } : undefined}
             onPress={() => openBadgeDetail(definition.id)}
             style={[styles.cell, { width: cell }]}
           >
             <View>
-              <Badge id={definition.id} size={badgeSize} mode="static" locked={!unlocked} rays={false} />
+              {unlocked && newSet.has(definition.id) ? (
+                <NewBadge id={definition.id} size={badgeSize} visible={visible} />
+              ) : (
+                <Badge id={definition.id} size={badgeSize} mode="static" locked={!unlocked} rays={false} />
+              )}
               {newSet.has(definition.id) ? <View style={[styles.newDot, { backgroundColor: accentColor }]} /> : null}
             </View>
-            <AppText variant="caption" align="center" numberOfLines={1} tone={unlocked ? 'primary' : 'secondary'}>
-              {unlocked ? definition.name : definition.hidden ? achievementCopy.mystery : definition.name}
+            <AppText variant="callout" align="center" numberOfLines={2} tone={unlocked ? 'primary' : 'secondary'}>
+              {name}
             </AppText>
             {hint ? (
-              <AppText variant="micro" tone="muted" align="center" numberOfLines={1}>
+              <AppText variant="label" tone="muted" align="center" numberOfLines={2}>
                 {hint}
               </AppText>
             ) : null}
@@ -109,6 +167,13 @@ export function AchievementGallery() {
   const params = useLocalSearchParams<{ focus?: string }>();
   const [filter, setFilter] = useState<GalleryFilter>('all');
   const newIds = useNewBadges((state) => state.ids);
+  const [visibleRows, setVisibleRows] = useState<Set<string>>(new Set());
+  const trackRows = useCallback(({ viewableItems }: { viewableItems: readonly { item: unknown }[] }) => {
+    setVisibleRows(
+      new Set(viewableItems.flatMap(({ item }) => (Array.isArray(item) && item.length ? [item[0].id] : []))),
+    );
+  }, []);
+  const visibility = useRef({ itemVisiblePercentThreshold: 55, minimumViewTime: 100 }).current;
   const weekStart = usePrefs((state) => state.weekStart);
   const dayEndHour = usePrefs((state) => state.dayEndHour);
   const startAchievementTrace = useCommitPerfTrace('interaction.achievement', filter);
@@ -165,7 +230,7 @@ export function AchievementGallery() {
           </AppText>
         </View>
 
-        <StickerCard>
+        <StickerCard style={{ marginBottom: space.lg }}>
           <View style={styles.collectTop}>
             <AppText variant="numberM">{achievementCopy.collected(counts.owned, counts.total)}</AppText>
             <AppText variant="caption" tone="secondary">
@@ -213,15 +278,25 @@ export function AchievementGallery() {
 
   const renderItem = useCallback(
     ({ item: row }: { item: AchievementDef[] }) => (
-      <GalleryRow row={row} owned={owned} progress={progress} newSet={newSet} cell={cell} accentColor={colors.accent} />
+      <GalleryRow
+        row={row}
+        visible={newSet.size > 0 && visibleRows.has(row[0].id)}
+        owned={owned}
+        progress={progress}
+        newSet={newSet}
+        cell={cell}
+        accentColor={colors.accent}
+      />
     ),
-    [cell, colors.accent, newSet, owned, progress],
+    [cell, colors.accent, newSet, owned, progress, visibleRows],
   );
 
   return (
     <DotPaper style={{ paddingTop: insets.top }}>
       <SectionList<AchievementDef[], GallerySection>
         sections={sections}
+        onViewableItemsChanged={trackRows}
+        viewabilityConfig={visibility}
         keyExtractor={(row) => row[0]?.id ?? 'empty'}
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
@@ -241,14 +316,22 @@ export function AchievementGallery() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: inset.page, paddingTop: space.sm },
-  listHeader: { gap: space.lg, marginBottom: space.sm },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  content: { paddingHorizontal: inset.page, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  listHeader: { marginBottom: space.sm },
+  header: { minHeight: tabHeaderHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  shineMask: {
+    ...StyleSheet.absoluteFill,
+    margin: 5,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shine: { width: 12, height: '140%', backgroundColor: '#fff' },
   collectTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.xs },
   recent: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs },
   recentList: { flexDirection: 'row', gap: space.sm },
   sectionHeader: { paddingTop: space.lg, paddingBottom: space.sm },
-  grid: { flexDirection: 'row', columnGap: space.md, paddingBottom: space.md },
-  cell: { alignItems: 'center', gap: 2 },
+  grid: { flexDirection: 'row', columnGap: space.md, paddingBottom: space.lg },
+  cell: { alignItems: 'center', gap: space.xs },
   newDot: { position: 'absolute', right: 2, top: 2, width: 8, height: 8, borderRadius: 4 },
 });

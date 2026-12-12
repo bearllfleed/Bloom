@@ -159,3 +159,15 @@ export function badgeProgressLabel(
   const value = Math.max(0, Math.min(def.threshold, Math.floor(current)));
   return `${value}/${def.threshold} ${METRIC_UNIT[def.metric] ?? ''}`.trim();
 }
+
+/**
+ * 成就馆卡片副文案：已获得或隐藏未获得不展示；普通未获得优先展示进度，还没算过时退回条件文案。
+ */
+export function badgeGalleryHint(
+  def: Pick<AchievementDef, 'hidden' | 'metric' | 'threshold' | 'condition'>,
+  current: number | null,
+  unlocked: boolean,
+): string | null {
+  if (unlocked || def.hidden) return null;
+  return badgeProgressLabel(def, current, unlocked) ?? def.condition;
+}

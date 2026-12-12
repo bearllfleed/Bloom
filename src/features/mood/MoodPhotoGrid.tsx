@@ -282,7 +282,10 @@ export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOp
               }}
               style={[styles.add, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}
             >
-              <Icon name="plus" size={26} color={colors.textMuted} />
+              <Icon name="plus" size={22} color={colors.textMuted} />
+              <AppText variant="caption" tone="secondary">
+                {moodCopy.pickPhoto}
+              </AppText>
             </Pressable>
           </View>
         ) : null}

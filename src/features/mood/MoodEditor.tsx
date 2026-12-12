@@ -47,7 +47,7 @@ import { moodHeading, moodProjectLabel } from './heading';
 
 export interface MoodEditorProps {
   date: LocalDate;
-  moodId: string | null;
+  saved: MoodEntity | null;
 }
 
 interface ProjectOption {
@@ -70,16 +70,16 @@ function readyTiles(photos: readonly { id: string; fileName: string; width: numb
   return photos.map((photo) => ({ key: nextKey(), status: 'ready', photo }));
 }
 
-export function MoodEditor({ date, moodId }: MoodEditorProps) {
+export function MoodEditor({ date, saved }: MoodEditorProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  // 进入时读一次已保存心情、当日项目列表与草稿；保存后不再重读，避免覆盖正在输入的内容
+  const moodId = saved?.id ?? null;
+  const didSave = useRef(false);
+  // 进入时读一次当日项目列表与草稿；保存后不再重读，避免覆盖正在输入的内容
   const [initial] = useState(() => {
-    const saved: MoodEntity | null = moodId ? moodService.getById(moodId) : null;
-    const effectiveDate = saved?.date ?? date;
     const savedContent = saved ? moodContentOf(saved) : null;
-    const session = editSession({ ...draftStorage, date: effectiveDate, moodId, original: savedContent });
+    const session = editSession({ ...draftStorage, date, moodId, original: savedContent });
     const restored = session.restore();
     session.dispose();
     const draft = restored.draft ? { ...restored.draft, projectIds: restored.draft.projectIds ?? [] } : null;
@@ -89,7 +89,7 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
       hasMoodChanged(savedContent, draft) &&
       draft.photos.every((photo) => media.exists(photo.fileName));
 
-    const dayItems = getDayView(effectiveDate).items;
+    const dayItems = getDayView(date).items;
     const sortedDayItems = [...dayItems].sort((a, b) => {
       const rank = (item: typeof a) => (item.state.dayCompleted ? 0 : item.state.count > 0 ? 1 : 2);
       return rank(a) - rank(b);
@@ -112,15 +112,12 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
     }
 
     return {
-      saved,
       savedContent,
-      effectiveDate,
       draft: usable ? draft : null,
       projectOptions,
     };
   });
 
-  const saved = initial.saved;
   const savedPhotoIds = useRef(new Set(saved?.photos.map((photo) => photo.id) ?? []));
   const [face, setFace] = useState<MoodFace | null>(initial.draft?.face ?? saved?.face ?? null);
   const [text, setText] = useState(initial.draft?.text ?? saved?.text ?? '');
@@ -136,13 +133,13 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
   const photos = useMemo(() => tiles.flatMap((tile) => (tile.status === 'ready' ? [tile.photo] : [])), [tiles]);
   const processing = tiles.some((tile) => tile.status === 'processing');
   const dirty = hasMoodChanged(initial.savedContent, { face, text, photos, projectIds });
-  const canSave = canSaveMood({ face, text, photoCount: photos.length }) && !processing;
+  const canSave = dirty && canSaveMood({ face, text, photoCount: photos.length }) && !processing;
 
   // 草稿会话：卸载时只取消计时，不清除（下次进入接着写）
   useEffect(() => {
     const session = editSession({
       ...draftStorage,
-      date: initial.effectiveDate,
+      date,
       moodId,
       original: initial.savedContent,
     });
@@ -155,7 +152,7 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
       session.dispose();
       sessionRef.current = null;
     };
-  }, [initial.effectiveDate, initial.savedContent, moodId]);
+  }, [date, initial.savedContent, moodId]);
 
   useEffect(() => {
     if (initial.draft) overlay.toast(moodCopy.draft);
@@ -255,16 +252,20 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
   };
 
   const save = () => {
-    if (!canSave) return;
+    if (!canSave || didSave.current) return;
     const result = moodService.saveDraft({
       id: moodId,
-      date: initial.effectiveDate,
+      date,
       face,
       text,
       photos,
       projectIds,
     });
-    if (!result) return;
+    if (!result) {
+      overlay.toast(moodCopy.saveConflict);
+      return;
+    }
+    didSave.current = true;
     sessionRef.current?.saved();
     haptics.success();
     disablePrevention();
@@ -307,7 +308,7 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
     });
   };
 
-  const title = moodHeading(initial.effectiveDate);
+  const title = moodHeading(date);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -342,7 +343,7 @@ export function MoodEditor({ date, moodId }: MoodEditorProps) {
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}
           keyboardShouldPersistTaps="handled"
         >
-          <AppText variant="title2">{moodCopy.question}</AppText>
+          <AppText variant="title2">{saved ? moodCopy.editDay : moodCopy.question}</AppText>
           <MoodFacePicker value={face} onChange={setFace} />
           {initial.projectOptions.length > 0 ? (
             <View style={styles.projectsSection}>

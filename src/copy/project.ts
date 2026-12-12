@@ -109,6 +109,7 @@ export const projectsCopy = {
 } as const;
 
 export const detailCopy = {
+  title: '项目详情',
   more: '更多',
   recent: '最近打卡',
   seeAll: '查看全部',

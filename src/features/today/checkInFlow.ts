@@ -7,7 +7,7 @@ import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, toastCopy } from '@/copy/today';
 import { haptics } from '@/platform/haptics';
 import { checkinService } from '@/services/checkinService';
-import { getDayRecords } from '@/services/queries';
+import { getDayOverview, getDayRecords } from '@/services/queries';
 import { overlay } from '@/stores/overlayQueue';
 
 import { useCelebration } from './celebration';
@@ -18,7 +18,7 @@ const NOTE_DELAY_MS = 920;
 /** 绽放结束 300ms 后开始庆祝 */
 const CELEBRATE_DELAY_MS = 820;
 
-export function checkInWithFeedback(project: ProjectEntity, date: LocalDate): boolean {
+export function checkInWithFeedback(project: ProjectEntity, date: LocalDate, onPerfectToday?: () => void): boolean {
   const result = checkinService.checkIn(project.id, date);
   if (!result.ok) {
     if (result.reason === 'tooFast') return false;
@@ -42,11 +42,20 @@ export function checkInWithFeedback(project: ProjectEntity, date: LocalDate): bo
     },
   });
 
+  if (result.perfect === 'today') onPerfectToday?.();
+  const stillRecorded = () => checkinService.getRecord(result.checkinId) !== null;
   const celebrate = () => {
-    if (result.perfect !== 'none') useCelebration.getState().celebrate(result.perfect, date);
+    if (result.perfect !== 'none' && stillRecorded() && getDayOverview(date).isPerfect) {
+      useCelebration.getState().celebrate(result.perfect, date);
+      const token = useCelebration.getState().popToken;
+      setTimeout(() => {
+        if (useCelebration.getState().popToken === token) useCelebration.setState({ popDate: null });
+      }, 800);
+    }
   };
   if (result.completing && project.noteEnabled) {
     setTimeout(() => {
+      if (!stillRecorded()) return;
       openNoteSheet({ checkinId: result.checkinId, projectName: project.name, date, onClosed: celebrate });
     }, NOTE_DELAY_MS);
   } else if (result.perfect !== 'none') {

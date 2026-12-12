@@ -17,7 +17,7 @@ jest.mock('@/data/repositories/moodRepo', () => ({
     list: jest.fn(),
     count: jest.fn(),
     listForProject: jest.fn(),
-    listForDate: jest.fn(),
+    getForDate: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
   },
@@ -64,6 +64,31 @@ describe('心情服务', () => {
       moodService.saveDraft({ date: '2026-11-22', projectIds: ['p1'], face: null, text: '  \n ', photos: [] }),
     ).toBeNull();
     expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('按日期打开时，无记录才新建，否则带回原记录及照片和项目', () => {
+    mockRepo.getForDate.mockReturnValueOnce(null).mockReturnValueOnce(saved);
+    expect(moodService.resolveEditor(saved.date, null)).toEqual({ date: saved.date, saved: null });
+    expect(moodService.resolveEditor(saved.date, null)).toEqual({ date: saved.date, saved });
+    expect(mockRepo.getForDate).toHaveBeenCalledWith(saved.date);
+  });
+
+  it('从详情只编辑指定记录，失效链接不会转成新建', () => {
+    mockRepo.getById.mockReturnValueOnce(saved).mockReturnValueOnce(null);
+    expect(moodService.resolveEditor(null, saved.id)).toEqual({ date: saved.date, saved });
+    expect(moodService.resolveEditor(saved.date, 'missing')).toBeNull();
+    expect(mockRepo.getForDate).not.toHaveBeenCalled();
+  });
+
+  it('同日重复新建或编辑冲突不清草稿、不删照片、不发送保存事件', () => {
+    mockRepo.getById.mockReturnValueOnce(saved);
+    mockRepo.save.mockReturnValueOnce(null).mockReturnValueOnce(null);
+    const input = { date: saved.date, projectIds: [], face: null, text: '修改', photos: [] };
+    expect(moodService.saveDraft(input)).toBeNull();
+    expect(moodService.saveDraft({ ...input, id: saved.id })).toBeNull();
+    expect(mockClearDraft).not.toHaveBeenCalled();
+    expect(mockRemove).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it('保存前截断文字、附上多项目名快照，并删除被换掉的照片文件', () => {

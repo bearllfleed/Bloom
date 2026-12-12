@@ -24,7 +24,7 @@ import { media } from '@/platform/media';
 import { events } from './events';
 
 export interface MoodInput {
-  /** 传入则更新已有心情，不传或 null 则在 date 下新建 */
+  /** 传入则更新已有心情，不传或 null 仅在当日尚无心情时新建 */
   id?: string | null;
   date: LocalDate;
   face: MoodFace | null;
@@ -38,8 +38,17 @@ export interface MoodInput {
 export type MoodDraft = MoodContent;
 
 export const moodService = {
+  resolveEditor(date: LocalDate | null, moodId: string | null): { date: LocalDate; saved: MoodEntity | null } | null {
+    if (moodId) {
+      const saved = moodRepo.getById(moodId);
+      return saved ? { date: saved.date, saved } : null;
+    }
+    if (!date) return null;
+    return { date, saved: moodRepo.getForDate(date) };
+  },
+
   /**
-   * 保存（传入 id 时为编辑，否则新建）。返回 null 表示内容不满足保存条件。
+   * 保存（传入 id 时为编辑，否则新建）。内容无效或当天记录发生冲突时返回 null。
    * 保存成功后删除被替换掉的照片文件，并清除对应草稿。
    */
   saveDraft(input: MoodInput): MoodEntity | null {
@@ -67,6 +76,7 @@ export const moodService = {
       photos,
       projects,
     });
+    if (!saved) return null;
 
     // 数据库已经指向新照片后再清理旧文件；即使删除失败，也不会出现记录指向不存在的文件
     const kept = new Set(photos.map((photo) => photo.id));
@@ -100,8 +110,12 @@ export const moodService = {
     return moodRepo.listForProject(projectId);
   },
 
-  listForDate(date: LocalDate): MoodEntity[] {
-    return moodRepo.listForDate(date);
+  getForDate(date: LocalDate): MoodEntity | null {
+    return moodRepo.getForDate(date);
+  },
+
+  hasForDate(date: LocalDate): boolean {
+    return moodRepo.hasForDate(date);
   },
 
   count(): number {

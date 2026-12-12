@@ -32,6 +32,7 @@ export interface SemanticColors {
   secondaryEdge: string;
   /** 选中日期、开关轨道等强调底色 */
   accent: string;
+  chartBar: string;
   accentSoft: string;
   accentSofter: string;
   focusRing: string;
@@ -51,6 +52,8 @@ export interface SemanticColors {
   missedDot: string;
   /** 卡片阴影色 */
   shadow: string;
+  hiddenBadge: string;
+  hiddenBadgeInk: string;
 }
 
 const light: SemanticColors = {
@@ -61,7 +64,7 @@ const light: SemanticColors = {
   cardEdge: ink[200],
   text: ink[900],
   textSecondary: ink[600],
-  textMuted: ink[400],
+  textMuted: '#676F6B',
   hairline: '#E6E9E6',
   weak: ink[100],
   link: '#245D4E',
@@ -70,6 +73,7 @@ const light: SemanticColors = {
   onPrimary: '#FFFFFF',
   secondaryEdge: ink[200],
   accent: sage[500],
+  chartBar: '#559384',
   accentSoft: sage[100],
   accentSofter: sage[50],
   focusRing: sage[300],
@@ -85,6 +89,8 @@ const light: SemanticColors = {
   dangerText: semantic.danger.text,
   missedDot: '#CBD1CE',
   shadow: '#111514',
+  hiddenBadge: '#40574F',
+  hiddenBadgeInk: paper.base,
 };
 
 const dark: SemanticColors = {
@@ -104,6 +110,7 @@ const dark: SemanticColors = {
   onPrimary: '#0F1A16',
   secondaryEdge: night.hairline,
   accent: sage.dark,
+  chartBar: '#498C79',
   accentSoft: '#213B33',
   accentSofter: '#1B2C26',
   focusRing: sage.dark,
@@ -119,6 +126,8 @@ const dark: SemanticColors = {
   dangerText: '#F59B9E',
   missedDot: '#3B423F',
   shadow: '#000000',
+  hiddenBadge: '#344D44',
+  hiddenBadgeInk: sage[100],
 };
 
 export const colorSchemes: Record<ColorScheme, SemanticColors> = { light, dark };

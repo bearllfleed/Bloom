@@ -3,8 +3,15 @@
  * 第 2、3 期在列表中追加心情手账、提醒检查、备份与恢复、偏好设置。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trustCopy } from '@/copy/common';
@@ -13,6 +20,8 @@ import { meCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { openProfileSheet } from '@/features/settings/ProfileSheet';
 import { isDevToolsEnabled } from '@/platform/appVariant';
+import { haptics } from '@/platform/haptics';
+import { kv } from '@/platform/kv';
 import { notifications } from '@/platform/notifications';
 import { backupService } from '@/services/backupService';
 import { companionDays } from '@/services/lifecycleService';
@@ -22,8 +31,64 @@ import { DotPaper } from '@/ui/components/DotPaper';
 import { ListRow } from '@/ui/components/ListRow';
 import { StickerCard } from '@/ui/components/StickerCard';
 import { DuoduoAvatar } from '@/ui/illustrations/DuoduoAvatar';
+import type { DuoduoMood } from '@/ui/illustrations/Duoduo';
+import { useIdleMotion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { duration, inset, space, spring } from '@/ui/tokens';
+
+const reactions: DuoduoMood[] = ['sleepy', 'surprised', 'puzzled', 'cheer'];
+
+function Companion({ avatarId, days }: { avatarId: string; days: number }) {
+  const active = useIdleMotion();
+  const [mood, setMood] = useState<DuoduoMood>('happy');
+  const sequence = useRef(0);
+  const bounce = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${bounce.value * -10}deg` }, { scale: 1 + bounce.value * 0.12 }],
+  }));
+  useEffect(() => {
+    if (!active) {
+      bounce.value = 0;
+      setMood('happy');
+      return;
+    }
+    if (![30, 100, 365].includes(days) || kv.getString('companionMilestone') === String(days)) return;
+    kv.setString('companionMilestone', String(days));
+    setMood('cheer');
+    bounce.value = withSequence(
+      withTiming(1, { duration: duration.base }),
+      withTiming(-0.5, { duration: duration.base }),
+      withSpring(0, spring.bouncy),
+    );
+  }, [active, days, bounce]);
+  useEffect(() => {
+    if (mood === 'happy') return;
+    const timer = setTimeout(
+      () => {
+        setMood('happy');
+        sequence.current = 0;
+      },
+      mood === 'sleepy' ? duration.base : 900,
+    );
+    return () => clearTimeout(timer);
+  }, [mood]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="和朵朵打招呼"
+      onPress={() => {
+        haptics.selection();
+        setMood(reactions[sequence.current++ % reactions.length]);
+        if (active)
+          bounce.value = withSequence(withTiming(0.65, { duration: duration.fast }), withSpring(0, spring.gentle));
+      }}
+    >
+      <Animated.View style={style}>
+        <DuoduoAvatar avatarId={avatarId} size={56} mood={mood} />
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 export default function MeScreen() {
   const insets = useSafeAreaInsets();
@@ -43,7 +108,7 @@ export default function MeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <StickerCard>
           <View style={styles.profile}>
-            <DuoduoAvatar avatarId={avatarId} size={56} />
+            <Companion avatarId={avatarId} days={days} />
             <View style={styles.profileText}>
               <AppText variant="title2" numberOfLines={1} tone={nickname ? 'primary' : 'muted'}>
                 {nickname || meCopy.noNickname}

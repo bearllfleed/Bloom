@@ -3,6 +3,7 @@
  */
 import { createPresentationQueue } from '@/features/achievement/presentationFlow';
 import type { PresentableUnlock } from '@/domain/achievement/presentation';
+import { useNewBadges } from '@/stores/achievementSignals';
 
 function unlock(id: string, presentation: 'popup' | 'reissue', seen = false): PresentableUnlock {
   return { id, unlockedAt: 1, presentation, reissue: presentation === 'reissue', seen };
@@ -24,6 +25,19 @@ function source(items: PresentableUnlock[]) {
 }
 
 describe('新徽章展示流程', () => {
+  it('入册只播放一次，且不会消除未读标记', () => {
+    const store = useNewBadges.getState();
+    store.add(['A01', 'A02', 'A03']);
+    expect(store.takeStamp('A01')).toBe(true);
+    store.add(['A01']);
+    expect(store.takeStamp('A01')).toBe(false);
+    expect(useNewBadges.getState().ids).toContain('A01');
+    store.dismiss('A02');
+    expect(store.takeStamp('A02')).toBe(false);
+    store.clear();
+    expect(store.takeStamp('A03')).toBe(false);
+  });
+
   it('普通徽章逐枚展示，收下后标记已看并前进', () => {
     const store = source([unlock('A01', 'popup'), unlock('A02', 'popup')]);
     const queue = createPresentationQueue(store);

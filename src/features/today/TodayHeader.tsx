@@ -1,6 +1,5 @@
 /**
  * 今日页顶栏：问候语 + 日期，右侧打卡记录与新建按钮。
- * 保持 mood prop 以兼容既有调用，不再在顶栏展示卡通角色与戳一戳气泡。
  */
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -13,10 +12,9 @@ import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { RoundIconButton } from '@/ui/components/TopBar';
-import type { DuoduoMood } from '@/ui/illustrations/Duoduo';
 import { inset, space } from '@/ui/tokens';
 
-export function TodayHeader({ today }: { today: LocalDate; mood?: DuoduoMood }) {
+export function TodayHeader({ today }: { today: LocalDate }) {
   const router = useRouter();
   const nickname = usePrefs((s) => s.nickname);
   const hour = new Date(clock.now()).getHours();

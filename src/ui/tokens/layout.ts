@@ -54,3 +54,4 @@ export const edge = {
 } as const;
 
 export const hitTarget = 44;
+export const tabHeaderHeight = 56;

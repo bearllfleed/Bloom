@@ -11,6 +11,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { achievementById, SERIES } from '@/domain/achievement/catalog';
+import { badgeDisplayName } from '@/domain/achievement/presentation';
 import { achievementCopy } from '@/copy/phase3';
 import { haptics } from '@/platform/haptics';
 import { achievementService } from '@/services/achievementService';
@@ -93,7 +94,8 @@ function BadgeDetail({ initialId }: { initialId: string }) {
         <Animated.View style={[styles.stage, tiltStyle]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${info.name}，${achievementCopy.replay}`}
+            accessibilityLabel={unlocked ? `${info.name}，${achievementCopy.replay}` : info.name}
+            disabled={!unlocked}
             onPress={() => {
               haptics.light();
               setReplayKey((value) => value + 1);
@@ -146,6 +148,7 @@ function BadgeDetail({ initialId }: { initialId: string }) {
                 <Pressable
                   key={item.id}
                   accessibilityRole="button"
+                  accessibilityLabel={badgeDisplayName(item, has)}
                   accessibilityState={{ selected: item.id === id }}
                   onPress={() => {
                     haptics.selection();

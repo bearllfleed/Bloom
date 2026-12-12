@@ -5,7 +5,7 @@
  * - 点右上图标或拖动下方把手切换月/周（M07 的按钮切换版，折叠手势留到第 4 期打磨）；
  * - "回到今天"胶囊在选中日期不是今天、或显示的不是本月时出现。
  */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { FlatList, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -109,6 +109,7 @@ function PoppingCell({
 }
 
 interface RowsProps {
+  todayMarkRef?: Ref<ComponentRef<typeof View>>;
   month: LocalDate | null;
   weekStartDate?: LocalDate;
   weekStart: WeekStart;
@@ -117,7 +118,15 @@ interface RowsProps {
   onSelect: (date: LocalDate) => void;
 }
 
-const WeekRows = memo(function WeekRows({ month, weekStartDate, weekStart, selected, today, onSelect }: RowsProps) {
+const WeekRows = memo(function WeekRows({
+  month,
+  weekStartDate,
+  weekStart,
+  selected,
+  today,
+  onSelect,
+  todayMarkRef,
+}: RowsProps) {
   const rows = useMemo(
     () => (month !== null ? weeksOfMonth(month, weekStart) : [eachDay(weekStartDate!, addDays(weekStartDate!, 6))]),
     [month, weekStart, weekStartDate],
@@ -136,6 +145,7 @@ const WeekRows = memo(function WeekRows({ month, weekStartDate, weekStart, selec
             const outside = month !== null && (date < month || date > monthEnd!);
             const renderCell = (bloomGrowth: SharedValue<number> | null) => (
               <DayCell
+                markRef={date === today && !outside ? todayMarkRef : undefined}
                 day={Number(date.slice(8))}
                 mark={marks.get(date) ?? 'none'}
                 isToday={date === today}
@@ -147,7 +157,7 @@ const WeekRows = memo(function WeekRows({ month, weekStartDate, weekStart, selec
                 accessibilityLabel={formatMonthDayWeekday(date)}
               />
             );
-            return popDate === date ? (
+            return popDate === date && marks.get(date) === 'bloom' ? (
               <PoppingCell key={date} date={date}>
                 {renderCell}
               </PoppingCell>
@@ -162,6 +172,8 @@ const WeekRows = memo(function WeekRows({ month, weekStartDate, weekStart, selec
 });
 
 export interface CalendarProps {
+  todayMarkRef?: Ref<ComponentRef<typeof View>>;
+  onDragStart?: () => void;
   selected: LocalDate;
   today: LocalDate;
   bounds: { min: LocalDate; max: LocalDate };
@@ -174,6 +186,8 @@ export interface CalendarProps {
 }
 
 export function Calendar({
+  todayMarkRef,
+  onDragStart,
   selected,
   today,
   bounds,
@@ -390,6 +404,7 @@ export function Calendar({
               initialScrollIndex={monthIndex}
               getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
               onScrollBeginDrag={() => {
+                onDragStart?.();
                 monthDragging.current = true;
               }}
               onMomentumScrollEnd={(e) => {
@@ -406,7 +421,14 @@ export function Calendar({
               initialNumToRender={1}
               renderItem={({ item }) => (
                 <View style={{ width }}>
-                  <WeekRows month={item} weekStart={weekStart} selected={selected} today={today} onSelect={onSelect} />
+                  <WeekRows
+                    todayMarkRef={todayMarkRef}
+                    month={item}
+                    weekStart={weekStart}
+                    selected={selected}
+                    today={today}
+                    onSelect={onSelect}
+                  />
                 </View>
               )}
             />
@@ -425,6 +447,7 @@ export function Calendar({
               initialScrollIndex={weekIndex}
               getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
               onScrollBeginDrag={() => {
+                onDragStart?.();
                 userDragging.current = true;
               }}
               onMomentumScrollEnd={(e) => onWeekSettled(Math.round(e.nativeEvent.contentOffset.x / width))}
@@ -434,6 +457,7 @@ export function Calendar({
               renderItem={({ item }) => (
                 <View style={{ width }}>
                   <WeekRows
+                    todayMarkRef={todayMarkRef}
                     month={null}
                     weekStartDate={item}
                     weekStart={weekStart}
@@ -451,7 +475,7 @@ export function Calendar({
       <GestureDetector gesture={handlePan}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={todayCopy.monthView}
+          accessibilityLabel={mode === 'month' ? todayCopy.monthView : todayCopy.weekView}
           onPress={toggle}
           style={styles.handleArea}
         >

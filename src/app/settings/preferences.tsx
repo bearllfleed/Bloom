@@ -42,7 +42,7 @@ export default function PreferencesScreen() {
               value={prefs.appearance}
               onChange={(value) => prefs.update({ appearance: value as Appearance })}
             />
-            <AppText variant="caption" tone="secondary">
+            <AppText variant="caption" tone="secondary" style={styles.hint}>
               {prefsCopy.appearanceHint}
             </AppText>
           </StickerCard>
@@ -57,7 +57,7 @@ export default function PreferencesScreen() {
               value={String(prefs.weekStart)}
               onChange={(value) => prefs.update({ weekStart: value === '7' ? 7 : 1 })}
             />
-            <AppText variant="caption" tone="secondary">
+            <AppText variant="caption" tone="secondary" style={styles.hint}>
               {prefsCopy.weekHint}
             </AppText>
           </StickerCard>
@@ -138,8 +138,9 @@ export default function PreferencesScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: inset.page, gap: space.md, paddingBottom: space.giant },
-  hours: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  hour: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, overflow: 'hidden' },
+  hint: { marginTop: space.sm },
+  hours: { flexDirection: 'row', marginTop: space.xs },
+  hour: { flex: 1, textAlign: 'center', paddingVertical: 12, borderRadius: 14, overflow: 'hidden' },
   flag: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   flex: { flex: 1 },
 });

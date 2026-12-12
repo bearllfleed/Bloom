@@ -4,6 +4,7 @@
  */
 import { ACHIEVEMENTS } from '@/domain/achievement/catalog';
 import {
+  badgeGalleryHint,
   badgeProgressLabel,
   filterAchievements,
   galleryCounts,
@@ -58,5 +59,19 @@ describe('未获得的进度文案', () => {
     expect(badgeProgressLabel(def('A12'), 99, false)).toBe('10/10 天');
     expect(badgeProgressLabel(def('A12'), -2, false)).toBe('0/10 天');
     expect(badgeProgressLabel(def('A12'), null, false)).toBeNull();
+  });
+});
+
+describe('成就馆副文案', () => {
+  it('已获得与隐藏未获得完全不显示提示，避免提前泄露条件', () => {
+    expect(badgeGalleryHint(def('A12'), 10, true)).toBeNull();
+    expect(badgeGalleryHint(def('A68'), 0, false)).toBeNull();
+    expect(badgeGalleryHint(def('A68'), null, false)).toBeNull();
+    expect(badgeGalleryHint(def('A68'), 1, true)).toBeNull();
+  });
+
+  it('普通未获得优先显示进度，未计算过指标时回退解锁条件', () => {
+    expect(badgeGalleryHint(def('A12'), 8, false)).toBe('8/10 天');
+    expect(badgeGalleryHint(def('A12'), null, false)).toBe(def('A12').condition);
   });
 });

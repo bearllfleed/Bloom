@@ -2,8 +2,10 @@
  * 统计页：总览、月、年。没有记录时请人先去打卡。
  */
 import { useRouter } from 'expo-router';
-import { memo, useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Rect } from 'react-native-svg';
 
@@ -16,6 +18,7 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath } from '@/features/mood/links';
 import { TodayCard } from '@/features/today/TodayCard';
+import { haptics } from '@/platform/haptics';
 import { getDayView } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import {
@@ -25,6 +28,7 @@ import {
   getStatsYear,
   statsBounds,
   type HeatCell,
+  type WeekPoint,
 } from '@/services/statsQuery';
 import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
@@ -37,8 +41,9 @@ import { StatTile } from '@/ui/components/StatTile';
 import { StickerCard } from '@/ui/components/StickerCard';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { Icon } from '@/ui/icons/Icon';
+import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { heatColors, inset, radius, space } from '@/ui/tokens';
+import { duration, heatColors, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
 
 type Tab = 'overview' | 'month' | 'year';
 
@@ -56,36 +61,32 @@ function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
   const router = useRouter();
   const { colors } = useTheme();
   const view = useLiveQuery(() => getDayView(date), [date], ['projects', 'checkins', 'clock']);
-  const dayMoods = useLiveQuery(() => moodService.listForDate(date), [date], ['moods']);
+  const mood = useLiveQuery(() => moodService.getForDate(date), [date], ['moods']);
+  const projectSummary = mood?.projects.map((project) => project.projectNameSnapshot).join(' · ');
   return (
     <View style={styles.dayList}>
       <AppText variant="title3">{formatMonthDay(date)}</AppText>
-      {dayMoods.map((mood) => {
-        const projectSummary = mood.projects.map((p) => p.projectNameSnapshot).join(' · ');
-        const headline = mood.text || projectSummary || (mood.face ? moodCopy.faces[mood.face] : moodCopy.dayRead);
-        return (
-          <Pressable
-            key={mood.id}
-            accessibilityRole="button"
-            accessibilityLabel={moodCopy.dayRead}
-            onPress={() => {
-              onClose();
-              router.push(readMoodPath(mood.id));
-            }}
-            style={[styles.dayMoodRow, { backgroundColor: colors.background }]}
-          >
-            {mood.face ? (
-              <MoodFaceIcon face={mood.face} size={20} />
-            ) : (
-              <Icon name="cloud" size={16} color={colors.textMuted} />
-            )}
-            <AppText variant="callout" numberOfLines={1} style={styles.dayMoodText}>
-              {headline}
-            </AppText>
-            <Icon name="chevron-right" size={16} color={colors.textMuted} />
-          </Pressable>
-        );
-      })}
+      {mood ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={moodCopy.dayRead}
+          onPress={() => {
+            onClose();
+            router.push(readMoodPath(mood.id));
+          }}
+          style={[styles.dayMoodRow, { backgroundColor: colors.background }]}
+        >
+          {mood.face ? (
+            <MoodFaceIcon face={mood.face} size={20} />
+          ) : (
+            <Icon name="cloud" size={16} color={colors.textMuted} />
+          )}
+          <AppText variant="callout" numberOfLines={1} style={styles.dayMoodText}>
+            {mood.text || projectSummary || (mood.face ? moodCopy.faces[mood.face] : moodCopy.dayRead)}
+          </AppText>
+          <Icon name="chevron-right" size={16} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
       {view.items.map((item) => (
         <TodayCard key={item.project.id} item={item} date={date} today={view.today} />
       ))}
@@ -119,7 +120,9 @@ export function StatsView() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <AppText variant="title1">{statsCopy.title}</AppText>
+        <AppText variant="title1" accessibilityRole="header">
+          {statsCopy.title}
+        </AppText>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/history')}>
           <AppText variant="callout" tone="link">
             {statsCopy.records}
@@ -166,14 +169,101 @@ export function StatsView() {
   );
 }
 
+function WeekChart({ weeks }: { weeks: WeekPoint[] }) {
+  const { colors } = useTheme();
+  const reduced = useMotionReduced();
+  const width = useRef(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const lastScrub = useRef<string | null>(null);
+  const current = weeks.find((point) => point.start === picked) ?? weeks[weeks.length - 1];
+  const maxWeek = Math.max(1, ...weeks.map((point) => point.count));
+  const select = (point: WeekPoint) => {
+    if (point.start === current.start) return;
+    setPicked(point.start);
+    haptics.selection();
+  };
+  const scrub = (position: number) => {
+    if (width.current <= 0) return;
+    const index = Math.floor((position / width.current) * weeks.length);
+    const point = weeks[Math.max(0, Math.min(index, weeks.length - 1))];
+    if (lastScrub.current === point.start) return;
+    lastScrub.current = point.start;
+    select(point);
+  };
+  const pan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-10, 10],
+    onActivate: (event) => scrub(event.x),
+    onUpdate: (event) => scrub(event.x),
+    onDeactivate: () => {
+      lastScrub.current = null;
+    },
+  });
+  return (
+    <StickerCard>
+      <View style={styles.switcher}>
+        <AppText variant="title3">{statsCopy.weeks}</AppText>
+        <Animated.View key={current.start} entering={reduced ? undefined : FadeIn.duration(duration.fast)}>
+          <AppText variant="callout" tone="link">
+            {statsCopy.weekPoint(current.week, current.count)}
+          </AppText>
+        </Animated.View>
+      </View>
+      <GestureDetector gesture={pan}>
+        <View
+          style={styles.weekBars}
+          onLayout={(event) => {
+            width.current = event.nativeEvent.layout.width;
+          }}
+        >
+          {weeks.map((point) => {
+            const selected = point.start === current.start;
+            return (
+              <Pressable
+                key={point.start}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                accessibilityLabel={statsCopy.weekPoint(point.week, point.count)}
+                style={styles.barCol}
+                onPress={() => select(point)}
+              >
+                <Animated.View
+                  style={[
+                    styles.bar,
+                    {
+                      height: point.count ? 8 + (point.count / maxWeek) * 72 : 5,
+                      width: point.count ? (selected ? 13 : 9) : 5,
+                      backgroundColor: selected ? colors.accent : point.count ? colors.chartBar : colors.cardEdge,
+                      transitionProperty: ['width', 'backgroundColor'],
+                      transitionDuration: reduced ? 0 : duration.fast,
+                    },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </GestureDetector>
+      <View style={styles.switcher}>
+        <AppText variant="caption" tone="muted">
+          {formatMonthDay(weeks[0].start)}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          本周
+        </AppText>
+      </View>
+    </StickerCard>
+  );
+}
+
 const Overview = memo(function Overview() {
   const { colors } = useTheme();
   const weekStart = usePrefs((s) => s.weekStart);
   const data = useLiveQuery(getStatsOverview, [weekStart], ['projects', 'checkins', 'clock']);
   const { year } = parseLocalDate(data.today);
   const place = daysInYearSoFar(data.today);
-  const [caption, setCaption] = useState<string | null>(null);
-  const maxWeek = Math.max(1, ...data.weeks.map((point) => point.count));
+  const showHeat = data.heat.filter((row) => row.some((cell) => cell?.planned)).length >= 3;
 
   return (
     <View style={styles.stack}>
@@ -188,49 +278,13 @@ const Overview = memo(function Overview() {
       <AppText variant="caption" tone="secondary">
         {year} · 第 {place.week} 周 · 第 {place.day} 天 · 还剩 {place.left} 天
       </AppText>
-      <StickerCard>
-        <AppText variant="title3">{statsCopy.garden}</AppText>
-        <YearHeat
-          rows={data.heat}
-          onPick={(cell) =>
-            cell.planned > 0 &&
-            setCaption(statsCopy.heatCaption(formatMonthDay(cell.date), cell.completed, cell.planned))
-          }
-        />
-        {caption ? (
-          <AppText variant="caption" tone="secondary">
-            {caption}
-          </AppText>
-        ) : null}
-        <View style={styles.legend}>
-          <AppText variant="micro" tone="muted">
-            少
-          </AppText>
-          {[0, 1, 2, 3, 4].map((level) => (
-            <LegendDot key={level} level={level} />
-          ))}
-          <AppText variant="micro" tone="muted">
-            多
-          </AppText>
-        </View>
-      </StickerCard>
-      <StickerCard>
-        <AppText variant="title3">{statsCopy.weeks}</AppText>
-        <View style={styles.bars}>
-          {data.weeks.map((point) => (
-            <Pressable
-              key={point.start}
-              accessibilityLabel={statsCopy.weekPoint(point.week, point.count)}
-              style={styles.barCol}
-              onPress={() => setCaption(statsCopy.weekPoint(point.week, point.count))}
-            >
-              <View
-                style={[styles.bar, { height: 8 + (point.count / maxWeek) * 72, backgroundColor: colors.accentSoft }]}
-              />
-            </Pressable>
-          ))}
-        </View>
-      </StickerCard>
+      <WeekChart weeks={data.weeks} />
+      {showHeat ? (
+        <StickerCard>
+          <AppText variant="title3">{statsCopy.garden}</AppText>
+          <YearHeat rows={data.heat} />
+        </StickerCard>
+      ) : null}
       <StickerCard>
         <AppText variant="title3">{statsCopy.habit}</AppText>
         {data.habit ? (
@@ -247,7 +301,7 @@ const Overview = memo(function Overview() {
                         styles.habitBar,
                         {
                           height: 8 + (count / max) * 56,
-                          backgroundColor: peak ? colors.accent : colors.accentSoft,
+                          backgroundColor: peak ? colors.accent : count ? colors.chartBar : colors.cardEdge,
                         },
                       ]}
                     />
@@ -276,70 +330,117 @@ const HEAT_GAP_X = 1;
 const HEAT_GAP_Y = 2;
 
 /** 单张 SVG 绘制全年 12×31 热力图，并用点击坐标反算对应日期（将 365+ 原生节点降为 1 个 SVG） */
-const YearHeat = memo(function YearHeat({
-  rows,
-  onPick,
-}: {
-  rows: (HeatCell | null)[][];
-  onPick: (cell: HeatCell) => void;
-}) {
+const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] }) {
   const { scheme, colors: themeColors } = useTheme();
-  const { width } = useWindowDimensions();
-  const cell = Math.max(6, Math.floor((width - inset.page * 2 - 36 - 30) / 31));
+  const [gridWidth, setGridWidth] = useState(0);
+  const [selection, setSelection] = useState<{ month: number; day: number } | null>(null);
+  const selected = selection && rows[selection.month]?.[selection.day];
+  const cell = Math.max(1, (gridWidth - 30 * HEAT_GAP_X) / 31);
   const stepX = cell + HEAT_GAP_X;
-  const stepY = cell + HEAT_GAP_Y;
-  const gridWidth = 31 * stepX - HEAT_GAP_X;
-  const gridHeight = 12 * stepY - HEAT_GAP_Y;
+  const stepY = Math.max(14, cell + HEAT_GAP_Y);
+  const gridHeight = 12 * stepY;
   const palette = heatColors[scheme];
+  const grid = useMemo(
+    () =>
+      rows.map((row, month) => {
+        const y = month * stepY + (stepY - cell) / 2;
+        return (
+          <G key={month}>
+            {row.map((item, day) => {
+              if (!item || item.level === null) return null;
+              const x = day * stepX;
+              return (
+                <G key={item.date}>
+                  <Rect x={x} y={y} width={cell} height={cell} rx={2} fill={palette[item.level]} />
+                  {item.perfect ? (
+                    <Circle
+                      cx={x + cell / 2}
+                      cy={y + cell / 2}
+                      r={Math.max(1.6, cell * 0.22)}
+                      fill={themeColors.onPrimary}
+                    />
+                  ) : null}
+                </G>
+              );
+            })}
+          </G>
+        );
+      }),
+    [rows, cell, stepY, stepX, palette, themeColors.onPrimary],
+  );
+  const pick = (positionX: number, positionY: number) => {
+    const month = Math.floor(positionY / stepY);
+    const day = Math.floor(positionX / stepX);
+    const item = rows[month]?.[day];
+    if (item?.planned && selected !== item) setSelection({ month, day });
+  };
+  const pan = usePanGesture({
+    runOnJS: true,
+    activateAfterLongPress: 280,
+    onActivate: (event) => pick(event.x, event.y),
+    onUpdate: (event) => pick(event.x, event.y),
+  });
 
   return (
-    <View style={styles.heatWrap}>
-      <View style={styles.monthLabels}>
-        {rows.map((_, month) => (
-          <View key={month} style={[styles.monthLabelBox, { height: stepY }]}>
-            <AppText variant="micro" tone="muted" style={styles.monthLabel}>
-              {month + 1}月
-            </AppText>
-          </View>
-        ))}
+    <>
+      <View style={styles.heatWrap}>
+        <View style={styles.monthLabels}>
+          {rows.map((_, month) => (
+            <View key={month} style={[styles.monthLabelBox, { height: stepY }]}>
+              <AppText variant="micro" tone="muted" style={styles.monthLabel}>
+                {month + 1}月
+              </AppText>
+            </View>
+          ))}
+        </View>
+        <GestureDetector gesture={pan}>
+          <Pressable
+            style={styles.heatGrid}
+            onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+            onPress={({ nativeEvent }) => pick(nativeEvent.locationX, nativeEvent.locationY)}
+          >
+            {gridWidth > 0 && (
+              <Svg pointerEvents="none" width={gridWidth} height={gridHeight}>
+                {grid}
+              </Svg>
+            )}
+            {selection && selected?.planned ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: selection.day * stepX - 1,
+                  top: selection.month * stepY + (stepY - cell) / 2 - 1,
+                  width: cell + 2,
+                  height: cell + 2,
+                  borderWidth: 1.5,
+                  borderColor: themeColors.text,
+                  borderRadius: 3,
+                }}
+              />
+            ) : null}
+          </Pressable>
+        </GestureDetector>
       </View>
-      <Pressable
-        onPress={(event) => {
-          const { locationX, locationY } = event.nativeEvent;
-          const monthIdx = Math.floor(locationY / stepY);
-          const dayIdx = Math.floor(locationX / stepX);
-          const item = rows[monthIdx]?.[dayIdx];
-          if (item) onPick(item);
-        }}
-      >
-        <Svg width={gridWidth} height={gridHeight}>
-          {rows.map((row, month) => {
-            const y = month * stepY;
-            return (
-              <G key={month}>
-                {row.map((item, day) => {
-                  if (!item || item.level === null) return null;
-                  const x = day * stepX;
-                  return (
-                    <G key={item.date}>
-                      <Rect x={x} y={y} width={cell} height={cell} rx={2} fill={palette[item.level]} />
-                      {item.perfect ? (
-                        <Circle
-                          cx={x + cell / 2}
-                          cy={y + cell / 2}
-                          r={Math.max(1.6, cell * 0.22)}
-                          fill={themeColors.onPrimary}
-                        />
-                      ) : null}
-                    </G>
-                  );
-                })}
-              </G>
-            );
-          })}
-        </Svg>
-      </Pressable>
-    </View>
+      <View style={styles.heatFooter}>
+        <AppText variant="caption" tone={selected ? 'link' : 'secondary'}>
+          {selected
+            ? statsCopy.heatCaption(formatMonthDay(selected.date), selected.completed, selected.planned)
+            : '长按滑动查看日期'}
+        </AppText>
+        <View style={styles.legend}>
+          <AppText variant="micro" tone="muted">
+            少
+          </AppText>
+          {[0, 1, 2, 3, 4].map((level) => (
+            <LegendDot key={level} level={level} />
+          ))}
+          <AppText variant="micro" tone="muted">
+            多
+          </AppText>
+        </View>
+      </View>
+    </>
   );
 });
 
@@ -473,7 +574,7 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
                   { height: 8 + (item.days / maxDays) * 80 },
                   item.month === parseLocalDate(today).month && year === maxYear
                     ? { backgroundColor: colors.primary }
-                    : { backgroundColor: colors.accentSoft },
+                    : { backgroundColor: item.days ? colors.chartBar : colors.cardEdge },
                 ]}
               />
               <AppText variant="micro" tone="muted">
@@ -497,7 +598,7 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
       <Ranking items={stats.ranking} />
       <StickerCard>
         <AppText variant="title3">{year} 年度热力</AppText>
-        <YearHeat rows={heat} onPick={() => undefined} />
+        <YearHeat key={year} rows={heat} />
       </StickerCard>
     </View>
   );
@@ -560,24 +661,33 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: {
     paddingHorizontal: inset.page,
-    paddingBottom: space.sm,
+    minHeight: tabHeaderHeight,
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
-  content: { padding: inset.page, gap: space.lg, paddingBottom: space.giant },
+  content: { paddingHorizontal: inset.page, gap: space.lg, paddingBottom: space.giant },
   stack: { gap: space.lg },
   tiles: { flexDirection: 'row', gap: space.sm },
   hidden: { display: 'none' },
   heatWrap: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.sm },
+  heatGrid: { flex: 1 },
+  heatFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.sm,
+    justifyContent: 'space-between',
+  },
   monthLabels: { width: 28 },
   monthLabelBox: { justifyContent: 'center' },
   monthLabel: { width: 28, fontSize: 10, lineHeight: 12 },
-  legend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: space.sm },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   legendDot: { width: 8, height: 8, borderRadius: 2 },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 100, marginTop: space.sm },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
-  bar: { width: 8, borderRadius: 4 },
+  weekBars: { flexDirection: 'row', height: 100, paddingBottom: space.sm },
+  bar: { borderRadius: 7 },
   habitBar: { width: 8, borderRadius: 4 },
   yearBar: { width: 10, borderRadius: 4 },
   switcher: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

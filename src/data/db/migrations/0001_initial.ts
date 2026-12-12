@@ -1,6 +1,6 @@
 /**
  * 数据库 v1：全部业务表。
- * 心情以"这一天"为主体（同日可记多条），通过 mood_projects 软引用关联 0~N 个项目。
+ * 每日最多一篇心情，通过 mood_projects 软引用关联 0~N 个项目。
  */
 import type { Migration } from '../migrator';
 
@@ -78,7 +78,7 @@ CREATE TABLE moods (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
-CREATE INDEX idx_moods_date ON moods (date);
+CREATE UNIQUE INDEX idx_moods_date ON moods (date);
 
 CREATE TABLE mood_projects (
   mood_id TEXT NOT NULL REFERENCES moods (id) ON DELETE CASCADE,

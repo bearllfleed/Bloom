@@ -134,7 +134,8 @@ export function BloomButton({
   onDisabledPress,
   accessibilityLabel,
 }: BloomButtonProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const ring = disabled ? colors.textMuted : scheme === 'dark' ? color : deepColor;
   const reduced = useMotionReduced();
   const press = useSharedValue(1);
   const fill = useSharedValue(completed ? 1 : 0);
@@ -249,10 +250,10 @@ export function BloomButton({
       hitSlop={(HIT - SIZE) / 2}
       onPress={handlePress}
       onPressIn={() => {
-        press.value = withSpring(0.9, springs.press);
+        if (!reduced) press.value = withSpring(0.9, springs.press);
       }}
       onPressOut={() => {
-        press.value = withSpring(1, springs.press);
+        press.value = reduced ? 1 : withSpring(1, springs.press);
       }}
       style={styles.root}
     >
@@ -263,19 +264,9 @@ export function BloomButton({
             cx={C}
             cy={C}
             r={19}
-            fill={colors.sunken}
-            stroke={showSegments ? 'transparent' : colors.hairline}
-            strokeWidth={2}
-          />
-          {/* 淡淡的未完成对勾提示 */}
-          <Path
-            d="M18.5 26.5l5 5 10-10"
-            fill="none"
-            stroke={colors.textMuted}
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={0.35}
+            fill={disabled ? colors.sunken : colors.card}
+            stroke={showSegments ? 'transparent' : ring}
+            strokeWidth={2.5}
           />
           {/* 多次打卡分段环 */}
           {showSegments
@@ -285,8 +276,8 @@ export function BloomButton({
                   index={i}
                   total={continuous ? 1 : segmentCount}
                   filled={segmentFill[i]}
-                  color={deepColor}
-                  track={colors.hairline}
+                  color={ring}
+                  track={disabled ? colors.hairline : `${ring}70`}
                 />
               ))
             : null}

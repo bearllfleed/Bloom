@@ -98,14 +98,9 @@ export const moodRepo = {
     return byId(id);
   },
 
-  /** 手账按日期倒序；同日按最近更新倒序 */
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
     const where = filter.hasPhotos ? 'WHERE EXISTS (SELECT 1 FROM mood_photos p WHERE p.mood_id = moods.id)' : '';
-    return hydrate(
-      getDatabase().getAllSync<MoodRow>(
-        `SELECT * FROM moods ${where} ORDER BY date DESC, updated_at DESC, created_at DESC, id`,
-      ),
-    );
+    return hydrate(getDatabase().getAllSync<MoodRow>(`SELECT * FROM moods ${where} ORDER BY date DESC`));
   },
 
   count(): number {
@@ -118,45 +113,45 @@ export const moodRepo = {
         `SELECT m.* FROM moods m
          INNER JOIN mood_projects mp ON mp.mood_id = m.id
          WHERE mp.project_id = ?
-         ORDER BY m.date DESC, m.updated_at DESC, m.created_at DESC, m.id`,
+         ORDER BY m.date DESC`,
         [projectId],
       ),
     );
   },
 
-  listForDate(date: LocalDate): MoodEntity[] {
-    return hydrate(
-      getDatabase().getAllSync<MoodRow>(
-        'SELECT * FROM moods WHERE date = ? ORDER BY created_at DESC, updated_at DESC, id',
-        [date],
-      ),
-    );
+  getForDate(date: LocalDate): MoodEntity | null {
+    const row = getDatabase().getFirstSync<MoodRow>('SELECT * FROM moods WHERE date = ?', [date]);
+    return row ? hydrate([row])[0] : null;
+  },
+
+  hasForDate(date: LocalDate): boolean {
+    return getDatabase().getFirstSync('SELECT 1 FROM moods WHERE date = ?', [date]) !== null;
   },
 
   /** 心情、关联项目与整组照片一个事务；传入已存在 id 时沿用原创建时间 */
-  save(input: SaveMoodInput): MoodEntity {
+  save(input: SaveMoodInput): MoodEntity | null {
     const db = getDatabase();
     const existing = input.id ? byId(input.id) : null;
-    const id = existing?.id ?? input.id ?? newId();
+    if (input.id != null && existing?.date !== input.date) return null;
+    const id = existing?.id ?? newId();
     const now = clock.now();
+    let written = false;
     db.withTransactionSync(() => {
-      if (existing) {
-        db.runSync('UPDATE moods SET face = ?, text = ?, updated_at = ? WHERE id = ?', [
-          input.face,
-          input.text,
-          now,
-          id,
-        ]);
-      } else {
-        db.runSync('INSERT INTO moods (id, date, face, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', [
-          id,
-          input.date,
-          input.face,
-          input.text,
-          now,
-          now,
-        ]);
-      }
+      const result = existing
+        ? db.runSync('UPDATE moods SET face = ?, text = ?, updated_at = ? WHERE id = ? AND date = ?', [
+            input.face,
+            input.text,
+            now,
+            id,
+            input.date,
+          ])
+        : db.runSync(
+            `INSERT INTO moods (id, date, face, text, created_at, updated_at)
+             SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM moods WHERE date = ?)`,
+            [id, input.date, input.face, input.text, now, now, input.date],
+          );
+      if (result.changes === 0) return;
+      written = true;
 
       db.runSync('DELETE FROM mood_projects WHERE mood_id = ?', [id]);
       const seenProjects = new Set<string>();
@@ -184,6 +179,7 @@ export const moodRepo = {
         );
       });
     });
+    if (!written) return null;
     const saved = byId(id);
     if (!saved) throw new Error('心情保存后读取失败');
     return saved;

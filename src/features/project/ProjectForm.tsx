@@ -5,9 +5,16 @@
  * - 编辑：频率改动后提示"从今天起按新频率计算"；已毕业项目频率、日期、时长置灰。
  */
 import { usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  FadeInUp,
+  FadeOutUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMonthDay } from '@/domain/date';
@@ -33,8 +40,9 @@ import { RoundIconButton } from '@/ui/components/TopBar';
 import { Icon } from '@/ui/icons/Icon';
 import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { useMotionReduced } from '@/ui/motion';
+import { useIdleMotion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { PROJECT_COLOR_IDS, inset, radius, space, spring } from '@/ui/tokens';
+import { PROJECT_COLOR_IDS, duration, inset, radius, space, spring } from '@/ui/tokens';
 
 import { applyTemplate, isDraftDirty } from './draft';
 import { FrequencySheet } from './FrequencySheet';
@@ -57,29 +65,107 @@ export interface ProjectFormProps {
   onClose: () => void;
 }
 
-function ColorDots({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const { colors } = useTheme();
+function ProjectPreview({
+  value,
+  icon,
+  onChange,
+  onOpen,
+}: {
+  value: string;
+  icon: string;
+  onChange: (id: string) => void;
+  onOpen: () => void;
+}) {
+  const { colors, scheme } = useTheme();
+  const animate = useIdleMotion();
+  const color = projectColorOf(value);
+  const tint = scheme === 'dark' ? `${color.base}33` : color.tint;
+  const [previous, setPrevious] = useState(tint);
+  const [width, setWidth] = useState(0);
+  const [origin, setOrigin] = useState<number | null>(null);
+  const reveal = useSharedValue(1);
+  const turn = useSharedValue(1);
+  const lastIcon = useRef(icon);
+  useEffect(() => {
+    if (lastIcon.current !== icon && animate) {
+      turn.value = 0;
+      turn.value = withSpring(1, spring.bouncy);
+    } else if (!animate) turn.value = 1;
+    lastIcon.current = icon;
+  }, [animate, icon, turn]);
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 0.7 + turn.value * 0.3 }, { rotate: `${(turn.value - 1) * 15}deg` }],
+  }));
+  const waveStyle = useAnimatedStyle(() => ({ transform: [{ scale: reveal.value }] }));
+  const reach = Math.hypot(width, 200);
+  const ripple = animate && origin !== null && PROJECT_COLOR_IDS[origin] === value && width > 0;
   return (
-    <View style={styles.dots}>
-      {PROJECT_COLOR_IDS.map((id) => {
-        const c = projectColorOf(id);
-        const selected = id === value;
-        return (
-          <Pressable
-            key={id}
-            accessibilityRole="button"
-            accessibilityLabel={c.name}
-            accessibilityState={{ selected }}
-            hitSlop={4}
-            onPress={() => onChange(id)}
-            style={[styles.dotRing, { borderColor: selected ? colors.text : 'transparent' }]}
-          >
-            <View style={[styles.dot, { backgroundColor: c.base }]}>
-              {selected ? <Icon name="check" size={14} color={c.onBase} /> : null}
-            </View>
-          </Pressable>
-        );
-      })}
+    <View style={styles.head} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: ripple ? previous : tint }]} />
+      {ripple ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              width: reach * 2,
+              height: reach * 2,
+              borderRadius: reach,
+              left: space.sm + (width - space.sm * 2) * (((origin % 6) + 0.5) / 6) - reach,
+              bottom: space.sm + (origin < 6 ? 66 : 22) - reach,
+              backgroundColor: colors.background,
+              overflow: 'hidden',
+            },
+            waveStyle,
+          ]}
+        >
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
+        </Animated.View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={formCopy.changeIcon}
+        onPress={onOpen}
+        style={styles.iconButton}
+      >
+        <Animated.View style={iconStyle}>
+          <ProjectIcon id={icon} size={52} sticker />
+        </Animated.View>
+        <AppText variant="callout" tone="link">
+          {formCopy.changeIcon}
+        </AppText>
+        <Icon name="chevron-right" size={16} color={colors.link} />
+      </Pressable>
+      <View style={styles.dots}>
+        {PROJECT_COLOR_IDS.map((id, index) => {
+          const c = projectColorOf(id);
+          const selected = id === value;
+          return (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityLabel={c.name}
+              accessibilityState={{ selected }}
+              onPress={() => {
+                if (!selected && animate) {
+                  setPrevious(tint);
+                  setOrigin(index);
+                  reveal.value = 0;
+                  reveal.value = withTiming(1, { duration: duration.slow });
+                }
+                onChange(id);
+              }}
+              style={styles.dotCell}
+            >
+              <View style={[styles.dotRing, { borderColor: selected ? colors.text : 'transparent' }]}>
+                <View style={[styles.dot, { backgroundColor: c.base }]}>
+                  {selected ? <Icon name="check" size={14} color={c.onBase} /> : null}
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -97,7 +183,7 @@ export function ProjectForm({
   onClose,
 }: ProjectFormProps) {
   const router = useRouter();
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const [draft, setDraft] = useState(initial);
@@ -108,7 +194,6 @@ export function ProjectForm({
     void notifications.permission().then(setPermission);
   }, [draft.reminders]);
   const dice = useSharedValue(0);
-  const color = projectColorOf(draft.colorId);
   const dirty = isDraftDirty(draft, initial);
 
   const disablePrevention = usePreventRemove(dirty, ({ repeat }) => {
@@ -218,7 +303,7 @@ export function ProjectForm({
 
   const shuffle = () => {
     dice.value = 0;
-    dice.value = withTiming(1, { duration: 300 });
+    if (!reduced) dice.value = withTiming(1, { duration: 300 });
     haptics.selection();
     set({ motto: randomEncouragement(draft.motto) });
   };
@@ -242,7 +327,6 @@ export function ProjectForm({
   };
 
   const ruleChanged = mode === 'edit' && !isSameRule(draft.rule, initial.rule);
-  const headTint = scheme === 'dark' ? `${color.base}33` : color.tint;
   const title = heading ?? (mode === 'create' ? formCopy.newTitle : formCopy.editTitle(originalName ?? draft.name));
 
   return (
@@ -260,40 +344,6 @@ export function ProjectForm({
         keyboardVerticalOffset={12}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={[styles.head, { backgroundColor: headTint }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formCopy.changeIcon}
-              onPress={openIcons}
-              style={styles.iconButton}
-            >
-              <Animated.View
-                key={draft.iconId}
-                entering={
-                  reduced
-                    ? undefined
-                    : FadeInUp.springify()
-                        .damping(spring.gentle.damping)
-                        .stiffness(spring.gentle.stiffness)
-                        .mass(spring.gentle.mass)
-                }
-              >
-                <ProjectIcon id={draft.iconId} size={88} sticker />
-              </Animated.View>
-              <AppText variant="caption" tone="link">
-                {formCopy.changeIcon}
-              </AppText>
-            </Pressable>
-            <ColorDots
-              value={draft.colorId}
-              onChange={(colorId) => {
-                haptics.selection();
-                setColorTouched(true);
-                set({ colorId });
-              }}
-            />
-          </View>
-
           <TextField
             value={draft.name}
             onChangeText={(name) => {
@@ -317,6 +367,16 @@ export function ProjectForm({
             </ScrollView>
           ) : null}
 
+          <ProjectPreview
+            icon={draft.iconId}
+            value={draft.colorId}
+            onOpen={openIcons}
+            onChange={(colorId) => {
+              haptics.selection();
+              setColorTouched(true);
+              set({ colorId });
+            }}
+          />
           <StickerCard padding={0}>
             <ListRow
               icon="repeat"
@@ -382,7 +442,7 @@ export function ProjectForm({
             <Animated.View
               key={draft.motto}
               entering={reduced ? undefined : FadeInUp.duration(200)}
-              exiting={FadeOutUp.duration(120)}
+              exiting={reduced ? undefined : FadeOutUp.duration(120)}
             >
               <TextField
                 value={draft.motto}
@@ -422,9 +482,10 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center' },
   topSpacer: { width: 40 },
   content: { padding: inset.page, gap: space.lg, paddingBottom: space.xxl },
-  head: { borderRadius: radius.card, padding: space.lg, alignItems: 'center', gap: space.md },
-  iconButton: { alignItems: 'center', gap: space.xs },
-  dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  head: { borderRadius: radius.card, padding: space.sm, overflow: 'hidden', gap: space.xs },
+  iconButton: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: space.xs },
+  dots: { flexDirection: 'row', flexWrap: 'wrap' },
+  dotCell: { width: '16.6666%', height: 44, alignItems: 'center', justifyContent: 'center' },
   dotRing: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   templates: { gap: space.sm },

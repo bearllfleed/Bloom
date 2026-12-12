@@ -7,22 +7,29 @@ import { create } from 'zustand';
 
 interface NewBadgesState {
   ids: readonly string[];
+  takeStamp: (id: string) => boolean;
   add: (ids: readonly string[]) => void;
   /** 打开这枚徽章的详情后圆点消失 */
   dismiss: (id: string) => void;
   clear: () => void;
 }
 
-export const useNewBadges = create<NewBadgesState>((set) => ({
+const pendingStamp = new Set<string>();
+
+export const useNewBadges = create<NewBadgesState>((set, get) => ({
   ids: [],
+  takeStamp: (id) => pendingStamp.delete(id),
   add(ids) {
     if (ids.length === 0) return;
+    for (const id of ids) if (!get().ids.includes(id)) pendingStamp.add(id);
     set((state) => ({ ids: [...new Set([...state.ids, ...ids])] }));
   },
   dismiss(id) {
+    pendingStamp.delete(id);
     set((state) => ({ ids: state.ids.filter((item) => item !== id) }));
   },
   clear() {
+    pendingStamp.clear();
     set({ ids: [] });
   },
 }));

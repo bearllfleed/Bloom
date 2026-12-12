@@ -124,17 +124,27 @@ describe('数据库迁移', () => {
     ).toEqual(expect.objectContaining({ project_id: 'p1', project_name_snapshot: '早睡' }));
   });
 
-  test('删除心情时级联删除照片与项目关联，同一天允许记录多篇心情', () => {
+  test('数据库拒绝同日新增第二篇心情，也不能把另一篇改到已有心情的日期', () => {
+    const db = nodeDatabase();
+    runMigrations(db, MIGRATIONS);
+    const insert = db.raw.prepare('INSERT INTO moods (id, date, created_at, updated_at) VALUES (?, ?, 0, 0)');
+    insert.run('m1', '2026-11-20');
+    expect(() => insert.run('m2', '2026-11-20')).toThrow(/UNIQUE constraint failed: moods.date/);
+    insert.run('m2', '2026-11-21');
+    expect(() => db.raw.exec("UPDATE moods SET date = '2026-11-20' WHERE id = 'm2'")).toThrow(/UNIQUE/);
+  });
+
+  test('删除心情时级联删除照片与项目关联，同一天可重新记录', () => {
     const db = nodeDatabase();
     runMigrations(db, MIGRATIONS);
     db.raw.exec(`
-      INSERT INTO moods (id, date, created_at, updated_at)
-        VALUES ('m1', '2026-11-20', 0, 0), ('m2', '2026-11-20', 1, 1);
+      INSERT INTO moods (id, date, created_at, updated_at) VALUES ('m1', '2026-11-20', 0, 0);
       INSERT INTO mood_projects (mood_id, project_id, project_name_snapshot, sort_order)
         VALUES ('m1', 'p1', '早睡', 0);
       INSERT INTO mood_photos (id, mood_id, file_name, width, height, sort_order)
         VALUES ('ph1', 'm1', 'a.jpg', 1200, 800, 0);
       DELETE FROM moods WHERE id = 'm1';
+      INSERT INTO moods (id, date, created_at, updated_at) VALUES ('m2', '2026-11-20', 1, 1);
     `);
     expect(db.raw.prepare('SELECT id FROM moods').all()).toEqual([{ id: 'm2' }]);
     expect(db.raw.prepare('SELECT COUNT(*) AS n FROM mood_photos').get()).toEqual(expect.objectContaining({ n: 0 }));

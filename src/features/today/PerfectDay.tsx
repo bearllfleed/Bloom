@@ -1,10 +1,10 @@
 /**
- * 全部完成庆祝：克制的几何彩点飘落 + 顶部浮动横幅（已去花瓣与花朵主调）。
+ * 全部完成庆祝：微光落入日历 + 顶部浮动横幅。
  * 横幅 4 秒后自动收起，点一下或上滑可提前关闭。减弱动态时只显示横幅。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -13,8 +13,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,67 +20,96 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { moodCopy } from '@/copy/phase3';
 import { todayCopy } from '@/copy/today';
+import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { writeMoodPath } from '@/features/mood/links';
 import { haptics } from '@/platform/haptics';
 import { clock } from '@/platform/clock';
+import { moodService } from '@/services/moodService';
 import { AppText } from '@/ui/components/AppText';
 import { FlowerGlyph } from '@/ui/components/FlowerMark';
 import { useMotionReduced } from '@/ui/motion';
+import { useAppActive, useIdleMotion, useScreenActive } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, shadow, spring } from '@/ui/tokens';
+import { duration, inset, radius, shadow, spring } from '@/ui/tokens';
 
 import { useCelebration } from './celebration';
 
-const PETAL_COUNT = 18;
-const RAIN_MS = 1400;
 const BANNER_MS = 4000;
-const PETAL_COLORS = ['#2F6F5E', '#6BC4A8', '#DBB556', '#68A4CC', '#86B36B'];
 
-function Petal({ index, width, height }: { index: number; width: number; height: number }) {
-  const fall = useSharedValue(0);
-  const sway = useSharedValue(0);
-  const seed = useRef({
-    x: (index / PETAL_COUNT) * width + ((index * 37) % 23) - 11,
-    delay: (index * 53) % 500,
-    size: 10 + ((index * 7) % 8),
-    spin: (index % 2 === 0 ? 1 : -1) * (180 + ((index * 29) % 180)),
-  }).current;
+interface FlightPath {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  color: string;
+}
 
+export function useDayFlight() {
+  const root = useRef<ComponentRef<typeof View>>(null);
+  const mark = useRef<ComponentRef<typeof View>>(null);
+  const allowed = useIdleMotion();
+  const insets = useSafeAreaInsets();
+  const [path, setPath] = useState<FlightPath | null>(null);
+  const generation = useRef(0);
+  const cancel = () => {
+    generation.current++;
+    setPath(null);
+  };
   useEffect(() => {
-    fall.value = withDelay(
-      seed.delay,
-      withTiming(1, { duration: RAIN_MS - seed.delay / 2, easing: Easing.in(Easing.quad) }),
-    );
-    sway.value = withDelay(
-      seed.delay,
-      withRepeat(withSequence(withTiming(1, { duration: 360 }), withTiming(-1, { duration: 360 })), 3, true),
-    );
-  }, [fall, seed.delay, sway]);
+    if (!allowed) cancel();
+    if (!path) return;
+    const timer = setTimeout(cancel, 820);
+    return () => clearTimeout(timer);
+  }, [allowed, path]);
+  const start = (card: ComponentRef<typeof View>, color: string) => {
+    if (!allowed || !mark.current || !root.current) return;
+    const token = ++generation.current;
+    root.current.measureInWindow((left, top, width, height) => {
+      mark.current?.measureInWindow((markX, markY, markWidth, markHeight) => {
+        const toX = markX + markWidth / 2 - left;
+        const toY = markY + markHeight / 2 - top;
+        if (!markWidth || toX < inset.page || toX > width - inset.page || toY < insets.top + 64 || toY > height) return;
+        card.measureInWindow((cardX, cardY, cardWidth, cardHeight) => {
+          if (token !== generation.current || !cardWidth) return;
+          const fromX = cardX + cardWidth - inset.card - 26 - left;
+          const fromY = cardY + cardHeight / 2 - top;
+          if (fromY > height || fromY <= toY) return;
+          setPath({ fromX, fromY, toX, toY, color });
+        });
+      });
+    });
+  };
+  return { root, mark, start, cancel, path };
+}
 
-  const style = useAnimatedStyle(() => ({
-    opacity: fall.value < 0.85 ? 1 : (1 - fall.value) / 0.15,
-    transform: [
-      { translateX: seed.x + sway.value * 18 },
-      { translateY: -40 + fall.value * (height * 0.75) },
-      { rotate: `${fall.value * seed.spin}deg` },
-    ],
-  }));
-
+function DayFlight({ path }: { path: FlightPath }) {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withDelay(duration.fast, withTiming(1, { duration: 600, easing: Easing.inOut(Easing.quad) }));
+  }, [progress]);
+  const style = useAnimatedStyle(() => {
+    const phase = progress.value;
+    const arc = Math.sin(phase * Math.PI);
+    return {
+      opacity: Math.min(1, phase * 12, (1 - phase) * 10),
+      transform: [
+        { translateX: path.fromX + (path.toX - path.fromX) * phase - arc * 24 },
+        { translateY: path.fromY + (path.toY - path.fromY) * phase - arc * Math.min(54, (path.fromY - path.toY) / 4) },
+        { scale: 0.8 + arc * 0.55 },
+      ],
+    };
+  });
   return (
-    <Animated.View style={[styles.petal, style]}>
-      <View
-        style={{
-          width: seed.size * 0.7,
-          height: seed.size * 0.7,
-          borderRadius: seed.size * 0.35,
-          backgroundColor: PETAL_COLORS[index % PETAL_COLORS.length],
-        }}
-      />
-    </Animated.View>
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.spark, { backgroundColor: path.color, borderColor: `${path.color}44` }, style]}
+    />
   );
 }
 
 function Banner({ onClose }: { onClose: () => void }) {
+  const reduced = useMotionReduced();
+  const hasTodayMood = useLiveQuery(() => moodService.hasForDate(clock.today()), [], ['moods', 'clock']);
   const router = useRouter();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -101,11 +128,15 @@ function Banner({ onClose }: { onClose: () => void }) {
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        entering={SlideInUp.springify()
-          .damping(spring.gentle.damping)
-          .stiffness(spring.gentle.stiffness)
-          .mass(spring.gentle.mass)}
-        exiting={SlideOutUp.duration(200)}
+        entering={
+          reduced
+            ? undefined
+            : SlideInUp.springify()
+                .damping(spring.gentle.damping)
+                .stiffness(spring.gentle.stiffness)
+                .mass(spring.gentle.mass)
+        }
+        exiting={reduced ? undefined : SlideOutUp.duration(200)}
         style={[styles.banner, { top: insets.top + 8, backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >
         <View style={styles.bannerInner}>
@@ -117,7 +148,7 @@ function Banner({ onClose }: { onClose: () => void }) {
           </Pressable>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={writeMood}>
             <AppText variant="callout" tone="secondary">
-              {moodCopy.remember}
+              {hasTodayMood ? moodCopy.editDay : moodCopy.remember}
             </AppText>
           </Pressable>
         </View>
@@ -126,44 +157,40 @@ function Banner({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PerfectDayLayer() {
-  const { width, height } = useWindowDimensions();
+export function PerfectDayLayer({ flight }: { flight: FlightPath | null }) {
+  const active = useAppActive();
+  const focused = useScreenActive();
   const reduced = useMotionReduced();
   const fullToken = useCelebration((s) => s.fullToken);
   const seen = useRef(fullToken);
-  const [rainKey, setRainKey] = useState<number | null>(null);
   const [banner, setBanner] = useState(false);
 
   useEffect(() => {
+    if (!active || !focused) {
+      seen.current = fullToken;
+      setBanner(false);
+      return;
+    }
     if (fullToken === seen.current) return;
     seen.current = fullToken;
     haptics.success();
     setBanner(true);
-    if (!reduced) setRainKey(fullToken);
-    const rainTimer = setTimeout(() => setRainKey(null), RAIN_MS + 300);
     const bannerTimer = setTimeout(() => setBanner(false), BANNER_MS);
     return () => {
-      clearTimeout(rainTimer);
       clearTimeout(bannerTimer);
     };
-  }, [fullToken, reduced]);
+  }, [active, focused, fullToken]);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {rainKey !== null ? (
-        <View key={rainKey} style={StyleSheet.absoluteFill} pointerEvents="none">
-          {Array.from({ length: PETAL_COUNT }, (_, i) => (
-            <Petal key={i} index={i} width={width} height={height} />
-          ))}
-        </View>
-      ) : null}
+      {flight && active && focused && !reduced ? <DayFlight path={flight} /> : null}
       {banner ? <Banner onClose={() => setBanner(false)} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  petal: { position: 'absolute', left: 0, top: 0 },
+  spark: { position: 'absolute', left: -6, top: -6, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   banner: {
     position: 'absolute',
     left: inset.page,

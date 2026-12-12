@@ -109,6 +109,9 @@ export const ProjectListCard = memo(function ProjectListCard({ summary }: { summ
   } else {
     bigNumber = (
       <View style={styles.bigNumber}>
+        <AppText variant="caption" tone="secondary">
+          {projectsCopy.total}
+        </AppText>
         <RollingNumber value={summary.total.value} variant="numberL" />
         <AppText variant="caption" tone="secondary">
           {unitLabel(summary.total.unit, project.unit)}

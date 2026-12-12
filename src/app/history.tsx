@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
-  dateCol: { width: 56, alignItems: 'center', paddingTop: 14, gap: 2 },
+  dateCol: { width: 56, alignItems: 'center', paddingVertical: space.sm, gap: 2 },
   records: { flex: 1 },
   record: { paddingVertical: 12, paddingRight: inset.card, gap: 4 },
   recordMain: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

@@ -83,7 +83,7 @@ describe('彻底删除项目', () => {
   it('删除关联项目后，当天心情与照片、项目快照均完好保留', () => {
     raw.exec(`
       INSERT INTO moods (id, date, created_at, updated_at)
-        VALUES ('m1', '2026-11-02', 0, 0), ('m2', '2026-11-02', 1, 1);
+        VALUES ('m1', '2026-11-01', 0, 0), ('m2', '2026-11-02', 1, 1);
       INSERT INTO mood_projects (mood_id, project_id, project_name_snapshot, sort_order)
         VALUES ('m2', 'p2', '早起', 0);
       INSERT INTO mood_photos (id, mood_id, file_name, width, height, sort_order)

@@ -1,7 +1,3 @@
-/**
- * 完美日庆祝的触发信号（M05）：today 播放全套（朵朵跳起、花瓣雨、日历格的花弹一下、横幅），
- * past 只让日历格的花弹一下。
- */
 import { create } from 'zustand';
 
 import type { LocalDate } from '@/domain/types';

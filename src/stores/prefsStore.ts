@@ -42,7 +42,7 @@ const DEFAULTS: Prefs = {
   nickname: '',
   avatarId: 'plain',
   onboarded: false,
-  calendarMode: 'month',
+  calendarMode: 'week',
   appearance: 'system',
   weekStart: 1,
   dayEndHour: 0,
