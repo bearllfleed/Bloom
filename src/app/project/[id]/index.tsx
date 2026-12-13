@@ -11,6 +11,9 @@ import { formatMonthDay } from '@/domain/date';
 import { graduationCopy } from '@/copy/phase2';
 import { detailCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { isDaziEnabled } from '@/features/dazi/gate';
+import { openNestProjects } from '@/features/dazi/project/NestProjects';
+import { ProjectNestCard } from '@/features/dazi/project/ProjectNestCard';
 import { focusLink } from '@/features/detail/focusLink';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { QuantityTrend } from '@/features/detail/QuantityTrend';
@@ -96,6 +99,13 @@ export default function ProjectDetailScreen() {
 
   const openMore = () => {
     const items: MenuItem[] = [];
+    if (isDaziEnabled() && status === 'active') {
+      items.push({
+        label: '和搭子一起',
+        icon: 'share',
+        onPress: () => openNestProjects({ mode: 'share', projectId: project.id }),
+      });
+    }
     if (status === 'active')
       items.push({ label: projectsCopy.pause, icon: 'moon', onPress: () => pauseProject(project) });
     if (status === 'paused')
@@ -180,6 +190,7 @@ export default function ProjectDetailScreen() {
           </View>
 
           <WaterSourceCard project={project} />
+          {isDaziEnabled() ? <ProjectNestCard projectId={project.id} active={status === 'active'} /> : null}
           <StickerCard>
             <View style={styles.stats}>
               <StatTile

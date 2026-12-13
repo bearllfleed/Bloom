@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trustCopy } from '@/copy/common';
 import { welcomeCopy, meCopy } from '@/copy/project';
+import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { markChangelogSeen } from '@/services/changelogService';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
@@ -97,7 +98,7 @@ export default function WelcomeScreen() {
             <CandyButton label={welcomeCopy.start} onPress={start} />
           </Animated.View>
           <AppText variant="caption" tone="muted" align="center">
-            {trustCopy.localOnly}
+            {isDaziEnabled() ? daziTrustCopy.localWithDazi : trustCopy.localOnly}
           </AppText>
         </KeyboardScrollView>
       </KeyboardForm>

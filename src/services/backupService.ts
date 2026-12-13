@@ -18,6 +18,7 @@ import { getDatabase } from '@/data/db/client';
 import { currentVersion } from '@/data/db/migrator';
 import { achievementRepo } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
+import { DAZI_DATASET_KEY, daziRestoreGate } from '@/data/dazi/restoreGate';
 import { WATER_DATASET_KEY } from '@/data/repositories/healthWaterRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
 import { projectRepo } from '@/data/repositories/projectRepo';
@@ -96,7 +97,7 @@ function buildPayload(): Payload {
     moodPhotos: rows('SELECT * FROM mood_photos'),
     achievements: rows('SELECT * FROM achievement_unlocks'),
     counters: rows('SELECT * FROM counters'),
-    meta: rows('SELECT * FROM meta').filter((row) => row.key !== WATER_DATASET_KEY),
+    meta: rows('SELECT * FROM meta').filter((row) => row.key !== WATER_DATASET_KEY && row.key !== DAZI_DATASET_KEY),
   };
 }
 
@@ -256,9 +257,10 @@ function replaceAll(payload: Payload): void {
     insert(
       'meta',
       ['key', 'value'],
-      payload.meta.filter((row) => row.key !== WATER_DATASET_KEY),
+      payload.meta.filter((row) => row.key !== WATER_DATASET_KEY && row.key !== DAZI_DATASET_KEY),
     );
     db.runSync('INSERT INTO meta (key, value) VALUES (?, ?)', [WATER_DATASET_KEY, newId()]);
+    db.runSync('INSERT INTO meta (key, value) VALUES (?, ?)', [DAZI_DATASET_KEY, newId()]);
   });
 }
 
@@ -354,9 +356,11 @@ export const backupService = {
     payload: Payload,
     media: readonly { name: string; data: Uint8Array }[] = [],
   ): { ok: true } | { ok: false; error: BackupError } {
+    daziRestoreGate.beginRestore();
     try {
       this.snapshotBeforeImport();
     } catch (error) {
+      daziRestoreGate.endRestore(false);
       return { ok: false, error: asError(error) };
     }
     const restoreId = newId();
@@ -370,11 +374,13 @@ export const backupService = {
       usePrefs.getState().update({ ...payload.prefs, customTheme: payload.prefs.customTheme ?? null });
       // 先静默结算：导入后新满足条件的进补发卡，随后的事件结算就不会再逐个弹出
       achievementService.settleSilently();
+      daziRestoreGate.endRestore(true);
       events.emit({ type: 'dataReplaced' });
       staged = null;
       return { ok: true };
     } catch (error) {
       files.removeMoodPhotoStaging(restoreId);
+      daziRestoreGate.endRestore(false);
       log.warn('恢复失败', error);
       return { ok: false, error: asError(error) };
     }

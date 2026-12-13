@@ -9,6 +9,7 @@ import { createLogger } from '@/platform/logger';
 import { notifications } from '@/platform/notifications';
 import { usePrefs } from '@/stores/prefsStore';
 
+import { daziReminderTransform } from './dazi/reminderTransform';
 import { events } from './events';
 import { progressData } from './projectData';
 
@@ -31,7 +32,7 @@ export function planNow(): PlanResult {
   const wall = clock.wallClock();
   const prefs = usePrefs.getState();
   const { entities, counts } = progressData();
-  return planReminders({
+  const plan = planReminders({
     nowDate: wall.date,
     nowMinutes: wall.minutes,
     logicalToday: clock.today(),
@@ -41,6 +42,10 @@ export function planNow(): PlanResult {
     settings: { weekStart: prefs.weekStart },
     evening: { enabled: prefs.eveningSummary, time: prefs.eveningSummaryTime },
   });
+  return {
+    ...plan,
+    notices: daziReminderTransform.apply(plan.notices),
+  };
 }
 
 async function reschedule(): Promise<void> {

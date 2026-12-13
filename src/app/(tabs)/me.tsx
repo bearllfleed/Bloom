@@ -18,6 +18,8 @@ import { trustCopy } from '@/copy/common';
 import { backupCopy, mePhaseCopy } from '@/copy/phase2';
 import { meCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
+import { useNestState } from '@/features/dazi/nest/useNestClient';
 import { openProfileSheet } from '@/features/settings/ProfileSheet';
 import { isDevToolsEnabled } from '@/platform/appVariant';
 import { haptics } from '@/platform/haptics';
@@ -90,6 +92,19 @@ function Companion({ avatarId, days }: { avatarId: string; days: number }) {
   );
 }
 
+function DaziMeRow({ onPress }: { onPress: () => void }) {
+  const nestState = useNestState();
+  return (
+    <ListRow
+      icon="share"
+      label="搭子"
+      value={nestState.connected ? `${nestState.nests.length} 个小窝` : '内测'}
+      valueTone="link"
+      onPress={onPress}
+    />
+  );
+}
+
 export default function MeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -132,7 +147,13 @@ export default function MeScreen() {
         </StickerCard>
 
         <StickerCard padding={0}>
-          <ListRow icon="history" label={meCopy.history} onPress={() => router.push('/history')} />
+          {isDaziEnabled() ? <DaziMeRow onPress={() => router.push('/dazi')} /> : null}
+          <ListRow
+            icon="history"
+            label={meCopy.history}
+            onPress={() => router.push('/history')}
+            showDivider={isDaziEnabled()}
+          />
           <ListRow icon="note" label={mePhaseCopy.moods} onPress={() => router.push('/mood')} showDivider />
           <ListRow
             icon="bell"
@@ -173,7 +194,7 @@ export default function MeScreen() {
         ) : null}
 
         <AppText variant="caption" tone="muted" align="center" style={styles.trust}>
-          {trustCopy.localOnly}
+          {isDaziEnabled() ? daziTrustCopy.localWithDazi : trustCopy.localOnly}
         </AppText>
       </ScrollView>
     </DotPaper>

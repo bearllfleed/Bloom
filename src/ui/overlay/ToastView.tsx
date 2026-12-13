@@ -1,6 +1,7 @@
 /**
  * 撤销条（设计规范第 8 节、动效 M14）：标签栏上方，墨色底白字，右侧柠檬色"撤销"。
  * 出现时从下方 12px 上滑并由 -1° 转正；到时自动淡出；新的替换旧的。
+ * 外层仅负责定位与 exiting={FadeOut}，内层仅负责入场透明度与位移/旋转，避免同节点 Reanimated opacity 冲突。
  */
 import { useEffect } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
@@ -37,35 +38,39 @@ export function ToastView({ toast }: { toast: ToastSpec }) {
   return (
     <Animated.View
       exiting={FadeOut.duration(160)}
-      accessibilityLiveRegion="polite"
-      style={[styles.root, { bottom: insets.bottom + TAB_BAR_HEIGHT + 12, backgroundColor: colors.toast }, style]}
+      pointerEvents="box-none"
+      style={[styles.slot, { bottom: insets.bottom + TAB_BAR_HEIGHT + 12 }]}
     >
-      <AppText variant="callout" color={colors.onToast} style={styles.message} numberOfLines={2}>
-        {toast.message}
-      </AppText>
-      {toast.actionLabel ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={() => {
-            overlay.hideToast(toast.id);
-            toast.onAction?.();
-          }}
-        >
-          <AppText variant="callout" color={colors.toastAction} style={styles.action}>
-            {toast.actionLabel}
-          </AppText>
-        </Pressable>
-      ) : null}
+      <Animated.View accessibilityLiveRegion="polite" style={[styles.root, { backgroundColor: colors.toast }, style]}>
+        <AppText variant="callout" color={colors.onToast} style={styles.message} numberOfLines={2}>
+          {toast.message}
+        </AppText>
+        {toast.actionLabel ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={() => {
+              overlay.hideToast(toast.id);
+              toast.onAction?.();
+            }}
+          >
+            <AppText variant="callout" color={colors.toastAction} style={styles.action}>
+              {toast.actionLabel}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </Animated.View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
+  slot: {
     position: 'absolute',
     left: inset.page,
     right: inset.page,
+  },
+  root: {
     minHeight: 48,
     borderRadius: radius.menu,
     paddingHorizontal: 16,

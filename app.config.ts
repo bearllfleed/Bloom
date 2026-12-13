@@ -137,7 +137,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-build-properties',
       {
-        ios: { deploymentTarget: '17.0' },
+        ios: { deploymentTarget: '17.0', buildReactNativeFromSource: true },
         android: { minSdkVersion: 26 },
       },
     ],

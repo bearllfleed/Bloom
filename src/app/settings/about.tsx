@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trustCopy } from '@/copy/common';
 import { changelogCopy } from '@/copy/project';
+import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { openChangelog } from '@/features/settings/ChangelogSheet';
 import { appBuild, appVersion } from '@/platform/appInfo';
 import { appVariant } from '@/platform/appVariant';
@@ -48,7 +49,7 @@ export default function AboutScreen() {
           </StickerCard>
         </View>
         <AppText variant="caption" tone="muted" align="center" style={styles.trust}>
-          {trustCopy.localOnly}
+          {isDaziEnabled() ? daziTrustCopy.localWithDazi : trustCopy.localOnly}
         </AppText>
       </DotPaper>
     </View>

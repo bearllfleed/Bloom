@@ -15,6 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { bootCopy, bootFailureCopyFor, trustCopy } from '@/copy/common';
 import { presentPendingUnlocks } from '@/features/achievement';
+import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { presentPendingGraduations } from '@/features/graduation/present';
 import { openChangelog } from '@/features/settings/ChangelogSheet';
 import { appBuild, appVersion } from '@/platform/appInfo';
@@ -89,7 +90,7 @@ function BootFailure({ result }: { result: Extract<BootResult, { ok: false }> })
       </AppText>
       <CandyButton label={bootCopy.exportLogs} onPress={() => void shareDiagnostics()} size="md" />
       <AppText variant="caption" tone="muted">
-        {trustCopy.localOnly}
+        {isDaziEnabled() ? daziTrustCopy.localWithDazi : trustCopy.localOnly}
       </AppText>
     </View>
   );
@@ -231,6 +232,7 @@ function RootNavigator() {
         <Stack.Screen name="settings/import" />
         <Stack.Screen name="settings/preferences" />
         {isDevToolsEnabled ? <Stack.Screen name="dev" /> : null}
+        {isDaziEnabled() ? <Stack.Screen name="dazi" /> : null}
       </Stack>
       <OverlayHost />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

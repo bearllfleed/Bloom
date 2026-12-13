@@ -1,35 +1,50 @@
 /**
  * 今日页（第 1 期 1-2）：顶栏 + 月/周日历 + 当天心情入口 + 选中日期的项目列表。
- * 选中过去的日期打卡就是补卡，不弹任何提示；未来日期只能看不能打。
- * 心情以当天为单位（可关联多个项目）：未写时提示"记心情"，已有心情时展示卡片并支持编辑。
+ * 开发门控开启时支持「我的 / 搭子」分段切换与左右滑动，保留原个人打卡与通知定位。
  */
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { matchesSlot, projectSlots, type ProjectSlot } from '@/domain/project/options';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { useFocusSession } from '@/services/focusService';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { focusLink } from '@/features/detail/focusLink';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { canShowDayMood } from '@/domain/achievement/presentation';
 import type { MoodEntity } from '@/domain/mood';
+import type { ProjectEntity } from '@/domain/types';
 import { addDays, formatMonthDayWeekday } from '@/domain/date';
 import type { CalendarMode } from '@/stores/prefsStore';
 import { listTitle } from '@/copy/today';
 import { moodCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { isDaziEnabled } from '@/features/dazi/gate';
+import { NestHome } from '@/features/dazi/nest/NestHome';
+import { markMessagesSeen, useSeenMessageCheck } from '@/features/dazi/nest/localDraft';
+import { useNestState } from '@/features/dazi/nest/useNestClient';
+import { NestPetAvatar } from '@/features/dazi/project/NestPetAvatar';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath, writeMoodPath } from '@/features/mood/links';
 import { Calendar } from '@/features/today/Calendar';
 import { usePlanted } from '@/features/today/celebration';
+import {
+  NestActivityBanner,
+  NestPawBanner,
+  buildLinkedNestsMap,
+  hasUnseenNestMessages,
+  openLinkedNestsSheet,
+  pickLatestTodayActivity,
+  useNestPawBump,
+} from '@/features/today/NestTodayFeed';
 import { PerfectDayLayer, useDayFlight } from '@/features/today/PerfectDay';
-import { TodayCard } from '@/features/today/TodayCard';
+import { TodayCard, type LinkedNestBadge } from '@/features/today/TodayCard';
 import { TodayEmpty } from '@/features/today/TodayEmpty';
-import { TodayHeader } from '@/features/today/TodayHeader';
+import { TodayHeader, type TodayViewMode } from '@/features/today/TodayHeader';
 import { getCalendarBounds, getDayView, type DayItem } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import { usePrefs } from '@/stores/prefsStore';
@@ -44,6 +59,10 @@ import { duration, inset, radius, space } from '@/ui/tokens';
 
 const plantEntry = ZoomIn.duration(duration.list);
 const projectKey = (item: DayItem) => item.project.id;
+const TODAY_VIEW_OPTIONS = [
+  { value: 'personal' as const, label: '我的' },
+  { value: 'nest' as const, label: '搭子' },
+];
 
 function DayMoodAction({ date, future, moodId }: { date: string; future: boolean; moodId?: string }) {
   const router = useRouter();
@@ -106,7 +125,25 @@ function DayMoodCard({ mood }: { mood: MoodEntity }) {
   );
 }
 
-export default function TodayScreen() {
+interface PersonalTodayContentProps {
+  linkedNestsMap?: Map<string, LinkedNestBadge[]>;
+  renderNestAvatar?: (nest: LinkedNestBadge) => React.ReactNode;
+  onPressLinkedNests?: (project: ProjectEntity) => void;
+  topBanner?: React.ReactNode;
+  onCalendarTouchStart?: () => void;
+  headerOverride?: React.ReactNode;
+  extraOverlay?: React.ReactNode;
+}
+
+function PersonalTodayScreen({
+  linkedNestsMap,
+  renderNestAvatar,
+  onPressLinkedNests,
+  topBanner,
+  onCalendarTouchStart,
+  headerOverride,
+  extraOverlay,
+}: PersonalTodayContentProps) {
   const focusRouter = useRouter();
   const session = useFocusSession((state) => state.session);
   const insets = useSafeAreaInsets();
@@ -175,6 +212,10 @@ export default function TodayScreen() {
     },
     [calendarHome, cancelFlight, update],
   );
+  const handleCalendarDragStart = useCallback(() => {
+    cancelFlight();
+    onCalendarTouchStart?.();
+  }, [cancelFlight, onCalendarTouchStart]);
   const jumpToday = useCallback(() => {
     cancelFlight();
     if (selected !== view.today) startTodayTrace();
@@ -215,16 +256,34 @@ export default function TodayScreen() {
           date={selected}
           today={view.today}
           pulseToken={focusId === item.project.id ? focusToken : 0}
+          linkedNests={linkedNestsMap?.get(item.project.id)}
+          renderNestAvatar={renderNestAvatar}
+          onPressLinkedNests={onPressLinkedNests}
         />
       </Animated.View>
     ),
-    [focusId, focusToken, plantedId, reduced, selected, startFlight, view.today],
+    [
+      focusId,
+      focusToken,
+      linkedNestsMap,
+      onPressLinkedNests,
+      plantedId,
+      reduced,
+      renderNestAvatar,
+      selected,
+      startFlight,
+      view.today,
+    ],
   );
 
   return (
-    <View ref={flight.root} collapsable={false} style={[styles.root, { paddingTop: insets.top }]}>
-      <DotPaper style={StyleSheet.absoluteFill} />
-      <TodayHeader today={view.today} />
+    <View
+      ref={flight.root}
+      collapsable={false}
+      style={[styles.root, headerOverride ? undefined : { paddingTop: insets.top }]}
+    >
+      {headerOverride ? null : <DotPaper style={StyleSheet.absoluteFill} />}
+      {headerOverride ?? <TodayHeader today={view.today} />}
       <FlatList
         ref={scroll}
         data={items}
@@ -255,20 +314,23 @@ export default function TodayScreen() {
               headerHeight.current = event.nativeEvent.layout.height;
             }}
           >
-            <Calendar
-              todayMarkRef={flight.mark}
-              onDragStart={flight.cancel}
-              selected={selected}
-              today={view.today}
-              bounds={bounds}
-              mode={mode}
-              weekStart={weekStart}
-              jumpToken={jumpToken}
-              onSelect={selectDate}
-              onModeChange={changeMode}
-              onBackToToday={jumpToday}
-            />
+            <View onTouchStart={onCalendarTouchStart}>
+              <Calendar
+                todayMarkRef={flight.mark}
+                onDragStart={handleCalendarDragStart}
+                selected={selected}
+                today={view.today}
+                bounds={bounds}
+                mode={mode}
+                weekStart={weekStart}
+                jumpToken={jumpToken}
+                onSelect={selectDate}
+                onModeChange={changeMode}
+                onBackToToday={jumpToday}
+              />
+            </View>
             <ContentTransition value={selected} variant="date" style={styles.list}>
+              {topBanner}
               {showTitleRow ? (
                 <View style={styles.titleRow}>
                   <AppText
@@ -303,12 +365,176 @@ export default function TodayScreen() {
         }
       />
       {selected === view.today && view.overview.isPerfect ? <PerfectDayLayer flight={flight.path} /> : null}
+      {extraOverlay}
     </View>
   );
 }
 
+function DualTodayScreen() {
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ view?: string; nestId?: string }>();
+  const weekStart = usePrefs((s) => s.weekStart);
+  const selected = useTodayStore((s) => s.selectedDate);
+  const focusToken = useTodayStore((s) => s.focusToken);
+  const view = useLiveQuery(() => getDayView(selected), [selected, weekStart], ['projects', 'checkins', 'clock']);
+  const nestState = useNestState();
+
+  const [viewMode, setViewMode] = useState<TodayViewMode>(params.view === 'nest' ? 'nest' : 'personal');
+  const [activeNestId, setActiveNestId] = useState<string | undefined>(
+    typeof params.nestId === 'string' ? params.nestId : undefined,
+  );
+  const [nestAction, setNestAction] = useState<'menu' | 'inbox' | undefined>(undefined);
+  const [nestActionKey, setNestActionKey] = useState(0);
+  const isMessageSeen = useSeenMessageCheck();
+
+  const lastFocusTokenRef = useRef(focusToken);
+  useEffect(() => {
+    if (focusToken !== lastFocusTokenRef.current) {
+      lastFocusTokenRef.current = focusToken;
+      setViewMode('personal');
+      setNestAction(undefined);
+    }
+  }, [focusToken]);
+
+  useEffect(() => {
+    if (params.view === 'nest') setViewMode('nest');
+    if (typeof params.nestId === 'string' && params.nestId) setActiveNestId(params.nestId);
+  }, [params.nestId, params.view]);
+
+  const switchViewMode = useCallback((next: TodayViewMode) => {
+    setViewMode(next);
+    if (next === 'personal') setNestAction(undefined);
+  }, []);
+
+  const markCurrentMessagesSeen = useCallback(() => {
+    const ids = nestState.nests.flatMap((n) => n.messages.map((m) => m.id));
+    if (ids.length > 0) markMessagesSeen(ids);
+  }, [nestState.nests]);
+
+  const triggerInbox = useCallback(() => {
+    markCurrentMessagesSeen();
+    setNestAction('inbox');
+    setNestActionKey((k) => k + 1);
+  }, [markCurrentMessagesSeen]);
+
+  const triggerMenu = useCallback(() => {
+    setNestAction('menu');
+    setNestActionKey((k) => k + 1);
+  }, []);
+
+  const linkedNestsMap = useMemo(() => buildLinkedNestsMap(nestState), [nestState]);
+  const todayActivity = pickLatestTodayActivity(nestState, view.today, isMessageSeen);
+  const hasUnread = hasUnseenNestMessages(nestState, view.today, isMessageSeen);
+  const pawBanner = useNestPawBump(view.today, nestState);
+
+  const openNest = useCallback((nestId: string) => {
+    setActiveNestId(nestId);
+    setViewMode('nest');
+  }, []);
+
+  const openActivityInbox = useCallback(() => {
+    if (!todayActivity) return;
+    markCurrentMessagesSeen();
+    setActiveNestId(todayActivity.nest.id);
+    setViewMode('nest');
+    requestAnimationFrame(() => {
+      setNestAction('inbox');
+      setNestActionKey((k) => k + 1);
+    });
+  }, [markCurrentMessagesSeen, todayActivity]);
+
+  const renderNestAvatar = useCallback((nest: LinkedNestBadge) => <NestPetAvatar pet={nest.pet} size={24} />, []);
+
+  const onPressLinkedNests = useCallback(
+    (project: ProjectEntity) => {
+      const linked = linkedNestsMap.get(project.id);
+      if (!linked || linked.length === 0) return;
+      openLinkedNestsSheet(project, linked, openNest);
+    },
+    [linkedNestsMap, openNest],
+  );
+
+  const handleGoToProject = useCallback((projectId: string) => {
+    setViewMode('personal');
+    setNestAction(undefined);
+    useTodayStore.getState().focusOn(projectId);
+  }, []);
+
+  const swipeBlockedRef = useRef(false);
+  const swipeGesture = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-32, 32],
+    failOffsetY: [-14, 14],
+    onDeactivate: (event) => {
+      const blocked = swipeBlockedRef.current;
+      swipeBlockedRef.current = false;
+      if (blocked || event.canceled) return;
+      if (viewMode === 'nest' && typeof event.y === 'number' && event.y < 56) return;
+      const dx = event.translationX;
+      const dy = event.translationY;
+      if (Math.abs(dx) <= 64 || Math.abs(dx) <= Math.abs(dy) * 1.8) return;
+      if (dx < 0 && viewMode === 'personal') switchViewMode('nest');
+      else if (dx > 0 && viewMode === 'nest') switchViewMode('personal');
+    },
+  });
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <DotPaper style={StyleSheet.absoluteFill} />
+      <TodayHeader
+        today={view.today}
+        mode={viewMode}
+        hasUnreadMessages={hasUnread}
+        onPressInbox={triggerInbox}
+        onPressMenu={triggerMenu}
+      />
+      <View style={styles.segmentWrap}>
+        <SegmentedControl options={TODAY_VIEW_OPTIONS} value={viewMode} onChange={switchViewMode} />
+      </View>
+      <GestureDetector gesture={swipeGesture}>
+        <View
+          style={styles.bodyWrap}
+          onTouchStartCapture={() => {
+            swipeBlockedRef.current = false;
+          }}
+        >
+          {viewMode === 'personal' ? (
+            <PersonalTodayScreen
+              headerOverride={<View />}
+              linkedNestsMap={linkedNestsMap}
+              renderNestAvatar={renderNestAvatar}
+              onPressLinkedNests={onPressLinkedNests}
+              onCalendarTouchStart={() => {
+                swipeBlockedRef.current = true;
+              }}
+              topBanner={
+                todayActivity ? <NestActivityBanner activity={todayActivity} onPress={openActivityInbox} /> : null
+              }
+            />
+          ) : (
+            <NestHome
+              initialNestId={activeNestId}
+              action={nestAction}
+              actionKey={nestActionKey}
+              onGoToProject={handleGoToProject}
+            />
+          )}
+        </View>
+      </GestureDetector>
+      <NestPawBanner banner={pawBanner} />
+    </View>
+  );
+}
+
+export default function TodayScreen() {
+  if (!isDaziEnabled()) return <PersonalTodayScreen />;
+  return <DualTodayScreen />;
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  bodyWrap: { flex: 1 },
+  segmentWrap: { paddingHorizontal: inset.page, paddingBottom: space.sm },
   content: { paddingBottom: space.giant * 2 },
   list: { paddingHorizontal: inset.page, gap: inset.cardGap, marginTop: space.sm },
   row: { paddingHorizontal: inset.page, paddingTop: inset.cardGap },

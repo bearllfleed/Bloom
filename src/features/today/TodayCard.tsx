@@ -8,12 +8,13 @@ import { openDayRecords } from '@/features/detail/DayRecordsSheet';
 import { openAmount } from './AmountSheet';
 import { healthWaterService } from '@/services/healthWaterService';
 import { useRouter } from 'expo-router';
-import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { formatClock, formatMonthDay } from '@/domain/date';
-import type { LocalDate } from '@/domain/types';
+import type { Nest } from '@/domain/dazi/nest';
+import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, todayCopy } from '@/copy/today';
 import { haptics } from '@/platform/haptics';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
@@ -108,11 +109,16 @@ export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): st
   return project.motto;
 }
 
+export type LinkedNestBadge = Pick<Nest, 'id' | 'name' | 'pet' | 'petName'>;
+
 export const TodayCard = memo(function TodayCard({
   item,
   date,
   today,
   pulseToken = 0,
+  linkedNests,
+  renderNestAvatar,
+  onPressLinkedNests,
   onPerfectToday,
   onOpenDetail,
 }: {
@@ -121,11 +127,14 @@ export const TodayCard = memo(function TodayCard({
   today: LocalDate;
   /** 变化时把卡片轻轻弹一下，用来响应通知点击 */
   pulseToken?: number;
+  linkedNests?: readonly LinkedNestBadge[];
+  renderNestAvatar?: (nest: LinkedNestBadge) => ReactNode;
+  onPressLinkedNests?: (project: ProjectEntity) => void;
   onPerfectToday?: (card: ComponentRef<typeof View>, color: string) => void;
   onOpenDetail?: () => void;
 }) {
   const router = useRouter();
-  const { scheme } = useTheme();
+  const { colors, scheme } = useTheme();
   const { project, state } = item;
   const startCheckin = useCommitPerfTrace('interaction.checkin', state.count);
   const reduced = useMotionReduced();
@@ -213,6 +222,7 @@ export const TodayCard = memo(function TodayCard({
   const countLabel = showCount ? `，当天已打卡 ${state.count} 次` : '';
   const tint = scheme === 'dark' ? `${color.base}2E` : color.tint;
   const reach = Math.hypot(size.width, size.height);
+  const badges = linkedNests && linkedNests.length > 0 ? linkedNests.slice(0, 3) : null;
 
   return (
     <Animated.View ref={anchor} collapsable={false} style={pulseStyle}>
@@ -237,9 +247,9 @@ export const TodayCard = memo(function TodayCard({
         }
       >
         <View
-          pointerEvents={onOpenDetail ? 'auto' : 'none'}
-          accessibilityElementsHidden={!onOpenDetail}
-          importantForAccessibility={onOpenDetail ? 'auto' : 'no-hide-descendants'}
+          pointerEvents={onOpenDetail ? 'auto' : badges ? 'box-none' : 'none'}
+          accessibilityElementsHidden={!onOpenDetail && !badges}
+          importantForAccessibility={onOpenDetail || badges ? 'auto' : 'no-hide-descendants'}
           style={styles.body}
           onLayout={(event) => setSize(event.nativeEvent.layout)}
         >
@@ -251,45 +261,77 @@ export const TodayCard = memo(function TodayCard({
             originY={size.height / 2}
             reach={reach}
           />
-          <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={48} />
-          <View style={styles.text}>
-            <View style={styles.titleRow}>
-              <AppText variant="title3" numberOfLines={1} style={styles.name}>
-                {project.name}
-              </AppText>
-              {showCount ? (
-                <AppText variant="numberS" tone="secondary" numberOfLines={1}>
-                  {`×${state.count}`}
+          <View pointerEvents={onOpenDetail ? 'auto' : 'none'} style={styles.mainContent}>
+            <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={48} />
+            <View style={styles.text}>
+              <View style={styles.titleRow}>
+                <AppText variant="title3" numberOfLines={1} style={styles.name}>
+                  {project.name}
+                </AppText>
+                {showCount ? (
+                  <AppText variant="numberS" tone="secondary" numberOfLines={1}>
+                    {`×${state.count}`}
+                  </AppText>
+                ) : null}
+              </View>
+              {subtitle ? (
+                <AppText variant="caption" tone="secondary" numberOfLines={1}>
+                  {subtitle}
                 </AppText>
               ) : null}
             </View>
-            {subtitle ? (
-              <AppText variant="caption" tone="secondary" numberOfLines={1}>
-                {subtitle}
-              </AppText>
-            ) : null}
           </View>
-          <BloomButton
-            contextKey={date}
-            completed={state.bloomed}
-            progressLabel={
-              !measure && !state.period && state.target && state.target > 1 && state.target <= 99
-                ? state.count + '/' + state.target
-                : undefined
-            }
-            segments={
-              measure && state.target
-                ? { done: Math.min(state.count, state.target), total: state.target }
-                : (state.segments ?? undefined)
-            }
-            met={state.met}
-            color={color.base}
-            deepColor={color.deep}
-            disabled={!!blocked}
-            onPress={onOpenDetail ? onCheckInPress : undefined}
-            onDisabledPress={onOpenDetail && blocked ? () => blockedFeedback(blocked) : undefined}
-            accessibilityLabel={project.name}
-          />
+          {badges ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`查看「${project.name}」关联搭子`}
+              hitSlop={6}
+              onPress={(event) => {
+                event?.stopPropagation?.();
+                onPressLinkedNests?.(project);
+              }}
+              style={({ pressed }) => [styles.nestBadges, pressed && styles.nestBadgesPressed]}
+            >
+              {badges.map((nest, index) => (
+                <View key={nest.id} style={index > 0 ? styles.nestBadgeOverlap : undefined}>
+                  {renderNestAvatar ? (
+                    renderNestAvatar(nest)
+                  ) : (
+                    <View
+                      style={[styles.fallbackBadge, { backgroundColor: colors.accentSoft, borderColor: colors.card }]}
+                    >
+                      <AppText variant="micro" tone="link">
+                        {nest.pet === 'cat' ? '猫' : '狗'}
+                      </AppText>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </Pressable>
+          ) : null}
+          <View pointerEvents={onOpenDetail ? 'auto' : 'none'}>
+            <BloomButton
+              contextKey={date}
+              completed={state.bloomed}
+              progressLabel={
+                !measure && !state.period && state.target && state.target > 1 && state.target <= 99
+                  ? state.count + '/' + state.target
+                  : undefined
+              }
+              segments={
+                measure && state.target
+                  ? { done: Math.min(state.count, state.target), total: state.target }
+                  : (state.segments ?? undefined)
+              }
+              met={state.met}
+              color={color.base}
+              deepColor={color.deep}
+              disabled={!!blocked}
+              onPress={onOpenDetail ? onCheckInPress : undefined}
+              onDisabledPress={onOpenDetail && blocked ? () => blockedFeedback(blocked) : undefined}
+              accessibilityLabel={project.name}
+            />
+          </View>
         </View>
       </StickerCard>
     </Animated.View>
@@ -305,7 +347,26 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: inset.card,
   },
+  mainContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
   text: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   name: { flexShrink: 1 },
+  nestBadges: {
+    minWidth: 32,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  nestBadgesPressed: { opacity: 0.65 },
+  nestBadgeOverlap: { marginLeft: -6 },
+  fallbackBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

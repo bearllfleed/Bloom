@@ -67,6 +67,8 @@ export interface ProjectFormProps {
   earliestRecord?: LocalDate | null;
   /** 再来一轮时替换标题 */
   heading?: string;
+  /** 从搭子受邀新建时锁定记录方式，保证与目标项目兼容 */
+  lockedRecordMode?: 'count' | 'amount' | 'duration';
   extraSettings?: React.ReactNode;
   onSubmit: (draft: ProjectDraft) => { ok: true } | { ok: false; error: SaveError };
   onClose: () => void;
@@ -186,6 +188,7 @@ export function ProjectForm({
   graduated = false,
   earliestRecord = null,
   heading,
+  lockedRecordMode,
   extraSettings,
   onSubmit,
   onClose,
@@ -422,60 +425,65 @@ export function ProjectForm({
               icon="repeat"
               label="记录方式"
               value={draft.rule.measure?.mode === 'duration' ? '时长' : draft.rule.measure ? '数值' : '次数'}
-              disabled={graduated}
-              onPress={() =>
-                overlay.openSheet((close) => (
-                  <View style={{ gap: 12 }}>
-                    <AppText variant="title3">记录方式</AppText>
-                    <CandyButton
-                      label="次数 · 每次加一"
-                      variant="secondary"
-                      disabled={mode === 'edit' && !!initial.rule.measure}
-                      onPress={() => {
-                        if (draft.rule.measure) set({ unit: '次', rule: { kind: 'daily', timesPerDay: 1 } });
-                        close();
-                      }}
-                    />
-                    <CandyButton
-                      label="数值 · 按量累计"
-                      disabled={mode === 'edit' && !initial.rule.measure}
-                      onPress={() => {
-                        close();
-                        openMeasurement();
-                      }}
-                    />
-                    <CandyButton
-                      label="时长 · 按分钟或专注计时"
-                      disabled={mode === 'edit' && initial.rule.measure?.mode !== 'duration'}
-                      variant="secondary"
-                      onPress={() => {
-                        close();
-                        overlay.openSheet((closeDuration) => (
-                          <MeasurementSheet
-                            draft={
-                              draft.rule.measure?.mode === 'duration'
-                                ? draft
-                                : {
-                                    ...draft,
-                                    unit: '分钟',
-                                    rule: {
-                                      kind: 'daily',
-                                      timesPerDay: 1800,
-                                      measure: { mode: 'duration', precision: 0 },
-                                    },
-                                  }
-                            }
-                            locked={mode === 'edit'}
-                            save={(patch) => {
-                              set(patch);
-                              closeDuration();
+              disabled={graduated || Boolean(lockedRecordMode)}
+              hint={lockedRecordMode ? '需与搭子项目记录方式一致，每日目标可自由调整' : undefined}
+              hintTone="secondary"
+              onPress={
+                graduated || lockedRecordMode
+                  ? undefined
+                  : () =>
+                      overlay.openSheet((close) => (
+                        <View style={{ gap: 12 }}>
+                          <AppText variant="title3">记录方式</AppText>
+                          <CandyButton
+                            label="次数 · 每次加一"
+                            variant="secondary"
+                            disabled={mode === 'edit' && !!initial.rule.measure}
+                            onPress={() => {
+                              if (draft.rule.measure) set({ unit: '次', rule: { kind: 'daily', timesPerDay: 1 } });
+                              close();
                             }}
                           />
-                        ));
-                      }}
-                    />
-                  </View>
-                ))
+                          <CandyButton
+                            label="数值 · 按量累计"
+                            disabled={mode === 'edit' && !initial.rule.measure}
+                            onPress={() => {
+                              close();
+                              openMeasurement();
+                            }}
+                          />
+                          <CandyButton
+                            label="时长 · 按分钟或专注计时"
+                            disabled={mode === 'edit' && initial.rule.measure?.mode !== 'duration'}
+                            variant="secondary"
+                            onPress={() => {
+                              close();
+                              overlay.openSheet((closeDuration) => (
+                                <MeasurementSheet
+                                  draft={
+                                    draft.rule.measure?.mode === 'duration'
+                                      ? draft
+                                      : {
+                                          ...draft,
+                                          unit: '分钟',
+                                          rule: {
+                                            kind: 'daily',
+                                            timesPerDay: 1800,
+                                            measure: { mode: 'duration', precision: 0 },
+                                          },
+                                        }
+                                  }
+                                  locked={mode === 'edit'}
+                                  save={(patch) => {
+                                    set(patch);
+                                    closeDuration();
+                                  }}
+                                />
+                              ));
+                            }}
+                          />
+                        </View>
+                      ))
               }
             />
             <ListRow
