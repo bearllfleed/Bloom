@@ -227,7 +227,7 @@ export function AccountDevicesScreen() {
                       账号：{state.identity.maskedEmail}
                     </AppText>
                     <AppText variant="caption" tone="secondary">
-                      当前同步设备：{state.overview?.syncOwnerDevice?.label ?? '暂未指定（当前仅支持只读查看）'}
+                      当前同步设备：{state.overview?.syncOwnerDevice?.label ?? '暂未指定'}
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {accountCopy.lostDeviceLimitNote}
@@ -252,7 +252,7 @@ export function AccountDevicesScreen() {
                       </View>
                       <AppText variant="caption" tone="secondary">
                         请输入当前账号邮箱（{state.identity.maskedEmail}
-                        ）获取验证码。确认后该设备会退出登录，不会修改小窝内容。
+                        ）获取验证码。确认后该设备会退出登录。若它负责同步，分享将暂停。
                       </AppText>
 
                       <TextField

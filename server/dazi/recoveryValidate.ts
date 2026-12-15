@@ -13,6 +13,8 @@ import {
   evaluateV2CommandCompatibility,
   type FriendVisibleParticipant,
   type RecoveryCommand,
+  type MatchEvidence,
+  type MatchProof,
   type RecoveryErrorDetails,
   type RecoveryGrantSummary,
   type RecoveryMatchMode,
@@ -225,6 +227,8 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
   if (!isPlainObject(raw) || typeof raw.visibility !== 'string') {
     return fail('VALIDATION_ERROR', '接续分享行格式无效');
   }
+  if (raw.expectedRevision !== undefined && !isNonNegativeSafeInt(raw.expectedRevision))
+    return fail('VALIDATION_ERROR', '进度版本无效');
   if (!isValidId(raw.nestId) || !isValidId(raw.rowId) || !isValidId(raw.grantId)) {
     return fail('VALIDATION_ERROR', '接续分享行标识格式无效');
   }
@@ -242,7 +246,17 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
         forbiddenFields: leaked,
       });
     }
-    if (!hasOnlyKeys(raw, ['nestId', 'rowId', 'grantId', 'expectedGrantVersion', 'visibility', 'expandConfirmed'])) {
+    if (
+      !hasOnlyKeys(raw, [
+        'nestId',
+        'rowId',
+        'grantId',
+        'expectedGrantVersion',
+        'expectedRevision',
+        'visibility',
+        'expandConfirmed',
+      ])
+    ) {
       return fail('VALIDATION_ERROR', '仅分享比例行包含未允许字段');
     }
     return {
@@ -252,6 +266,7 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
         rowId: raw.rowId,
         grantId: raw.grantId,
         expectedGrantVersion: raw.expectedGrantVersion,
+        ...(raw.expectedRevision === undefined ? {} : { expectedRevision: raw.expectedRevision }),
         visibility: 'private',
         ...(raw.expandConfirmed !== undefined ? { expandConfirmed: raw.expandConfirmed } : {}),
       },
@@ -271,6 +286,7 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
         'rowId',
         'grantId',
         'expectedGrantVersion',
+        'expectedRevision',
         'visibility',
         'name',
         'kind',
@@ -291,6 +307,7 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
         rowId: raw.rowId,
         grantId: raw.grantId,
         expectedGrantVersion: raw.expectedGrantVersion,
+        ...(raw.expectedRevision === undefined ? {} : { expectedRevision: raw.expectedRevision }),
         visibility: raw.visibility,
         name: nameRes.value,
         kind: raw.kind as ProjectKind,
@@ -302,12 +319,54 @@ function validateResumeShareRow(raw: unknown): RecoveryValidationResult<ResumeSh
   return fail('VALIDATION_ERROR', '分享范围必须是 private、percent 或 detail');
 }
 
+function isMatchProof(x: unknown): x is MatchProof {
+  const valid = (s: unknown) =>
+    typeof s === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(s) && Buffer.from(s, 'base64url').toString('base64url') === s;
+  return (
+    isPlainObject(x) &&
+    hasOnlyKeys(x, ['version', 'tag', 'shape']) &&
+    isPositiveSafeInt(x.version) &&
+    valid(x.tag) &&
+    valid(x.shape)
+  );
+}
+function isEvidence(x: unknown): x is MatchEvidence {
+  return (
+    isPlainObject(x) &&
+    hasOnlyKeys(x, ['current', 'previous']) &&
+    isMatchProof(x.current) &&
+    (x.previous === undefined || (isMatchProof(x.previous) && x.previous.version < x.current.version))
+  );
+}
 function validateRecoveryCommand(raw: unknown): RecoveryValidationResult<RecoveryCommand> {
   if (!isPlainObject(raw) || typeof raw.type !== 'string') {
     return fail('VALIDATION_ERROR', '请求指令格式无效');
   }
 
   switch (raw.type) {
+    case 'matchCatalog':
+      return hasOnlyKeys(raw, ['type'])
+        ? { ok: true, value: { type: 'matchCatalog' } }
+        : fail('VALIDATION_ERROR', '匹配请求含多余字段');
+    case 'registerMatch':
+      if (
+        !hasOnlyKeys(raw, ['type', 'epoch', 'grantId', 'grantVersion', 'match']) ||
+        !isPositiveSafeInt(raw.epoch) ||
+        !isValidId(raw.grantId) ||
+        !isPositiveSafeInt(raw.grantVersion) ||
+        !isEvidence(raw.match)
+      )
+        return fail('VALIDATION_ERROR', '匹配登记参数无效');
+      return {
+        ok: true,
+        value: {
+          type: 'registerMatch',
+          epoch: raw.epoch,
+          grantId: raw.grantId,
+          grantVersion: raw.grantVersion,
+          match: raw.match,
+        },
+      };
     case 'recoveryOverview': {
       if (!hasOnlyKeys(raw, ['type', 'cursor', 'limit'])) {
         return fail('VALIDATION_ERROR', '恢复总览请求包含未允许字段');
@@ -419,7 +478,10 @@ function validateRecoveryCommand(raw: unknown): RecoveryValidationResult<Recover
     }
 
     case 'resumeShares': {
-      if (!hasOnlyKeys(raw, ['type', 'epoch', 'projectKey', 'matchMode', 'rows'])) {
+      if (
+        (raw.match !== undefined && !isEvidence(raw.match)) ||
+        !hasOnlyKeys(raw, ['type', 'epoch', 'projectKey', 'matchMode', 'rows', 'match'])
+      ) {
         return fail('VALIDATION_ERROR', '接续分享请求包含未允许字段');
       }
       if (!isPositiveSafeInt(raw.epoch)) {
@@ -455,6 +517,7 @@ function validateRecoveryCommand(raw: unknown): RecoveryValidationResult<Recover
           epoch: raw.epoch,
           projectKey: raw.projectKey,
           matchMode: raw.matchMode as RecoveryMatchMode,
+          ...(raw.match ? { match: raw.match } : {}),
           rows,
         },
       };

@@ -1,3 +1,4 @@
+import { startRecoverySync } from '@/services/dazi/recoveryRuntime';
 /**
  * 根布局：加载字体、启动数据库迁移、挂主题与全局弹层宿主。
  * 负责前后台切换（自动毕业、跨天刷新、彻底删除撤销期内的项目）和升级后的更新说明。
@@ -98,6 +99,7 @@ function BootFailure({ result }: { result: Extract<BootResult, { ok: false }> })
 
 /** 前后台切换与零点翻日 */
 function useLifecycle() {
+  useEffect(() => (isDaziEnabled() ? startRecoverySync() : undefined), []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {

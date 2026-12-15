@@ -270,7 +270,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       </View>
                       <View style={[styles.pill, { backgroundColor: colors.accentSofter }]}>
                         <AppText variant="caption" tone="link">
-                          只读
+                          {state.overview?.deviceRole === 'sync_owner' ? '同步设备' : '只读'}
                         </AppText>
                       </View>
                     </View>
@@ -279,12 +279,21 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       设备状态：{state.overview ? formatOverviewDeviceRole(state.overview.deviceRole) : '仅查看'}
                     </AppText>
                     <AppText variant="caption" tone="muted">
-                      {accountCopy.readOnlyShortNote}
+                      {state.overview?.deviceRole === 'sync_owner'
+                        ? '仅更新你已确认的项目。可在恢复中心管理分享。'
+                        : accountCopy.readOnlyShortNote}
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {accountCopy.separationNote}
                     </AppText>
 
+                    {state.overview?.grants.length ? (
+                      <CandyButton
+                        label="恢复中心 · 管理项目同步"
+                        size="md"
+                        onPress={() => router.push('/dazi/recovery' as Href)}
+                      />
+                    ) : null}
                     <View style={compactButtons ? styles.actionStack : styles.actionRow}>
                       <CandyButton
                         label={`设备列表 (${state.overview?.devices.length ?? 0})`}

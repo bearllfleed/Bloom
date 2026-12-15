@@ -102,7 +102,7 @@ function snapshotDbCounts(db: DatabaseSync): Record<string, number> {
   return counts;
 }
 
-describe('Bloom M1 服务端只读找回与账号 HTTP + SQLite 联调测试', () => {
+describe('Bloom M2 服务端只读找回与账号 HTTP + SQLite 联调测试', () => {
   it('回环守卫、URL 格式、环境隔离（不挂 V2 路由/不认 V2 测试码）、请求限长与无敏感日志', async () => {
     assert.throws(() => assertLoopbackHost('0.0.0.0'));
     assert.throws(() => assertLoopbackHost('192.168.1.8'));
@@ -501,10 +501,9 @@ describe('Bloom M1 服务端只读找回与账号 HTTP + SQLite 联调测试', (
         RECOVERY_PROTOCOL_SAMPLES.leaveRequest,
         RECOVERY_PROTOCOL_SAMPLES.revokeDeviceRequest,
         RECOVERY_PROTOCOL_SAMPLES.deleteAccountRequest,
-        RECOVERY_PROTOCOL_SAMPLES.operationStatusRequest,
       ]) {
         const writeRes = await postJson(srv.url, '/v3/dazi', writeSample, aliceNewB.accessToken);
-        assert.equal(writeRes.status, 400, `${writeSample.command.type} 在 M1 必须被拒绝`);
+        assert.ok([400, 403, 409].includes(writeRes.status), `${writeSample.command.type} 无有效授权必须被拒绝`);
         assert.equal((writeRes.body as unknown as RecoveryResponse).ok, false);
       }
 
@@ -703,7 +702,7 @@ describe('Bloom M1 服务端只读找回与账号 HTTP + SQLite 联调测试', (
     const helpOut = execFileSync('npx', ['tsx', 'server/dazi/accountCli.ts', '--help'], {
       encoding: 'utf8',
     });
-    assert.match(helpOut, /Bloom M1/);
+    assert.match(helpOut, /Bloom M2/);
     assert.match(helpOut, /BLOOM_ACCOUNT_SECRET/);
     assert.match(helpOut, /seed-fixture/);
     assert.match(helpOut, /--allow-test-mailbox/);
@@ -744,7 +743,7 @@ describe('Bloom M1 服务端只读找回与账号 HTTP + SQLite 联调测试', (
 
         child.stdout.on('data', (chunk: Buffer) => {
           stdout += chunk.toString('utf8');
-          const match = /M1 账号与只读找回服务已启动:\s*(http:\/\/\S+)/.exec(stdout);
+          const match = /M2 账号与项目接续服务已启动:\s*(http:\/\/\S+)/.exec(stdout);
           if (match && match[1] && !settled) {
             settled = true;
             clearTimeout(timeout);

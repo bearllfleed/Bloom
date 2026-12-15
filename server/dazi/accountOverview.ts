@@ -227,16 +227,19 @@ export type BuildRecoveryOverviewResult =
 
 /**
  * 构造 M1 只读 recoveryOverview 响应：
- * - 复用 V2 NestService.execute(account, { type: 'list' }) 与只读查询，绝不修改任何数据库行；
+ * - 复用 V2 NestService.buildReply 与只读查询，绝不修改任何数据库行；
  * - 严格按 M0 契约投影 nests（不含 projectKey 等敏感键）与本人 grants；
- * - 固定 deviceRole = 'read_only'、epoch = 0。
+ * - 同步角色与代次以当前账号的持久记录为准。
  */
 export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): BuildRecoveryOverviewResult {
-  const { db, account, currentDeviceId, clock, requestId, cursor, limit } = params;
+  const { db, account, currentDeviceId, clock, cursor, limit } = params;
   const now = clock();
   const serverDate = beijingDate(now);
 
+  const owner = db.prepare('SELECT device_id,epoch FROM sync_owners WHERE account_id=?').get(account.id);
   const sanitizedDevices = params.devices.map(sanitizeDeviceSummary);
+  for (const device of sanitizedDevices)
+    if (device.deviceId === owner?.device_id && device.role !== 'revoked') device.role = 'sync_owner';
   const currentDevice = sanitizedDevices.find((d) => d.deviceId === currentDeviceId);
   if (currentDevice && (currentDevice.role === 'revoked' || currentDevice.revokedAt !== undefined)) {
     return {
@@ -256,19 +259,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
   }
 
   const nestService = params.nestService ?? new NestService(db, clock);
-  const listRes = nestService.execute(account, {
-    requestId: `m1_list_${requestId}`,
-    command: { type: 'list' },
-  });
-  if (!listRes.ok) {
-    return {
-      ok: false,
-      status: listRes.status === 403 ? RECOVERY_ERROR_SPECS.MEMBERSHIP_GONE.status : listRes.status,
-      error: buildM1ErrorResponse(listRes.status === 403 ? 'MEMBERSHIP_GONE' : 'VALIDATION_ERROR', listRes.error),
-    };
-  }
-
-  const { nests: v2Nests, ownKeys } = listRes.reply;
+  const { nests: v2Nests, ownKeys } = nestService.buildReply(account, now);
   const ownKeyMap = new Map<string, string>();
   for (const item of ownKeys) {
     ownKeyMap.set(`${item.nestId}\u0000${item.rowId}`, item.key);
@@ -433,7 +424,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
   };
 
   const overviewData: RecoveryOverviewData = {
-    deviceRole: 'read_only',
+    deviceRole: currentDevice?.role === 'sync_owner' ? 'sync_owner' : 'read_only',
     currentDeviceId,
     syncOwnerDevice,
     devices: sanitizedDevices,
@@ -459,7 +450,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
       protocolVersion: RECOVERY_PROTOCOL_VERSION,
       serverDate,
       serverTime: now,
-      epoch: 0,
+      epoch: Number(owner?.epoch ?? 0),
       commandType: 'recoveryOverview',
       data: privacyCheck.value,
     },

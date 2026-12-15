@@ -258,7 +258,7 @@ function resolveSecret(args: string[], dbPath: string): { secret: string; source
 
 export function formatCliHelp(): string {
   return [
-    'Bloom M1 独立账号与只读找回服务 CLI（仅限本机开发与联调，严禁公网部署）',
+    'Bloom M2 独立账号与项目接续服务 CLI（仅限本机开发与联调，严禁公网部署）',
     '',
     '用法:',
     '  BLOOM_ACCOUNT_SECRET=<stable-secret> npx tsx server/dazi/accountCli.ts serve [--db <path>] [--host 127.0.0.1] [--port 8788] [--allow-test-mailbox | --test-mailbox <tempPath>]',
@@ -266,7 +266,7 @@ export function formatCliHelp(): string {
     '',
     '说明:',
     '  - 持久库必须使用显式稳定签名密钥，优先读取环境变量 BLOOM_ACCOUNT_SECRET，其次读取 --secret；未提供时拒绝启动持久库。',
-    '  - serve 仅监听回环地址（127.0.0.1 / ::1 / localhost），独立提供 POST /v3/account 与只读 POST /v3/dazi（不挂载 V2 路由）。',
+    '  - serve 仅监听回环地址（127.0.0.1 / ::1 / localhost），独立提供 POST /v3/account 与项目接续 POST /v3/dazi（不挂载 V2 路由）。',
     '  - 测试本地邮箱默认关闭（关闭时所有 requestCode 统一返回渠道不可用）；仅显式传入 --allow-test-mailbox 或 --test-mailbox <tempPath> 时写入系统临时目录 0600 受限文件，禁止跟随符号链接且严禁通过网络读码。',
     '  - seed-fixture 通过真实邮箱注册与 V2 NestService 域约束构建合成甲（饭团/豆包）与乙小窝夹具，不提供自报身份绑定旧窝通道。',
     '  - 服务运行期间严禁记录令牌、邮箱、验证码或请求正文。',
@@ -301,7 +301,7 @@ async function runServe(args: string[]): Promise<void> {
     deliverCode: mailbox.deliverCode,
   });
 
-  console.log(`[account-dev] M1 账号与只读找回服务已启动: ${running.url}`);
+  console.log(`[account-dev] M2 账号与项目接续服务已启动: ${running.url}`);
   console.log(`[account-dev] 路由: POST ${running.url}/v3/account | POST ${running.url}/v3/dazi`);
   console.log(`[account-dev] 独立数据库: ${dbPath}`);
   console.log(

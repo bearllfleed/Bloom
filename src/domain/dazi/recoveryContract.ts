@@ -15,6 +15,8 @@ export const RECOVERY_ENDPOINT = '/v3/dazi' as const;
 
 export const RECOVERY_COMMAND_TYPES = [
   'recoveryOverview',
+  'matchCatalog',
+  'registerMatch',
   'prepareTakeover',
   'revokeDevice',
   'takeover',
@@ -294,7 +296,7 @@ export type TakeoverConfirmedImpact = {
   acknowledgedOldDeviceStop: true;
 };
 
-export type ResumeShareRow =
+export type ResumeShareRow = { expectedRevision?: number } & (
   | {
       nestId: string;
       rowId: string;
@@ -312,7 +314,8 @@ export type ResumeShareRow =
       name: string;
       kind: ProjectKind;
       expandConfirmed?: boolean;
-    };
+    }
+);
 
 export type RecoveryOverviewCommand = {
   type: 'recoveryOverview';
@@ -339,7 +342,23 @@ export type TakeoverCommand = {
   confirmedImpact: TakeoverConfirmedImpact;
 };
 
+// Only the device ever sees the personal project UUID. Catalog entries contain
+// hashes of the proofs, so copying a response is insufficient for exact resume.
+export type MatchProof = { version: number; tag: string; shape: string };
+export type MatchEvidence = { current: MatchProof; previous?: MatchProof };
+export type MatchCatalogData = {
+  keys: { version: number; key: string }[];
+  entries: { grantId: string; version: number; lookup: string; shapeHash: string }[];
+};
+export type RegisterMatchCommand = {
+  type: 'registerMatch';
+  epoch: number;
+  grantId: string;
+  grantVersion: number;
+  match: MatchEvidence;
+};
 export type ResumeSharesCommand = {
+  match?: MatchEvidence;
   type: 'resumeShares';
   epoch: number;
   projectKey: string;
@@ -391,6 +410,8 @@ export type RecoveryCommand =
   | PrepareTakeoverCommand
   | RevokeDeviceCommand
   | TakeoverCommand
+  | { type: 'matchCatalog' }
+  | RegisterMatchCommand
   | ResumeSharesCommand
   | OperationStatusCommand
   | RecoverySyncCommand
@@ -522,6 +543,8 @@ export type RecoverySuccessResponse =
   | RecoverySuccessEnvelope<'prepareTakeover', PrepareTakeoverData>
   | RecoverySuccessEnvelope<'revokeDevice', RevokeDeviceData>
   | RecoverySuccessEnvelope<'takeover', TakeoverData>
+  | RecoverySuccessEnvelope<'matchCatalog', MatchCatalogData>
+  | RecoverySuccessEnvelope<'registerMatch', { grantId: string; grantVersion: number }>
   | RecoverySuccessEnvelope<'resumeShares', ResumeSharesData>
   | RecoverySuccessEnvelope<'operationStatus', OperationStatusData>
   | RecoverySuccessEnvelope<'sync', RecoverySyncData>
@@ -636,6 +659,17 @@ export function evaluateV2CommandCompatibility(params: {
  * 方案 4.4 规范协议样例（供契约测试与文档共享引用）。
  */
 export const RECOVERY_PROTOCOL_SAMPLES = {
+  matchCatalogRequest: { requestId: 'catalog-1', command: { type: 'matchCatalog' } } satisfies RecoveryRequest,
+  registerMatchRequest: {
+    requestId: 'registration-1',
+    command: {
+      type: 'registerMatch',
+      epoch: 7,
+      grantId: 'grant-test',
+      grantVersion: 1,
+      match: { current: { version: 1, tag: 'A'.repeat(43), shape: 'B'.repeat(42) + 'A' } },
+    },
+  } satisfies RecoveryRequest,
   /** 方案 4.4 原文示例：接续原有一行（仅比例行，不含名称/类型/原项目 ID） */
   resumeSharesPrivateRequest: {
     requestId: 'example-request-8',

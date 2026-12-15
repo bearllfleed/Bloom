@@ -1,3 +1,4 @@
+import { createManualRecovery, emptyJournal } from '@/services/dazi/manualRecovery';
 /**
  * 搭子正式账号与 M1 只读找回端到端集成测试：
  * 真实 createAccountClient + 真实 accountTransport + 真实 startAccountServer + 真实 AccountService
@@ -288,6 +289,503 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     rmSync(tempDir, { recursive: true, force: true });
   });
 
+  async function loginM2(label: string, email = fixture.aliceEmail, platform: 'ios' | 'android' = 'ios') {
+    now += CODE_COOLDOWN_MS + 1000;
+    const { client } = createClientHarness({
+      getBaseUrl: () => server.url,
+      getNow: () => now,
+      deviceInfo: { platform, deviceLabel: label },
+    });
+    const challenge = await client.requestCode(email, 'login');
+    await client.verifyCode(challenge.challengeId, readCapturedCode(email));
+    return client;
+  }
+  async function plan(client: AccountClient, requestId: string, expectedEpoch = 0) {
+    const res = await client.recovery({
+      requestId: requestId + 'p',
+      command: { type: 'prepareTakeover', lostOldDevice: false, expectedEpoch },
+    });
+    if (res.commandType !== 'prepareTakeover') throw Error();
+    const {
+      planId,
+      impactSummary: { membershipVersion, affectedNestsCount, pausedRowsCount },
+    } = res.data;
+    return {
+      requestId,
+      command: {
+        type: 'takeover',
+        planId,
+        expectedEpoch,
+        confirmedImpact: { membershipVersion, affectedNestsCount, pausedRowsCount, acknowledgedOldDeviceStop: true },
+      },
+    } as const;
+  }
+  it('M2 同代接管互斥、回执重放、授权原位接续、旧机与迟到撤回拒绝、朋友投影', async () => {
+    const b = await loginM2('新手机'),
+      d = await loginM2('另一台'),
+      peer = await loginM2('朋友', fixture.bobEmail);
+    const requests = [await plan(b, 'switch-b'), await plan(d, 'switch-d')];
+    const results = await Promise.allSettled([b.recovery(requests[0]!), d.recovery(requests[1]!)]);
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const win = results[0]!.status === 'fulfilled' ? 0 : 1;
+    const owner = win ? d : b,
+      other = win ? b : d;
+    expect(results[1 - win]).toMatchObject({ reason: { code: 'OWNER_CHANGED' } });
+    const request = requests[win]!;
+    expect(await owner.recovery(request)).toMatchObject({ epoch: 1 });
+    expect(
+      await owner.recovery({
+        requestId: 'check_switch',
+        command: { type: 'operationStatus', requestId: request.requestId },
+      }),
+    ).toMatchObject({ data: { status: 'committed' } });
+    await expect(
+      owner.recovery({ ...request, command: { ...request.command, expectedEpoch: 1 } }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    await owner.refreshOverview();
+    const view = owner.getState().overview!;
+    expect(view.deviceRole).toBe('sync_owner');
+    expect(view.grants.every((g) => g.syncState === 'paused')).toBe(true);
+    const g = view.grants.find((x) => x.visibility === 'detail')!;
+    const { nestId, rowId, grantId, grantVersion, projectKey, revision } = g;
+    const row = {
+      nestId,
+      rowId,
+      grantId,
+      expectedGrantVersion: grantVersion,
+      visibility: 'detail',
+      name: '喝水',
+      kind: 'amount',
+    } as const;
+    const resume = { type: 'resumeShares', epoch: 1, projectKey, matchMode: 'manual', rows: [row] } as const;
+    await owner.recovery({ requestId: 'resume-water', command: { ...resume, rows: [row] } });
+    const progress = { date: '2026-12-15', percent: 50, detail: { value: 1000, target: 2000, unit: '毫升' } };
+    const sync = {
+      type: 'sync',
+      epoch: 1,
+      nestId,
+      rowId,
+      grantId,
+      grantVersion: grantVersion + 1,
+      baseRevision: revision,
+      progress,
+    } as const;
+    await expect(
+      other.recovery({ requestId: 'stale-device', command: { ...sync, baseRevision: 999 } }),
+    ).rejects.toMatchObject({ code: 'OWNER_CHANGED' });
+    await expect(
+      owner.recovery({
+        requestId: 'late-remove',
+        command: { type: 'unshare', nestId, rowId, grantId, expectedGrantVersion: grantVersion },
+      }),
+    ).rejects.toMatchObject({ code: 'GRANT_CHANGED' });
+    await expect(
+      owner.recovery({ requestId: 'bad-date', command: { ...sync, progress: { ...progress, date: '2026-12-14' } } }),
+    ).rejects.toMatchObject({ code: 'DATE_MISMATCH' });
+    await expect(
+      owner.recovery({
+        requestId: 'bad-unit',
+        command: { ...sync, progress: { ...progress, detail: { ...progress.detail, unit: '杯' } } },
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_INCOMPATIBLE' });
+    await owner.recovery({ requestId: 'send-water', command: sync });
+    await expect(owner.recovery({ requestId: 'stale-sync', command: sync })).rejects.toMatchObject({
+      code: 'STALE_PROGRESS',
+    });
+    await peer.refreshOverview();
+    const peerView = peer.getState().overview!;
+    const water = peerView.nests.find((n) => n.id === nestId)!;
+    expect(water.rows.find((r) => r.id === rowId)?.participants.find((p) => p.memberId !== water.me)).toMatchObject({
+      progress,
+    });
+    const paused = peerView.nests
+      .find((n) => n.name === '豆包')!
+      .rows.flatMap((r) => r.participants)
+      .find((p) => p.syncState === 'paused')!;
+    expect(Object.keys(paused).sort()).toEqual(['memberId', 'revision', 'syncState', 'visibility']);
+    expect(
+      server.nestService.execute(fixture.aliceAccount, {
+        requestId: 'old-v2',
+        command: { type: 'preferences', allowReminders: false },
+      }),
+    ).toMatchObject({ status: 426 });
+    const stalePlan = await plan(other, 'expire-test', 1);
+    now += 301000;
+    await expect(other.recovery(stalePlan)).rejects.toMatchObject({ code: 'PLAN_EXPIRED' });
+    await other.recovery(await plan(other, 'switch-again', 1));
+    await expect(
+      owner.recovery({ requestId: 'too-late', command: { ...sync, baseRevision: 999 } }),
+    ).rejects.toMatchObject({ code: 'OWNER_CHANGED' });
+  });
+  function recoveryHarness(client: AccountClient, prefix = 'm2') {
+    let seq = 0,
+      stored = JSON.stringify(emptyJournal());
+    const project = {
+      id: 'local-water-never-send',
+      periodEnd: undefined as string | undefined,
+      name: '喝水',
+      kind: 'amount' as const,
+      progress: { date: '2026-12-15', percent: 25, detail: { unit: '毫升', value: 500, target: 2000 } },
+      unavailable: undefined as string | undefined,
+    };
+    const fresh = () =>
+      createManualRecovery({
+        client,
+        id: () => prefix + '-request-' + ++seq,
+        choices: () => [project],
+        load: () => JSON.parse(stored),
+        save: (_, j) => {
+          stored = JSON.stringify(j);
+        },
+        scope: () => 'dataset-a',
+      });
+    return {
+      project,
+      fresh,
+      flow: fresh(),
+      grant: (visibility: string) => client.getState().overview!.grants.find((g) => g.visibility === visibility)!,
+    };
+  }
+  it('M2 接管提交后丢包重启，回执续跑不重复接管；跳过未选项，撤销设备暂停上传', async () => {
+    const b = await loginM2('新机');
+    const { flow, fresh, project, grant } = recoveryHarness(b);
+    const detail = grant('detail');
+    const other = await loginM2('备用机');
+    flow.choose('dataset-a', detail, project.id);
+    const call = b.recovery.bind(b);
+    let lost = true;
+    b.recovery = async (req, guard) => {
+      expect(JSON.stringify(req)).not.toContain(project.id);
+      const result = await call(req, guard);
+      if (lost && req.command.type === 'takeover') {
+        lost = false;
+        throw Error('断网');
+      }
+      return result;
+    };
+    await expect(flow.confirm('dataset-a', async () => true)).rejects.toThrow('断网');
+    expect(flow.read().queue[0]?.sent).toBe(true);
+    const restored = fresh();
+    await restored.retry('dataset-a');
+    expect(b.getState().overview?.epoch).toBe(1);
+    expect(grant('detail').lastProgress?.detail?.value).toBe(500);
+    expect(grant('private').syncState).toBe('paused');
+    project.progress.detail.value = 750;
+    project.progress.percent = 38;
+    await restored.retry('dataset-a');
+    const rev = grant('detail').revision;
+    await fresh().retry('dataset-a');
+    expect(grant('detail').revision).toBe(rev);
+    expect(grant('detail').lastProgress?.detail?.value).toBe(750);
+    await expect(restored.retry('dataset-b')).rejects.toThrow('已变化');
+    now += CODE_COOLDOWN_MS + 1000;
+    const r = await other.requestCode(fixture.aliceEmail, 'revoke');
+    await other.revokeDevice(b.getState().identity!.deviceId, r.challengeId, readCapturedCode(fixture.aliceEmail));
+    expect(other.getState().overview?.epoch).toBe(2);
+    expect(other.getState().overview?.grants.every((g) => g.syncState === 'paused')).toBe(true);
+    await expect(b.refreshOverview()).rejects.toThrow();
+  });
+  it('M2 无个人备份的零进度、私密范围、暂停全部、健康排除与跨窝权益', async () => {
+    const b = await loginM2('新机');
+    const { flow, project, grant } = recoveryHarness(b);
+    const approve = async () => true;
+    const key = 'dataset-a';
+    const detail = grant('detail');
+    flow.choose(key, detail, project.id);
+    flow.choose(key, grant('private'), project.id);
+    project.unavailable = '已绑定健康';
+    await expect(flow.confirm(key, approve)).rejects.toThrow('项目已变化');
+    project.unavailable = undefined;
+    project.progress.detail.value = 0;
+    project.progress.percent = 0;
+    await flow.confirm(key, approve);
+    expect(grant('detail').lastProgress).toBeUndefined();
+    expect(grant('private').lastProgress).toBeUndefined();
+    const calls = jest.spyOn(b, 'recovery');
+    project.progress.detail.value = 500;
+    project.progress.percent = 25;
+    await flow.retry(key);
+    expect(grant('private').lastProgress).toEqual({ date: '2026-12-15', percent: 25 });
+    expect(grant('detail').lastProgress?.detail?.value).toBe(500);
+    expect(
+      calls.mock.calls.map(([x]) => x.command).find((c) => c.type === 'sync' && c.grantId === grant('private').grantId),
+    ).toMatchObject({ progress: { percent: 25 } });
+    await flow.confirm(key, approve, true);
+    expect(b.getState().overview!.grants.every((g) => g.syncState === 'paused')).toBe(true);
+    server.db.prepare("UPDATE accounts SET tier='free' WHERE id=?").run(fixture.aliceAccount.id);
+    flow.choose(key, grant('detail'), project.id);
+    flow.choose(key, grant('private'), project.id);
+    await expect(flow.confirm(key, approve)).rejects.toThrow('Pro');
+    flow.clear(key);
+    flow.choose(key, grant('detail'), project.id, false, true);
+    await flow.confirm(key, approve);
+    const narrowed = b.getState().overview!.grants.find((g) => g.grantId === detail.grantId)!;
+    expect(narrowed.visibility).toBe('private');
+    expect(narrowed.lastProgress).not.toHaveProperty('detail');
+    expect(narrowed).not.toHaveProperty('name');
+    await flow.unshare(key, narrowed);
+    expect(b.getState().overview!.grants.some((g) => g.grantId === detail.grantId)).toBe(false);
+  });
+  it('M2 取消、计划失效、同组部分授权失效时不提交其余行', async () => {
+    const b = await loginM2('新机');
+    const { flow, project, grant } = recoveryHarness(b);
+    const key = 'dataset-a';
+    const original = grant('detail');
+    flow.choose(key, original, project.id);
+    await flow.confirm(key, async () => false);
+    expect(server.db.prepare('SELECT count(*) AS n FROM sync_owners').get()?.n).toBe(0);
+    const stale = await plan(b, 'old-preview');
+    server.db.prepare('UPDATE nest_participants SET revision=revision+1 WHERE grant_id=?').run(original.grantId);
+    await expect(b.recovery(stale)).rejects.toMatchObject({ code: 'GRANT_CHANGED' });
+    await b.refreshOverview();
+    await b.recovery(await plan(b, 'preview-again'));
+    await b.refreshOverview();
+    const row = (g: typeof original) => ({
+      grantId: g.grantId,
+      expectedGrantVersion: g.grantVersion,
+      nestId: g.nestId,
+      rowId: g.rowId,
+      visibility: 'private' as const,
+    });
+    const rows = [row(grant('detail')), { ...row(grant('private')), expectedGrantVersion: 999 }];
+    await expect(
+      b.recovery({
+        requestId: 'partial-resume',
+        command: { type: 'resumeShares', epoch: 1, projectKey: original.projectKey, matchMode: 'manual', rows },
+      }),
+    ).rejects.toMatchObject({ code: 'GRANT_CHANGED' });
+    expect(
+      await b.recovery({
+        requestId: 'status-partial',
+        command: { type: 'operationStatus', requestId: 'partial-resume' },
+      }),
+    ).toMatchObject({ data: { status: 'rejected', errorCode: 'GRANT_CHANGED' } });
+    await b.refreshOverview();
+    expect(grant('detail').syncState).toBe('paused');
+  });
+  it('M2 周期边界、断网停发优先及过期回执不恢复授权', async () => {
+    const b = await loginM2('新机');
+    const { flow, fresh, project, grant } = recoveryHarness(b);
+    const key = 'dataset-a';
+    const end = '2026-12-20';
+    const calls = jest.spyOn(b, 'recovery');
+    project.periodEnd = end;
+    flow.choose(key, grant('detail'), project.id, false, false, end);
+    await flow.confirm(key, async () => true);
+    expect(grant('detail').lastProgress).toBeUndefined();
+    project.progress.detail.value = 1000;
+    project.progress.percent = 50;
+    await flow.retry(key);
+    expect(grant('detail').lastProgress).toBeUndefined();
+    now = bjMs('2026-12-21T10:00:00.000');
+    project.progress.date = '2026-12-21';
+    await b.refreshOverview();
+    await fresh().retry(key);
+    expect(grant('detail').lastProgress?.percent).toBe(50);
+    const oldResume = calls.mock.calls.find(([r]) => r.command.type === 'resumeShares')![0].requestId;
+    const original = grant('detail');
+    const send = b.recovery.bind(b);
+    b.recovery = async () => {
+      throw Error('offline');
+    };
+    await expect(flow.unshare(key, original)).rejects.toThrow('offline');
+    expect(flow.read().bindings[original.grantId]).toBeUndefined();
+    expect(flow.read().queue[0]?.request.command.type).toBe('unshare');
+    b.recovery = send;
+    await fresh().retry(key);
+    expect(b.getState().overview!.grants.some((g) => g.grantId === original.grantId)).toBe(false);
+    expect(
+      await b.recovery({
+        requestId: 'status-after-removal',
+        command: { type: 'operationStatus', requestId: oldResume },
+      }),
+    ).toMatchObject({ data: { status: 'recheck_required' } });
+  });
+  const uuid = '018f2468-abcd-7eef-aabb-1234567890ef';
+  function handoff(client: AccountClient, prefix: string) {
+    const h = recoveryHarness(client, prefix);
+    h.project.id = uuid;
+    return h;
+  }
+  async function enrollBoth() {
+    const a = await loginM2('旧手机');
+    const old = handoff(a, 'old');
+    for (const visibility of ['detail', 'private']) old.flow.choose('dataset-a', old.grant(visibility), uuid);
+    await old.flow.confirm('dataset-a', async () => true);
+    return old;
+  }
+  it('M3 换机识别同一项目，取消不写，Pro 到期后仅原来的两窝可精确接续', async () => {
+    await enrollBoth();
+    server.db.prepare("UPDATE accounts SET tier='free' WHERE id=?").run(fixture.aliceAccount.id);
+    const b = await loginM2('新手机', fixture.aliceEmail, 'android');
+    const { flow, project, grant } = handoff(b, 'new');
+    const calls = jest.spyOn(b, 'recovery');
+    const detail = grant('detail'),
+      priv = grant('private');
+    project.name = '喝温水';
+    const hints = await flow.suggestions('dataset-a');
+    expect(hints[detail.grantId]?.local).toBe(uuid);
+    expect(hints[priv.grantId]?.local).toBe(uuid);
+    expect(flow.read().draft).toEqual({});
+    expect(flow.read().bindings).toEqual({});
+    expect(calls.mock.calls.map(([r]) => r.command)).toEqual([{ type: 'matchCatalog' }]);
+    for (const g of [detail, priv]) flow.choose('dataset-a', g, uuid);
+    await flow.confirm('dataset-a', async () => false);
+    expect(b.getState().overview?.epoch).toBe(1);
+    expect(grant('detail')).toMatchObject({ name: '喝水' });
+    await flow.confirm('dataset-a', async () => true);
+    expect(b.getState().overview?.epoch).toBe(2);
+    expect(grant('detail')).toMatchObject({ name: '喝温水', syncState: 'active' });
+    expect(grant('private')).toMatchObject({
+      visibility: 'private',
+      syncState: 'active',
+      lastProgress: { percent: 25 },
+    });
+    const sent = calls.mock.calls.map(([req]) => req.command);
+    const resume = sent.find((c) => c.type === 'resumeShares')!;
+    expect(resume.matchMode).toBe('exact');
+    expect(resume.rows.find((r) => r.visibility === 'private')).not.toHaveProperty('name');
+    expect(JSON.stringify(sent)).not.toContain(uuid);
+    expect(JSON.stringify(grant('private'))).not.toContain('喝温水');
+    expect(JSON.stringify(server.db.prepare('SELECT result FROM recovery_operations').all())).not.toContain(
+      resume.match!.current.tag,
+    );
+    const peer = await loginM2('朋友', fixture.bobEmail);
+    expect(await handoff(peer, 'peer').flow.suggestions('dataset-a')).toEqual({});
+    expect(JSON.stringify(peer.getState())).not.toContain(resume.match!.current.tag);
+  });
+  it('M3 同名、健康、单位变化、账号隔离，伪造 exact 或回传索引均不能继续', async () => {
+    await enrollBoth();
+    const b = await loginM2('新手机');
+    const { flow, project, grant } = handoff(b, 'new');
+    const g = grant('detail');
+    project.id = uuid.slice(0, -1) + '0';
+    expect((await flow.suggestions('dataset-a'))[g.grantId]?.local).toBeUndefined();
+    project.id = uuid;
+    project.unavailable = '关联健康';
+    expect((await flow.suggestions('dataset-a'))[g.grantId]?.local).toBeUndefined();
+    project.unavailable = undefined;
+    project.progress.detail.unit = '杯';
+    expect((await flow.suggestions('dataset-a'))[g.grantId]?.local).toBeUndefined();
+    const before = await b.recovery({ requestId: 'catalog-b', command: { type: 'matchCatalog' } });
+    if (before.commandType !== 'matchCatalog') throw Error();
+    const peer = await loginM2('乙', fixture.bobEmail);
+    const other = await peer.recovery({ requestId: 'catalog-other', command: { type: 'matchCatalog' } });
+    if (other.commandType !== 'matchCatalog') throw Error();
+    expect(other.data.keys[0]!.key).not.toBe(before.data.keys[0]!.key);
+    expect(other.data.entries).toHaveLength(0);
+    const secret = before.data.keys[0]!.key;
+    expect(JSON.stringify(server.db.prepare('SELECT * FROM match_keys').all())).not.toContain(secret);
+    expect(JSON.stringify(server.db.prepare('SELECT * FROM recovery_operations').all())).not.toContain(secret);
+    expect(JSON.stringify(b.getState())).not.toContain(secret);
+    await b.recovery(await plan(b, 'new-owner-b', 1));
+    await b.refreshOverview();
+    const row = grant('detail');
+    const command = {
+      type: 'resumeShares',
+      epoch: 2,
+      projectKey: g.projectKey,
+      matchMode: 'exact',
+      rows: [
+        {
+          nestId: g.nestId,
+          rowId: g.rowId,
+          grantId: g.grantId,
+          expectedGrantVersion: row.grantVersion,
+          visibility: 'private' as const,
+        },
+      ],
+    } as const;
+    await expect(
+      b.recovery({ requestId: 'forged', command: { ...command, rows: [...command.rows] } }),
+    ).rejects.toMatchObject({ code: 'PROJECT_INCOMPATIBLE' });
+    const fake = Buffer.from(before.data.entries[0]!.lookup, 'hex').toString('base64url');
+    await expect(
+      b.recovery({
+        requestId: 'copy',
+        command: { ...command, rows: [...command.rows], match: { current: { version: 1, tag: fake, shape: fake } } },
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_INCOMPATIBLE' });
+    await b.refreshOverview();
+    expect(grant('detail').syncState).toBe('paused');
+  });
+  it('M3 仅接续所选小窝，目录失败不降级提交或清除映射', async () => {
+    await enrollBoth();
+    const b = await loginM2('只选一个');
+    const { flow, grant } = handoff(b, 'only-one');
+    const key = 'dataset-a';
+    flow.choose(key, grant('detail'), uuid);
+    const approve = jest.fn(async () => true);
+    jest.spyOn(b, 'recovery').mockRejectedValueOnce(Error('offline'));
+    await expect(flow.confirm(key, approve)).rejects.toThrow('offline');
+    expect(approve).not.toHaveBeenCalled();
+    expect(flow.read().queue).toEqual([]);
+    expect(Object.keys(await flow.suggestions(key))).toHaveLength(2);
+    await flow.confirm(key, approve);
+    expect(grant('detail').syncState).toBe('active');
+    expect(grant('private').syncState).toBe('paused');
+    expect(Object.keys(flow.read().bindings)).toEqual([grant('detail').grantId]);
+  });
+  it('M3 关闭接管同时停发匹配密钥，仍能读原窝和撤回', async () => {
+    const { flow, grant } = await enrollBoth();
+    const env = process.env,
+      previous = env.BLOOM_DISABLE_TAKEOVER;
+    try {
+      env.BLOOM_DISABLE_TAKEOVER = '1';
+      const key = 'dataset-a';
+      expect(await flow.scan(key)).toEqual({ enabled: false, hints: {} });
+      expect(grant('detail').syncState).toBe('active');
+      await expect(flow.register(key, grant('detail'))).rejects.toThrow();
+      await flow.unshare(key, grant('detail'));
+      expect(grant('detail')).toBeUndefined();
+      expect(grant('private').syncState).toBe('active');
+    } finally {
+      if (previous === undefined) delete env.BLOOM_DISABLE_TAKEOVER;
+      else env.BLOOM_DISABLE_TAKEOVER = previous;
+    }
+  });
+  it('M3 老绑定显式补登记，密钥轮换、过期、关闭和撤回清理', async () => {
+    const a = await loginM2('原手机');
+    const { flow, project, grant } = handoff(a, 'original');
+    const key = 'dataset-a';
+    const env = process.env;
+    const oldVersion = env.BLOOM_MATCH_KEY_VERSION,
+      oldGate = env.BLOOM_DISABLE_MATCHING;
+    try {
+      env.BLOOM_DISABLE_MATCHING = '1';
+      flow.choose(key, grant('detail'), project.id);
+      await flow.confirm(key, async () => true);
+      delete env.BLOOM_DISABLE_MATCHING;
+      expect(await flow.suggestions(key)).toEqual({});
+      const g = grant('detail');
+      await flow.register(key, g);
+      expect((await flow.suggestions(key))[g.grantId]?.local).toBe(uuid);
+      env.BLOOM_MATCH_KEY_VERSION = '2';
+      expect((await flow.suggestions(key))[g.grantId]?.rotate).toBe(true);
+      await flow.register(key, g);
+      expect((await flow.suggestions(key))[g.grantId]?.rotate).toBe(false);
+      env.BLOOM_MATCH_KEY_VERSION = '3';
+      expect((await flow.suggestions(key))[g.grantId]?.rotate).toBe(true);
+      now += 31 * 86400000;
+      const b = await loginM2('轮换后新机');
+      expect(await handoff(b, 'other').flow.suggestions(key)).toEqual({});
+      expect(server.db.prepare('SELECT count(*) n FROM project_matches').get()?.n).toBe(0);
+    } finally {
+      if (oldVersion === undefined) delete env.BLOOM_MATCH_KEY_VERSION;
+      else env.BLOOM_MATCH_KEY_VERSION = oldVersion;
+      if (oldGate === undefined) delete env.BLOOM_DISABLE_MATCHING;
+      else env.BLOOM_DISABLE_MATCHING = oldGate;
+    }
+  });
+  it('M3 一窝撤回后另一窝仍可匹配，最后撤回删除映射', async () => {
+    const { flow, grant } = await enrollBoth();
+    await flow.unshare('dataset-a', grant('detail'));
+    const only = await flow.suggestions('dataset-a');
+    expect(Object.keys(only)).toEqual([grant('private').grantId]);
+    await flow.unshare('dataset-a', grant('private'));
+    expect(server.db.prepare('SELECT count(*) n FROM project_matches').get()?.n).toBe(0);
+    expect(server.db.prepare('SELECT count(*) n FROM matched_grants').get()?.n).toBe(0);
+  });
   it('登录找回原窝、陌生账号隔离、重复只读不改库、磁盘重启恢复、设备撤销与 recover 淘汰旧客户端', async () => {
     // 1. 陌生账号：登录不自动注册，独立注册后完全隔离，看不到甲/乙任何记录
     const strangerHarness = createClientHarness({

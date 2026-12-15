@@ -91,7 +91,7 @@ function defaultSubscribeAppState(listener: (nextState: string) => void): () => 
   return () => sub.remove();
 }
 
-function defaultEnsureDatasetKey(): string {
+export function defaultEnsureDatasetKey(): string {
   const existing = metaRepo.get(DAZI_DATASET_KEY);
   if (existing) return existing;
   const created = newId();

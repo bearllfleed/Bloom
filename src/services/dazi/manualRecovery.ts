@@ -1,0 +1,520 @@
+import type { NestChoice, Snapshot } from '@/domain/dazi/nest';
+import type {
+  RecoveryGrantSummary as Grant,
+  RecoveryRequest,
+  ResumeShareRow,
+  TakeoverCommand,
+} from '@/domain/dazi/recoveryContract';
+import { emptyMatches, matchProjects, shapeOf, type MatchIndex } from './matchService';
+import type { AccountClient } from './accountTypes';
+import { isSameSnapshot, stripSnapshotForVisibility } from './nestProjection';
+
+type Picked = { local: string; version: number; wait: boolean; privateOnly?: boolean; after?: string };
+type Binding = Picked & {
+  epoch: number;
+  revision: number;
+  last: Snapshot | null;
+  approved?: Snapshot;
+  kind: NestChoice['kind'];
+  shape?: string;
+};
+type Job = { request: RecoveryRequest; selected?: Record<string, Binding>; sent?: boolean };
+export type RecoveryJournal = {
+  draft: Record<string, Picked>;
+  bindings: Record<string, Binding>;
+  queue: Job[];
+  notice?: string;
+};
+export function emptyJournal(): RecoveryJournal {
+  return { draft: {}, bindings: {}, queue: [] };
+}
+type Deps = {
+  client: AccountClient;
+  scope: () => string;
+  load: (scope: string) => RecoveryJournal;
+  save: (scope: string, j: RecoveryJournal) => void;
+  choices: () => NestChoice[];
+  id: () => string;
+};
+export function incompatible(g: Grant, p: NestChoice) {
+  if (p.unavailable) return p.unavailable;
+  if (!p.progress) return '暂时无法计算进度';
+  if (g.visibility !== 'private' && g.kind !== p.kind) return '记录方式不同';
+  if (g.visibility === 'detail' && g.lastProgress?.detail && g.lastProgress.detail.unit !== p.progress.detail?.unit)
+    return '单位不同';
+}
+function snapshot(g: Grant, p: NestChoice, privateOnly = false) {
+  if (!p.progress || incompatible(g, p)) throw Error('项目已变化，请重新选择');
+  return stripSnapshotForVisibility(p.progress, privateOnly ? 'private' : g.visibility);
+}
+function message(code?: string) {
+  switch (code) {
+    case 'ENTITLEMENT_REQUIRED':
+      return '同一个项目手动接续多个小窝需要 Pro，请先选一个小窝。';
+    case 'OWNER_CHANGED':
+      return '同步设备已更换。这台手机已停止更新。';
+    case 'DATE_MISMATCH':
+      return '本机记录日和小窝日期不一致，请稍后核对。';
+    case 'PROJECT_INCOMPATIBLE':
+      return '项目单位或记录方式不一致，请重新选择。';
+    case 'STALE_PROGRESS':
+      return '小窝进度已变化，请核对后再继续。';
+    default:
+      return '授权或成员已变化，请刷新并重新确认。';
+  }
+}
+export function createManualRecovery(deps: Deps) {
+  const { client, load, save, id, choices, scope } = deps;
+  let busy = false;
+  const view = () => {
+    const v = client.getState().overview;
+    if (!v || v.epoch === undefined) throw Error('请先登录并刷新小窝');
+    return v;
+  };
+  function check(key: string) {
+    if (scope() !== key) throw Error('账号或本机数据已变化，请重新核对');
+  }
+  async function exclusive(key: string, task: () => Promise<void>) {
+    if (busy) throw Error('正在确认同步结果，请稍候');
+    check(key);
+    busy = true;
+    try {
+      await task();
+    } finally {
+      busy = false;
+    }
+  }
+  async function index(key: string) {
+    check(key);
+    const v = view();
+    const response = await client.recovery({ requestId: id(), command: { type: 'matchCatalog' } }, () => check(key));
+    check(key);
+    if (response.commandType !== 'matchCatalog' || view() !== v || response.epoch !== v.epoch)
+      throw Error('请刷新小窝后重新核对');
+    return matchProjects(response.data, v.grants, choices());
+  }
+  function prepare(j: RecoveryJournal, matches: MatchIndex) {
+    const v = view(),
+      projects = choices(),
+      groups = new Map<string, { project: NestChoice; rows: ResumeShareRow[]; bindings: Record<string, Binding> }>();
+    const switching = v.deviceRole !== 'sync_owner';
+    const epoch = v.epoch! + Number(switching);
+    const used = new Map<string, string>();
+    for (const g of v.grants) {
+      const pick = j.draft[g.grantId];
+      const retained = !switching && j.bindings[g.grantId];
+      if (!pick && !retained) continue;
+      const local = pick?.local || (retained && retained.local);
+      if (!local) continue;
+      if (used.has(local) && used.get(local) !== g.projectKey) throw Error('同一个本机项目不能合并两组不同分享');
+      used.set(local, g.projectKey);
+      if (!pick) continue;
+      const p = projects.find((x) => x.id === local);
+      if (!p || pick.version !== g.grantVersion) throw Error('项目或授权已变化，请重新选择');
+      if (pick.after && pick.after !== p.periodEnd) throw Error('周期已变化，请重新选择');
+      const progress = snapshot(g, p, pick.privateOnly);
+      if (progress.date !== v.serverDate) throw Error(message('DATE_MISMATCH'));
+      const group = groups.get(g.projectKey) ?? { project: p, rows: [], bindings: {} as Record<string, Binding> };
+      if (group.project.id !== p.id) throw Error('同一组分享请选择同一个本机项目');
+      const base = {
+        expectedRevision: g.revision,
+        grantId: g.grantId,
+        rowId: g.rowId,
+        nestId: g.nestId,
+        expectedGrantVersion: g.grantVersion + Number(switching),
+      };
+      group.rows.push(
+        pick.privateOnly || g.visibility === 'private'
+          ? { ...base, visibility: 'private' }
+          : { ...base, visibility: g.visibility, name: p.name, kind: p.kind },
+      );
+      group.bindings[g.grantId] = {
+        local,
+        epoch,
+        after: pick.after,
+        kind: p.kind,
+        shape: shapeOf(p),
+        approved: progress,
+        version: base.expectedGrantVersion + 1,
+        revision: g.revision,
+        wait: pick.wait,
+        last: pick.wait || progress.percent === 0 ? progress : null,
+      };
+      groups.set(g.projectKey, group);
+    }
+    if (!groups.size || Object.keys(j.draft).length !== [...groups.values()].reduce((n, g) => n + g.rows.length, 0))
+      throw Error('请重新选择要接续的项目');
+    const jobs: Job[] = [];
+    for (const [projectKey, group] of groups) {
+      const active = switching ? [] : v.grants.filter((g) => g.projectKey === projectKey && g.syncState === 'active');
+      if (
+        active.some(
+          (g) => j.bindings[g.grantId] && j.bindings[g.grantId]?.local !== group.project.id && !j.draft[g.grantId],
+        )
+      )
+        throw Error('请同时核对该项目正在同步的其他小窝');
+      const match = matches.proofs.get(group.project.id);
+      const exact = !!match && group.rows.every((row) => matches.hints[row.grantId]?.local === group.project.id);
+      if (
+        !exact &&
+        !v.entitlement.crossNestShareAllowed &&
+        new Set([...active, ...group.rows].map((x) => x.nestId)).size > 1
+      )
+        throw Error(message('ENTITLEMENT_REQUIRED'));
+      jobs.push({
+        request: {
+          requestId: id(),
+          command: {
+            type: 'resumeShares',
+            epoch,
+            projectKey,
+            matchMode: exact ? 'exact' : 'manual',
+            ...(match ? { match } : {}),
+            rows: group.rows,
+          },
+        },
+        selected: group.bindings,
+      });
+    }
+    return jobs;
+  }
+  // Persist before every network boundary. A lost reply is resolved by its original id.
+  async function drain(key: string, j: RecoveryJournal) {
+    while (j.queue.length) {
+      check(key);
+      const job = j.queue[0]!,
+        { requestId, command: c } = job.request;
+      const guard = () => {
+        check(key);
+        if (!job.selected) return;
+        const projects = choices();
+        for (const b of Object.values(job.selected ?? {})) {
+          const p = projects.find((x) => x.id === b.local);
+          if (!p?.progress || p.unavailable || b.kind !== p.kind || (b.shape && b.shape !== shapeOf(p)))
+            throw Object.assign(Error(), { code: 'PROJECT_INCOMPATIBLE', status: 400 });
+          if (
+            c.type === 'resumeShares' &&
+            c.rows.some((r) => r.visibility !== 'private' && (r.name !== p.name || r.kind !== p.kind))
+          )
+            throw Object.assign(Error(), { code: 'GRANT_CHANGED', status: 409 });
+          if (
+            c.type === 'resumeShares' &&
+            b.approved &&
+            !isSameSnapshot(
+              b.approved,
+              stripSnapshotForVisibility(p.progress, b.approved.detail ? 'detail' : 'private'),
+            )
+          )
+            throw Object.assign(Error(), { code: 'STALE_PROGRESS', status: 409 });
+        }
+      };
+      try {
+        let committed = false;
+        if (job.sent) {
+          const r = await client.recovery({ requestId: id(), command: { type: 'operationStatus', requestId } });
+          check(key);
+          if (r.commandType !== 'operationStatus' || r.data.targetRequestId !== requestId)
+            throw Error('无法确认同步状态');
+          if (r.data.status === 'rejected' || r.data.status === 'recheck_required')
+            throw Object.assign(Error(), { code: r.data.errorCode ?? 'GRANT_CHANGED', status: 409 });
+          committed = r.data.status === 'committed';
+        }
+        if (!committed) {
+          guard();
+          job.sent = true;
+          save(key, j);
+          const r = await client.recovery(job.request, guard);
+          check(key);
+          if (r.commandType !== c.type) throw Error('请重试确认');
+          if (
+            r.commandType === 'takeover' &&
+            c.type === 'takeover' &&
+            (r.epoch !== c.expectedEpoch + 1 || r.data.syncOwnerDeviceId !== view().currentDeviceId)
+          )
+            throw Error('请核对设备');
+          if (
+            r.commandType === 'resumeShares' &&
+            c.type === 'resumeShares' &&
+            (r.epoch !== c.epoch ||
+              r.data.projectKey !== c.projectKey ||
+              !c.rows.every((row) =>
+                r.data.updatedRows.some(
+                  (x) =>
+                    x.grantId === row.grantId &&
+                    x.grantVersion === row.expectedGrantVersion + 1 &&
+                    x.visibility === row.visibility,
+                ),
+              ))
+          )
+            throw Error('请核对分享授权');
+          if (
+            r.commandType === 'sync' &&
+            c.type === 'sync' &&
+            (r.epoch !== c.epoch ||
+              r.data.grantId !== c.grantId ||
+              r.data.grantVersion !== c.grantVersion ||
+              r.data.revision !== c.baseRevision + 1)
+          )
+            throw Error('请核对进度');
+        }
+        if (c.type === 'takeover') {
+          j.bindings = {};
+          for (const pick of Object.values(j.draft)) pick.version++;
+        }
+        if (c.type === 'resumeShares') {
+          Object.assign(j.bindings, job.selected);
+          for (const row of c.rows) delete j.draft[row.grantId];
+        }
+        if (c.type === 'sync') {
+          const b = j.bindings[c.grantId];
+          if (b) {
+            b.last = c.progress;
+            b.revision = c.baseRevision + 1;
+          }
+        }
+        j.queue.shift();
+        save(key, j);
+      } catch (e) {
+        check(key);
+        const err = e as { status?: number; code?: string };
+        if (err.status && err.status >= 400 && err.status < 500 && err.status !== 429) {
+          if (c.type === 'sync') delete j.bindings[c.grantId];
+          if (c.type === 'resumeShares') for (const row of c.rows) delete j.draft[row.grantId];
+          if (err.code === 'OWNER_CHANGED') j.bindings = {};
+          j.queue.shift();
+          if (c.type === 'takeover' || err.code === 'OWNER_CHANGED') j.queue = [];
+          j.notice = message(err.code);
+          save(key, j);
+          await client.refreshOverview();
+          throw Error(j.notice);
+        }
+        throw e;
+      }
+    }
+  }
+  async function flush(key: string, j: RecoveryJournal) {
+    check(key);
+    if (j.queue.length) {
+      await drain(key, j);
+      await client.refreshOverview();
+      check(key);
+    }
+    const v = view();
+    if (v.deviceRole !== 'sync_owner') {
+      j.bindings = {};
+      save(key, j);
+      return;
+    }
+    const projects = choices();
+    if (j.notice === message('DATE_MISMATCH')) j.notice = undefined;
+    for (const [grantId, b] of Object.entries(j.bindings)) {
+      const g = v.grants.find((x) => x.grantId === grantId);
+      const p = projects.find((x) => x.id === b.local);
+      if (
+        !g ||
+        g.grantVersion !== b.version ||
+        g.acceptedEpoch !== b.epoch ||
+        g.syncState !== 'active' ||
+        b.epoch !== v.epoch ||
+        g.revision !== b.revision ||
+        !p ||
+        p.kind !== b.kind ||
+        (b.shape && b.shape !== shapeOf(p)) ||
+        incompatible(g, p)
+      ) {
+        delete j.bindings[grantId];
+        j.notice = '部分项目已停止同步，请重新核对。';
+        continue;
+      }
+      const progress = snapshot(g, p);
+      if (progress.date !== v.serverDate) {
+        j.notice = message('DATE_MISMATCH');
+        continue;
+      }
+      if (b.after && progress.date <= b.after) continue;
+      if (b.after && progress.date > b.after) {
+        delete b.after;
+        delete b.approved;
+      }
+      if (b.approved && b.last === null && !isSameSnapshot(b.approved, progress)) {
+        delete j.bindings[grantId];
+        j.notice = message('STALE_PROGRESS');
+        continue;
+      }
+      delete b.approved;
+      if (isSameSnapshot(progress, b.last)) continue;
+      if (progress.percent === 0 && (!b.last || b.last.date !== progress.date)) {
+        b.last = progress;
+        continue;
+      }
+      j.queue.push({
+        request: {
+          requestId: id(),
+          command: {
+            type: 'sync',
+            nestId: g.nestId,
+            rowId: g.rowId,
+            epoch: b.epoch,
+            grantVersion: b.version,
+            baseRevision: b.revision,
+            grantId,
+            progress,
+          },
+        },
+        selected: { [grantId]: b },
+      });
+    }
+    save(key, j);
+    if (j.queue.length) {
+      await drain(key, j);
+      await client.refreshOverview();
+    }
+  }
+  async function scan(key: string): Promise<Pick<MatchIndex, 'enabled' | 'hints'>> {
+    check(key);
+    const unavailable = { enabled: false, hints: {} };
+    if (load(key).queue.length) return unavailable;
+    const { enabled, hints } = await index(key);
+    check(key);
+    return load(key).queue.length ? unavailable : { enabled, hints };
+  }
+  return {
+    busy: () => busy,
+    scan,
+    async suggestions(key: string) {
+      return (await scan(key)).hints;
+    },
+    register(key: string, g: Grant) {
+      return exclusive(key, async () => {
+        const j = load(key),
+          b = j.bindings[g.grantId];
+        const v = view();
+        if (
+          j.queue.length ||
+          !b ||
+          v.deviceRole !== 'sync_owner' ||
+          b.epoch !== v.epoch ||
+          b.version !== g.grantVersion ||
+          g.syncState !== 'active'
+        )
+          throw Error('请先确认当前分享');
+        const match = (await index(key)).proofs.get(b.local);
+        if (!match) throw Error('本项目暂时无法登记，请保留手动接续方式');
+        const guard = () => {
+          check(key);
+          const p = choices().find((p) => p.id === b.local);
+          if (!p || incompatible(g, p) || b.kind !== p.kind || (b.shape && b.shape !== shapeOf(p)) || view() !== v)
+            throw Error('项目已变化，请重新确认');
+        };
+        guard();
+        await client.recovery(
+          {
+            requestId: id(),
+            command: { type: 'registerMatch', grantId: g.grantId, grantVersion: g.grantVersion, epoch: b.epoch, match },
+          },
+          guard,
+        );
+        check(key);
+      });
+    },
+    read: () => load(scope()),
+    choose(key: string, g: Grant, local?: string, wait = false, privateOnly = false, after?: string) {
+      check(key);
+      const j = load(key);
+      if (busy || j.queue.length) throw Error('请先确认上次操作结果');
+      if (local) j.draft[g.grantId] = { local, version: g.grantVersion, wait, privateOnly, after };
+      else delete j.draft[g.grantId];
+      save(key, j);
+    },
+    clear(key: string) {
+      check(key);
+      if (busy) return;
+      const j = load(key);
+      j.draft = {};
+      save(key, j);
+    },
+    async confirm(
+      key: string,
+      approve: (total: number, paused: number, old?: string, matching?: boolean) => Promise<boolean>,
+      pauseAll = false,
+    ) {
+      return exclusive(key, async () => {
+        const j = load(key);
+        if (j.queue.length) throw Error('请先核对上次操作结果');
+        const v = view(),
+          matches = pauseAll ? emptyMatches() : await index(key);
+        check(key);
+        if (view() !== v) throw Error('请重新核对小窝');
+        const jobs = pauseAll ? [] : prepare(j, matches);
+        const switching = pauseAll || v.deviceRole !== 'sync_owner';
+        let takeover: TakeoverCommand | undefined;
+        if (switching) {
+          const plan = await client.recovery({
+            requestId: id(),
+            command: { type: 'prepareTakeover', expectedEpoch: v.epoch!, lostOldDevice: false },
+          });
+          check(key);
+          if (plan.commandType !== 'prepareTakeover' || JSON.stringify(plan.data.grants) !== JSON.stringify(v.grants))
+            throw Error('进度已变化，请刷新后重新核对');
+          const { membershipVersion, affectedNestsCount, pausedRowsCount } = plan.data.impactSummary;
+          takeover = {
+            type: 'takeover',
+            expectedEpoch: plan.epoch,
+            planId: plan.data.planId,
+            confirmedImpact: {
+              acknowledgedOldDeviceStop: true,
+              membershipVersion,
+              affectedNestsCount,
+              pausedRowsCount,
+            },
+          };
+        }
+        const count = pauseAll ? 0 : Object.keys(j.draft).length;
+        if (!(await approve(count, switching ? v.grants.length - count : 0, v.syncOwnerDevice?.label, matches.enabled)))
+          return;
+        check(key);
+        if (view() !== v) throw Error('小窝已更新，请重新核对');
+        if (!pauseAll) {
+          const signature = (items: Job[]) => JSON.stringify(items.map((x) => [x.request.command, x.selected]));
+          if (signature(jobs) !== signature(prepare(j, matches))) throw Error('本机数据已变化，请重新确认');
+        } else j.draft = {};
+        if (takeover) jobs.unshift({ request: { requestId: id(), command: takeover } });
+        j.queue = jobs;
+        j.notice = undefined;
+        save(key, j);
+        await flush(key, j);
+      });
+    },
+    retry(key: string) {
+      return exclusive(key, async () => {
+        const j = load(key);
+        await flush(key, j);
+      });
+    },
+    unshare(key: string, g: Grant) {
+      return exclusive(key, async () => {
+        const j = load(key);
+        if (j.queue.some((x) => !['sync', 'unshare'].includes(x.request.command.type)))
+          throw Error('请先确认上次操作结果');
+        delete j.bindings[g.grantId];
+        delete j.draft[g.grantId];
+        j.queue = j.queue.filter((x) => x.request.command.type !== 'sync' || x.request.command.grantId !== g.grantId);
+        j.queue.unshift({
+          request: {
+            requestId: id(),
+            command: {
+              type: 'unshare',
+              nestId: g.nestId,
+              rowId: g.rowId,
+              grantId: g.grantId,
+              expectedGrantVersion: g.grantVersion,
+            },
+          },
+        });
+        save(key, j);
+        await drain(key, j);
+        await client.refreshOverview();
+      });
+    },
+  };
+}

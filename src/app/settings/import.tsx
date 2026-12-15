@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { resolveAccountConfig } from '@/services/dazi/accountConfig';
 import { backupCopy } from '@/copy/phase2';
 import { shareDiagnostics } from '@/platform/diagnostics';
 import { backupErrorText, backupService, stagedBackup, type BackupError } from '@/services/backupService';
@@ -128,6 +129,13 @@ export default function ImportScreen() {
               <AppText variant="title3" align="center">
                 {backupCopy.welcome}
               </AppText>
+              {resolveAccountConfig().configured ? (
+                <CandyButton
+                  variant="secondary"
+                  label="找回小窝并核对项目"
+                  onPress={() => router.replace('/dazi/account')}
+                />
+              ) : null}
               <CandyButton label={backupCopy.goSee} onPress={() => router.replace('/')} />
             </View>
           ) : null}

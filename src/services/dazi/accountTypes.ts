@@ -29,7 +29,7 @@ export type AccountState = {
   busy: boolean;
   restoring: boolean;
   identity: AccountIdentity | null;
-  overview: RecoveryOverviewData | null;
+  overview: (RecoveryOverviewData & { epoch?: number; serverDate?: string }) | null;
   error: string | null;
 };
 
@@ -59,6 +59,10 @@ export interface AccountClient {
   restore(): Promise<void>;
   requestCode(email: string, purpose: AccountCodePurpose): Promise<RequestCodeResult>;
   verifyCode(challengeId: string, code: string): Promise<void>;
+  recovery(
+    request: import('@/domain/dazi/recoveryContract').RecoveryRequest,
+    guard?: () => void,
+  ): Promise<import('@/domain/dazi/recoveryContract').RecoverySuccessResponse>;
   refreshOverview(): Promise<void>;
   revokeDevice(targetDeviceId: string, challengeId: string, code: string): Promise<void>;
   logout(): Promise<void>;

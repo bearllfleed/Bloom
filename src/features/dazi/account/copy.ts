@@ -23,7 +23,7 @@ export const accountCopy = {
   title: '搭子账号',
   devicesTitle: '登录设备',
   nestDetailFallbackTitle: '小窝详情',
-  readOnlyShortNote: '当前仅支持只读查看找回的小窝与设备，暂不支持同步或修改。',
+  readOnlyShortNote: '登录后默认只读。选择项目并确认后，这台手机才会同步。',
   separationNote: '测试小窝与邮箱账号分开使用，不会自动合并。',
   unconfiguredTitle: '暂未开启搭子账号',
   unconfiguredBody: '当前未配置搭子账号服务，本地个人项目和打卡记录可以继续正常使用。',
@@ -56,10 +56,10 @@ export const accountCopy = {
   } satisfies Record<AccountAuthPurpose, { tab: string; hint: string; submit: string }>,
   recoverConfirmTitle: '确认找回并退出其他设备？',
   recoverConfirmMessage:
-    '验证成功后，该账号在所有其他设备上的登录都会立即退出；此操作不会清空旧手机中已保存的本地记录。',
+    '验证成功后，该账号在所有其他设备上的登录都会立即退出；同步会暂停，旧手机中的本地记录仍会保留。',
   logoutConfirmTitle: '退出当前搭子账号？',
-  logoutConfirmMessage: '退出后只会清除这台手机上的账号登录记录，你的本地项目和打卡记录会完整保留。',
-  lostDeviceLimitNote: '提示：撤销其他设备仅会让对方退出当前账号，无法远程清空对方手机里的本地记录。',
+  logoutConfirmMessage: '退出后这台手机将停止同步，你的本地项目和打卡记录会完整保留。',
+  lostDeviceLimitNote: '提示：撤销同步设备会暂停分享，无法远程清空对方手机里的本地记录。',
 } as const;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -206,6 +206,19 @@ export function formatRecoveryRowDisplay(
       };
     }
 
+    if (!p.progress)
+      return {
+        memberId: p.memberId,
+        alias,
+        isMe,
+        isPaused: false,
+        isHiddenPrivate: p.visibility === 'private' && !isMe,
+        visibilityLabel:
+          p.visibility === 'detail' ? '公开数值' : p.visibility === 'private' ? '仅比例（私密）' : '仅公开比例',
+        progressText: '等待新记录',
+        percent: 0,
+        isDetail: false,
+      };
     const pct = Math.max(0, Math.min(100, Math.round(p.progress?.percent ?? 0)));
     if (p.visibility === 'detail' && p.progress?.detail) {
       const { value, target, unit } = p.progress.detail;

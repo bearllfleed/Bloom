@@ -258,6 +258,60 @@ export function initSchema(db: DatabaseSync): void {
     );
   `);
 
+  // Keep the write fence in the shared database, including when reopened by V2.
+  withTransaction(db, () => {
+    const existing = db.prepare('PRAGMA table_info(nest_participants)').all();
+    for (const [name, type] of Object.entries({
+      grant_id: 'TEXT',
+      grant_version: 'INTEGER NOT NULL DEFAULT 1',
+      accepted_epoch: 'INTEGER NOT NULL DEFAULT 0',
+      sync_state: "TEXT NOT NULL DEFAULT 'active'",
+      confirmed_members: 'TEXT',
+      expected_unit: 'TEXT',
+    })) {
+      if (!existing.some((c) => c.name === name)) db.exec(`ALTER TABLE nest_participants ADD COLUMN ${name} ${type}`);
+    }
+    db.exec(`
+      UPDATE nest_participants SET grant_id='grant_'||id WHERE grant_id IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS grant_identity ON nest_participants(grant_id);
+      CREATE TRIGGER IF NOT EXISTS assign_grant AFTER INSERT ON nest_participants WHEN NEW.grant_id IS NULL BEGIN
+        UPDATE nest_participants SET grant_id='grant_'||NEW.id WHERE id=NEW.id;
+      END;
+      CREATE TABLE IF NOT EXISTS sync_owners(account_id TEXT PRIMARY KEY, device_id TEXT, epoch INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS recovery_member_added AFTER INSERT ON nest_members BEGIN
+        UPDATE nest_participants SET grant_version=grant_version+1,
+          sync_state=CASE WHEN accepted_epoch>0 THEN 'paused' ELSE sync_state END
+        WHERE nest_id=NEW.nest_id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS recovery_member_removed AFTER DELETE ON nest_members BEGIN
+        UPDATE nest_participants SET grant_version=grant_version+1,
+          sync_state=CASE WHEN accepted_epoch>0 THEN 'paused' ELSE sync_state END
+        WHERE nest_id=OLD.nest_id;
+      END;
+      CREATE TABLE IF NOT EXISTS match_keys(
+       account_id TEXT NOT NULL REFERENCES accounts(id), version INTEGER NOT NULL,
+       sealed TEXT NOT NULL, expires INTEGER, PRIMARY KEY(account_id,version));
+      CREATE TABLE IF NOT EXISTS project_matches(
+       account_id TEXT NOT NULL, project_key TEXT NOT NULL, version INTEGER NOT NULL,
+       lookup TEXT NOT NULL, shape_hash TEXT NOT NULL, PRIMARY KEY(account_id,project_key),
+       UNIQUE(account_id,version,lookup),
+       FOREIGN KEY(account_id,version) REFERENCES match_keys(account_id,version) ON DELETE CASCADE);
+      CREATE TABLE IF NOT EXISTS matched_grants(
+       grant_id TEXT PRIMARY KEY REFERENCES nest_participants(grant_id) ON DELETE CASCADE,
+       account_id TEXT NOT NULL, project_key TEXT NOT NULL,
+       FOREIGN KEY(account_id,project_key) REFERENCES project_matches(account_id,project_key) ON DELETE CASCADE);
+      CREATE TRIGGER IF NOT EXISTS match_remove AFTER DELETE ON nest_participants BEGIN
+       DELETE FROM matched_grants WHERE grant_id=OLD.grant_id;
+       DELETE FROM project_matches WHERE account_id=OLD.account_id AND project_key=OLD.project_key
+         AND NOT EXISTS(SELECT 1 FROM matched_grants WHERE account_id=OLD.account_id AND project_key=OLD.project_key);
+      END;
+      CREATE TRIGGER IF NOT EXISTS match_account_deleted AFTER UPDATE OF deleted_at ON accounts WHEN NEW.deleted_at IS NOT NULL BEGIN
+       DELETE FROM match_keys WHERE account_id=NEW.id;
+      END;
+      CREATE TABLE IF NOT EXISTS recovery_plans(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_id TEXT NOT NULL, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS recovery_operations(account_id TEXT NOT NULL, request_id TEXT NOT NULL, device_id TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(account_id,request_id));
+    `);
+  });
   const cols = db.prepare('PRAGMA table_info(teams)').all() as { name: string }[];
   if (!cols.some((c) => c.name === 'succession_until')) {
     db.exec('ALTER TABLE teams ADD COLUMN succession_until INTEGER;');

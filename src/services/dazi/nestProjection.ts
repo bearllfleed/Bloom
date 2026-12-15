@@ -230,7 +230,13 @@ export function listNestChoices(params: {
       progress = undefined;
     }
 
+    const period = periodTypeOf(rule);
     return {
+      startDate: project.startDate,
+      periodType: period,
+      weekStart: period === 'week' ? weekStart : undefined,
+      precision: rule.measure?.precision ?? 0,
+      periodEnd: period === 'day' ? today : periodContaining(period, today, { weekStart }).end,
       id: project.id,
       name: nameRes.ok ? nameRes.value : project.name,
       kind,

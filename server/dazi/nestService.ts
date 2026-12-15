@@ -66,6 +66,7 @@ type NestInviteRow = {
 };
 
 type NestParticipantRow = {
+  sync_state?: string;
   id: string;
   nest_id: string;
   row_id: string;
@@ -269,6 +270,9 @@ export class NestService {
         };
       }
 
+      if (this.db.prepare('SELECT 1 FROM sync_owners WHERE account_id=? AND epoch>0').get(account.id)) {
+        return { ok: false, status: 426, error: 'V2_UPGRADE_REQUIRED' };
+      }
       const commandHash = hashDigest(stableStringify(body.command));
       const existing = this.db
         .prepare('SELECT * FROM nest_idempotency WHERE account_id = ? AND request_id = ?')
@@ -698,7 +702,8 @@ export class NestService {
     return { ok: true, status: 200 };
   }
 
-  private handleLeave(
+  /** Internal transaction primitive. V3 validates the session and grant before calling. */
+  handleLeave(
     accountId: string,
     nestId: string,
     now: number,
@@ -801,7 +806,9 @@ export class NestService {
         if (rowParticipants.some((p) => p.member_id === me.id)) {
           return { ok: false, status: 409, error: '你已参加该分享项目' };
         }
-        const publicParticipants = rowParticipants.filter((p) => p.visibility !== 'private' && p.info_kind !== null);
+        const publicParticipants = rowParticipants.filter(
+          (p) => p.sync_state !== 'paused' && p.visibility !== 'private' && p.info_kind !== null,
+        );
         if (publicParticipants.length === 0) {
           return { ok: false, status: 403, error: '仅分享比例的私人项目不开放加入' };
         }
@@ -896,7 +903,7 @@ export class NestService {
     if (info.visibility !== 'private') {
       const otherPublic = this.db
         .prepare(
-          "SELECT info_kind FROM nest_participants WHERE nest_id = ? AND row_id = ? AND member_id != ? AND visibility != 'private' AND info_kind IS NOT NULL LIMIT 1",
+          "SELECT info_kind FROM nest_participants WHERE nest_id = ? AND row_id = ? AND member_id != ? AND sync_state!='paused' AND visibility != 'private' AND info_kind IS NOT NULL LIMIT 1",
         )
         .get(nestId, rowId, me.id) as { info_kind: ProjectKind } | undefined;
       if (otherPublic && otherPublic.info_kind !== info.kind) {
@@ -936,7 +943,8 @@ export class NestService {
     return { ok: true, status: 200 };
   }
 
-  private handleUnshare(
+  /** Internal transaction primitive. V3 validates the session and grant before calling. */
+  handleUnshare(
     accountId: string,
     nestId: string,
     rowId: string,
@@ -979,7 +987,8 @@ export class NestService {
     return { ok: true, status: 200 };
   }
 
-  private handleSync(
+  /** Internal transaction primitive. V3 validates the session and grant before calling. */
+  handleSync(
     accountId: string,
     nestId: string,
     rowId: string,
@@ -1058,6 +1067,7 @@ export class NestService {
     }
 
     const today = beijingDate(now);
+    if (targetPart.sync_state === 'paused') return { ok: false, status: 409, error: '该项目暂未更新' };
     if (reaction === 'remind' || reaction === 'petRemind') {
       if (targetPart.progress_date === today && targetPart.progress_percent === 100) {
         return { ok: false, status: 409, error: '对方今天已完成该项目，无需再提醒' };
@@ -1141,7 +1151,7 @@ export class NestService {
     const completedInRow = (
       this.db
         .prepare(
-          'SELECT COUNT(*) AS cnt FROM nest_participants WHERE nest_id = ? AND row_id = ? AND progress_date = ? AND progress_percent = 100',
+          "SELECT COUNT(*) AS cnt FROM nest_participants WHERE nest_id = ? AND row_id = ? AND progress_date = ? AND progress_percent = 100 AND sync_state != 'paused'",
         )
         .get(nestId, rowId, today) as { cnt: number }
     ).cnt;
@@ -1153,7 +1163,7 @@ export class NestService {
     }
   }
 
-  private buildReply(
+  buildReply(
     account: NestAccount,
     now: number,
     extra: Partial<Pick<NestReply, 'nestId' | 'token' | 'preview'>> = {},
@@ -1268,6 +1278,7 @@ export class NestService {
   }
 
   private serializeParticipant(p: NestParticipantRow, today: string): Participant {
+    if (p.sync_state === 'paused') return { visibility: 'private', memberId: p.member_id, revision: p.revision };
     let progress: Snapshot | undefined;
     if (p.progress_date === today && p.progress_percent !== null) {
       if (p.visibility === 'detail' && p.detail_value !== null && p.detail_target !== null && p.detail_unit !== null) {

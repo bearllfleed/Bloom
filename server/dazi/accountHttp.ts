@@ -3,7 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { openDaziDatabase } from './db';
+import { executeRecovery } from './recoveryService';
+import { RECOVERY_ERROR_SPECS } from '../../src/domain/dazi/recoveryContract';
+import { openDaziDatabase, withTransaction } from './db';
 import { NestService } from './nestService';
 import { buildM1ErrorResponse, buildRecoveryOverview } from './accountOverview';
 import { AccountService } from './accountService';
@@ -88,6 +90,7 @@ export function createAccountRequestHandler(params: {
   db: DatabaseSync;
   accountService: AccountService;
   nestService: NestService;
+  matchSecret: string;
   clock: () => number;
 }): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
@@ -100,6 +103,7 @@ async function handleAccountHttpRequest(
     db: DatabaseSync;
     accountService: AccountService;
     nestService: NestService;
+    matchSecret: string;
     clock: () => number;
   },
   req: IncomingMessage,
@@ -176,33 +180,36 @@ async function handleAccountHttpRequest(
     return;
   }
 
-  if (validated.value.command.type !== 'recoveryOverview') {
-    sendJson(
-      res,
-      400,
-      buildM1ErrorResponse('VALIDATION_ERROR', 'M1 阶段仅支持 recoveryOverview 只读找回，拒绝写入或接管命令'),
-    );
-    return;
-  }
-
   try {
-    const devices = params.accountService.listDevices(auth.account.id);
-    const overviewRes = buildRecoveryOverview({
-      db: params.db,
-      nestService: params.nestService,
-      account: auth.account,
-      currentDeviceId: auth.deviceId,
-      devices,
-      clock: params.clock,
-      requestId: validated.value.requestId,
-      cursor: validated.value.command.cursor,
-      limit: validated.value.command.limit,
+    const reply = withTransaction(params.db, () => {
+      const current = params.accountService.authenticate(req.headers.authorization);
+      if (!current) return buildM1ErrorResponse('SESSION_EXPIRED', '请重新登录');
+      const now = params.clock();
+      const cmd = validated.value.command;
+      const view = buildRecoveryOverview({
+        db: params.db,
+        nestService: params.nestService,
+        account: current.account,
+        currentDeviceId: current.deviceId,
+        devices: params.accountService.listDevices(current.account.id),
+        clock: () => now,
+        requestId: validated.value.requestId,
+        ...(cmd.type === 'recoveryOverview' ? { cursor: cmd.cursor, limit: cmd.limit } : {}),
+      });
+      if (!view.ok) return view.error;
+      if (cmd.type === 'recoveryOverview') return view.envelope;
+      return executeRecovery(
+        params.db,
+        params.nestService,
+        current.account,
+        view.envelope.data,
+        view.envelope.epoch,
+        now,
+        validated.value,
+        params.matchSecret,
+      );
     });
-    if (!overviewRes.ok) {
-      sendJson(res, overviewRes.status, overviewRes.error);
-      return;
-    }
-    sendJson(res, 200, overviewRes.envelope);
+    sendJson(res, reply.ok ? 200 : RECOVERY_ERROR_SPECS[reply.code].status, reply);
   } catch {
     sendJson(res, 500, buildM1ErrorResponse('VALIDATION_ERROR', '服务暂时不可用，请稍后重试'));
   }
@@ -249,6 +256,7 @@ export async function startAccountServer(options: AccountServerOptions): Promise
       db,
       accountService,
       nestService,
+      matchSecret: options.secret,
       clock,
     }),
   );

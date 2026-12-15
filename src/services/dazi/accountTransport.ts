@@ -1,10 +1,10 @@
 /**
- * 搭子正式账号与 M1 只读概览 HTTP 传输层：
+ * 搭子账号、设备接管与项目接续 HTTP 传输层：
  * - POST /v3/account：JSON body 直接为命令对象，需要登录态时附带 Authorization: Bearer <accessToken>；
- * - POST /v3/dazi：仅允许发送 M0 RecoveryRequest { requestId, command: { type: 'recoveryOverview', ... } }；
+ * - POST /v3/dazi：通过会话发送概览、接管与分享操作；
  * - 真实 HTTP 超时（AbortController + setTimeout）与外部取消信号联动；
  * - 错误文案脱敏，不反射令牌、验证码、邮箱、URL 或服务端堆栈；
- * - 严格校验只读概览响应与隐私边界（deviceRole=read_only、epoch=0、无禁传字段、无 private 越界字段）。
+ * - 严格校验只读概览响应与隐私边界（设备角色、非负代次、无禁传字段、无 private 越界字段）。
  */
 import type { ProjectKind, Snapshot } from '@/domain/dazi/nest';
 import {
@@ -472,8 +472,8 @@ export async function postRecoveryOverview(
   if (!isValidDate(parsed.serverDate) || typeof parsed.serverTime !== 'number' || !Number.isFinite(parsed.serverTime)) {
     throw new AccountTransportError('server', '恢复概览服务端时间异常', status);
   }
-  if (parsed.epoch !== 0) {
-    throw new AccountTransportError('invalid', '当前版本仅支持只读恢复概览', status);
+  if (!isNonNegativeInt(parsed.epoch)) {
+    throw new AccountTransportError('invalid', '同步版本异常', status);
   }
 
   const data = parsed.data;
@@ -483,8 +483,8 @@ export async function postRecoveryOverview(
   if (data.deviceRole === 'revoked') {
     throw new AccountTransportError('auth', '当前设备登录已撤销，请重新登录', 401, 'SESSION_EXPIRED');
   }
-  if (data.deviceRole !== 'read_only') {
-    throw new AccountTransportError('invalid', '当前版本仅支持只读恢复概览', status);
+  if (data.deviceRole !== 'read_only' && data.deviceRole !== 'sync_owner') {
+    throw new AccountTransportError('invalid', '设备角色异常', status);
   }
   if (data.currentDeviceId !== expectedDeviceId) {
     throw new AccountTransportError('invalid', '恢复概览设备标识与当前登录会话不一致', status);
@@ -492,6 +492,11 @@ export async function postRecoveryOverview(
   if (data.syncOwnerDevice !== null && !isValidDeviceSummary(data.syncOwnerDevice)) {
     throw new AccountTransportError('server', '恢复概览同步设备信息异常', status);
   }
+  if (
+    (data.deviceRole === 'sync_owner') !== (data.syncOwnerDevice?.deviceId === expectedDeviceId) ||
+    (data.deviceRole === 'sync_owner' && !parsed.epoch)
+  )
+    throw new AccountTransportError('invalid', '同步设备状态异常');
   if (!Array.isArray(data.devices) || !data.devices.every((d) => isValidDeviceSummary(d))) {
     throw new AccountTransportError('server', '恢复概览设备列表格式异常', status);
   }
@@ -509,4 +514,55 @@ export async function postRecoveryOverview(
   }
 
   return parsed as RecoverySuccessEnvelope<'recoveryOverview', RecoveryOverviewData>;
+}
+
+export async function postRecoveryCommand(
+  endpoint: string,
+  accessToken: string,
+  request: RecoveryRequest,
+  options: Omit<TransportRequestOptions, 'accessToken'>,
+): Promise<import('@/domain/dazi/recoveryContract').RecoverySuccessResponse> {
+  const sensitiveSecrets = [accessToken, ...(options.sensitiveSecrets ?? [])];
+  const { status, ok, parsed } = await postJson(endpoint, request, { ...options, accessToken, sensitiveSecrets });
+  if (!ok) {
+    const err = parseErrorPayload(parsed, status, sensitiveSecrets);
+    throw new AccountTransportError(mapStatusToKind(status), err.message, status, err.code);
+  }
+  if (
+    !isPlainObject(parsed) ||
+    parsed.ok !== true ||
+    parsed.protocolVersion !== 'v3' ||
+    !isNonNegativeInt(parsed.epoch) ||
+    parsed.commandType !== request.command.type ||
+    !isPlainObject(parsed.data) ||
+    !isValidDate(parsed.serverDate)
+  )
+    throw new AccountTransportError('invalid', '请重新核对同步状态');
+  if (request.command.type === 'matchCatalog') {
+    const { keys, entries } = parsed.data;
+    if (
+      !Array.isArray(keys) ||
+      !Array.isArray(entries) ||
+      !keys.every(
+        (x, i) =>
+          isPlainObject(x) &&
+          isPositiveInt(x.version) &&
+          typeof x.key === 'string' &&
+          /^[A-Za-z0-9_-]{43}$/.test(x.key) &&
+          (i === 0 || keys[i - 1].version > x.version),
+      ) ||
+      !entries.every(
+        (x) =>
+          isPlainObject(x) &&
+          isNonEmptyString(x.grantId) &&
+          keys.some((k) => k.version === x.version) &&
+          typeof x.lookup === 'string' &&
+          typeof x.shapeHash === 'string' &&
+          /^[a-f0-9]{64}$/.test(x.lookup) &&
+          /^[a-f0-9]{64}$/.test(x.shapeHash),
+      )
+    )
+      throw new AccountTransportError('invalid', '暂时无法匹配，可手动选择');
+  }
+  return parsed as import('@/domain/dazi/recoveryContract').RecoverySuccessResponse;
 }

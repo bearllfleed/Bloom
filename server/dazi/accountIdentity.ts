@@ -513,5 +513,12 @@ export function ensureAccountSchema(db: DatabaseSync, now: number): void {
         now,
       );
     }
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='sync_owners'").get())
+      db.exec(`CREATE TRIGGER IF NOT EXISTS stop_revoked_owner AFTER UPDATE OF revoked_at ON devices
+      WHEN NEW.revoked_at IS NOT NULL AND EXISTS(SELECT 1 FROM sync_owners WHERE account_id=NEW.account_id AND device_id=NEW.id)
+      BEGIN
+        UPDATE sync_owners SET device_id=NULL,epoch=epoch+1,updated_at=NEW.revoked_at WHERE account_id=NEW.account_id;
+        UPDATE nest_participants SET sync_state='paused',grant_version=grant_version+1,confirmed_members=NULL WHERE account_id=NEW.account_id;
+      END`);
   });
 }

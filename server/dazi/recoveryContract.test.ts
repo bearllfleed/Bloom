@@ -170,6 +170,9 @@ class SyntheticRecoveryContractHarness {
     };
 
     switch (command.type) {
+      case 'matchCatalog':
+      case 'registerMatch':
+        return this.errorReply('VALIDATION_ERROR', '匹配仅在真实账号服务中测试');
       case 'recoveryOverview': {
         const grants: RecoveryGrantSummary[] = [...this.grants.values()]
           .filter((g) => g.syncState !== 'revoked')

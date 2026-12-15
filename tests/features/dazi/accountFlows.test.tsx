@@ -369,7 +369,7 @@ test('无服务、恢复中、离线重试与空数据态完整呈现且不出�
   });
   const emptyText = allText(root);
   expect(emptyText).toContain('还没有找回的小窝');
-  expect(emptyText).toContain('当前仅支持只读查看找回的小窝与设备，暂不支持同步或修改。');
+  expect(emptyText).toContain('登录后默认只读。选择项目并确认后，这台手机才会同步。');
   assertNoBannedJargon(emptyText);
   expect(emptyText).not.toContain('sub-secret-999');
   expect(emptyText).not.toContain('dev-cur-secret-1');

@@ -260,7 +260,7 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
     }
   });
 
-  it('只读概览严格校验 epoch=0、deviceRole=read_only、设备匹配及隐私防泄密字段', async () => {
+  it('恢复概览严格校验非负 epoch、设备角色、设备匹配及隐私防泄密字段', async () => {
     const baseOverview = {
       ok: true,
       protocolVersion: 'v3',
@@ -332,8 +332,14 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
     // 非法 epoch / sync_owner / 设备不匹配 / revoked
     const nonZeroEpoch = { ...baseOverview, epoch: 1 };
     await expect(
-      postRecoveryOverview('http://127.0.0.1:8787/v3/dazi', 'at-1', 'req-2', 'dev-B', undefined, {
+      postRecoveryOverview('http://127.0.0.1:8787/v3/dazi', 'at-1', 'req-valid', 'dev-B', undefined, {
         fetchImpl: async () => jsonResponse(nonZeroEpoch, 200),
+      }),
+    ).resolves.toMatchObject({ epoch: 1, data: { deviceRole: 'read_only' } });
+    const invalidEpoch = { ...baseOverview, epoch: -1 };
+    await expect(
+      postRecoveryOverview('http://127.0.0.1:8787/v3/dazi', 'at-1', 'req-2', 'dev-B', undefined, {
+        fetchImpl: async () => jsonResponse(invalidEpoch, 200),
       }),
     ).rejects.toMatchObject({ kind: 'invalid' });
 

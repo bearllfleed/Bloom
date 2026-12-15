@@ -1,5 +1,5 @@
 /**
- * 搭子正式账号与 M1 只读找回状态服务（实现 C/D 边界）：
+ * 搭子正式账号与 授权恢复状态服务：
  * - 导出可注入工厂 createAccountClient、单例 accountClient 与 Hook useAccountState()；
  * - 仅将必需 refreshToken 存入真实平台安全存储（expo-secure-store），accessToken 仅驻内存；
  * - refresh 轮换严格单飞互斥（single-flight），并发 401 复用新令牌，防重放触发家族撤销；
@@ -32,6 +32,12 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import {
+  postRecoveryCommand,
+  AccountTransportError,
+  postAccountCommand,
+  postRecoveryOverview,
+} from './accountTransport';
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
 import { getAccountDeviceInfo, type AccountDeviceInfo } from '@/platform/accountDevice';
 import { accountSecureStore, type AccountCredentialStore } from '@/platform/accountSecureStore';
@@ -39,7 +45,6 @@ import { clock } from '@/platform/clock';
 import { newId } from '@/utils/id';
 
 import { resolveAccountConfig } from './accountConfig';
-import { AccountTransportError, postAccountCommand, postRecoveryOverview } from './accountTransport';
 import type {
   AccountClient,
   AccountCodePurpose,
@@ -599,7 +604,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
 
       setState({
-        overview: reply.data,
+        overview: { ...reply.data, epoch: reply.epoch, serverDate: reply.serverDate },
         error: null,
       });
       return reply.data;
@@ -904,6 +909,21 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
     },
 
+    async recovery(request, guard) {
+      const gen = sessionGen;
+      const { daziEndpoint } = requireConfigured();
+      const result = await withAuthorizedSession(gen, (active, signal) => {
+        guard?.();
+        return postRecoveryCommand(daziEndpoint, active.accessToken, request, {
+          signal,
+          fetchImpl,
+          timeoutMs,
+          sensitiveSecrets: [active.refreshToken],
+        });
+      });
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      return result;
+    },
     async refreshOverview(): Promise<void> {
       requireConfigured();
       const gen = sessionGen;

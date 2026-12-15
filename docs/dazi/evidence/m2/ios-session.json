@@ -1,0 +1,38 @@
+[
+  {
+    "action": "login",
+    "ok": true,
+    "epoch": 0,
+    "queued": 0,
+    "bindings": 0,
+    "detail": 1500,
+    "revision": 1
+  },
+  {
+    "action": "lostReply",
+    "ok": true,
+    "epoch": 0,
+    "queued": 2,
+    "bindings": 0,
+    "detail": 1500,
+    "revision": 1
+  },
+  {
+    "action": "coldRestart",
+    "ok": true,
+    "epoch": 1,
+    "queued": 0,
+    "bindings": 1,
+    "detail": 500,
+    "revision": 2
+  },
+  {
+    "action": "tick",
+    "ok": true,
+    "epoch": 1,
+    "queued": 0,
+    "bindings": 1,
+    "detail": 750,
+    "revision": 3
+  }
+]

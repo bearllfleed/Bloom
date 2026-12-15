@@ -109,7 +109,14 @@ export type NestState = {
   nests: Nest[];
   bindings: NestBinding[];
 };
-export type NestChoice = Choice & { progress?: Snapshot };
+export type NestChoice = Choice & {
+  progress?: Snapshot;
+  startDate?: string;
+  periodEnd?: string;
+  periodType?: 'day' | 'week' | 'month';
+  weekStart?: number;
+  precision?: number;
+};
 export type LocalShare = { projectId: string; rowId?: string; visibility: Visibility };
 export interface NestClient {
   getState(): NestState;
