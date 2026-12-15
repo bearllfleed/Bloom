@@ -40,14 +40,17 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('搭子正式账号配置门控、平台安全存储与传输层校验', () => {
   const originalUrl = process.env.EXPO_PUBLIC_BLOOM_ACCOUNT_URL;
+  const originalAllowLan = process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP;
   const appVariantMock = jest.requireMock('@/platform/appVariant');
 
   beforeEach(() => {
     jest.clearAllMocks();
+    delete process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP;
   });
 
   afterEach(() => {
     process.env.EXPO_PUBLIC_BLOOM_ACCOUNT_URL = originalUrl;
+    process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP = originalAllowLan;
     appVariantMock.appVariant = 'development';
   });
 
@@ -87,8 +90,18 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
     expect(resolveAccountConfig('https://account.bloom.test#hash').configured).toBe(false);
     expect(resolveAccountConfig('https://user:pass@account.bloom.test').configured).toBe(false);
     expect(resolveAccountConfig('http://192.168.1.20:8787').configured).toBe(false);
+    process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP = '1';
+    expect(resolveAccountConfig('http://192.168.1.20:8787')).toEqual({
+      configured: true,
+      baseUrl: 'http://192.168.1.20:8787',
+      accountEndpoint: 'http://192.168.1.20:8787/v3/account',
+      daziEndpoint: 'http://192.168.1.20:8787/v3/dazi',
+    });
+    expect(resolveAccountConfig('http://172.31.4.2:8787').configured).toBe(true);
+    expect(resolveAccountConfig('http://172.32.4.2:8787').configured).toBe(false);
+    expect(resolveAccountConfig('http://8.8.8.8:8787').configured).toBe(false);
 
-    // 生产与内测构建关闭开发回环配置
+    // 生产与内测构建即使显式开启私网联调也关闭开发配置
     appVariantMock.appVariant = 'production';
     expect(resolveAccountConfig('http://127.0.0.1:8787').configured).toBe(false);
     appVariantMock.appVariant = 'preview';

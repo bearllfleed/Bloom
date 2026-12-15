@@ -32,10 +32,16 @@ jest.mock('@/platform/logger', () => ({
 
 describe('搭子连接门控与传输层安全', () => {
   const originalUrl = process.env.EXPO_PUBLIC_DAZI_URL;
+  const originalAllowLan = process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP;
   const appVariantMock = jest.requireMock('@/platform/appVariant');
+
+  beforeEach(() => {
+    delete process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP;
+  });
 
   afterEach(() => {
     process.env.EXPO_PUBLIC_DAZI_URL = originalUrl;
+    process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP = originalAllowLan;
     appVariantMock.appVariant = 'development';
   });
 
@@ -63,6 +69,13 @@ describe('搭子连接门控与传输层安全', () => {
 
     // 非回环 HTTP、带凭据 URL、非开发 variant 必须拒绝
     expect(resolveDaziConfig('http://192.168.1.5:8080').configured).toBe(false);
+    process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP = '1';
+    expect(resolveDaziConfig('http://192.168.1.5:8080')).toEqual({
+      configured: true,
+      endpoint: 'http://192.168.1.5:8080/v1/dazi',
+    });
+    expect(resolveDaziConfig('http://10.20.30.40:8080').configured).toBe(true);
+    expect(resolveDaziConfig('http://172.32.0.1:8080').configured).toBe(false);
     expect(resolveDaziConfig('http://example.com').configured).toBe(false);
     expect(resolveDaziConfig('https://user:pass@dazi.bloom.test').configured).toBe(false);
 
