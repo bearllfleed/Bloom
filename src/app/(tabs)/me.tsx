@@ -18,6 +18,7 @@ import { trustCopy } from '@/copy/common';
 import { backupCopy, mePhaseCopy } from '@/copy/phase2';
 import { meCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { accountClient, useAccountState } from '@/features/dazi/account/useAccountClient';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { useNestState } from '@/features/dazi/nest/useNestClient';
 import { openProfileSheet } from '@/features/settings/ProfileSheet';
@@ -97,10 +98,34 @@ function DaziMeRow({ onPress }: { onPress: () => void }) {
   return (
     <ListRow
       icon="share"
-      label="搭子"
-      value={nestState.connected ? `${nestState.nests.length} 个小窝` : '内测'}
+      label="测试小窝"
+      value={nestState.connected ? `${nestState.nests.length} 个小窝` : '搭子体验'}
       valueTone="link"
       onPress={onPress}
+    />
+  );
+}
+
+function DaziAccountMeRow({ onPress }: { onPress: () => void }) {
+  const accountState = useAccountState();
+  useEffect(() => {
+    void accountClient.restore();
+  }, []);
+  const value = !accountState.configured
+    ? '未配置'
+    : accountState.restoring
+      ? '恢复中…'
+      : accountState.identity
+        ? accountState.identity.maskedEmail
+        : '找回小窝';
+  return (
+    <ListRow
+      icon="lock"
+      label="搭子账号"
+      value={value}
+      valueTone={accountState.identity ? 'link' : 'secondary'}
+      onPress={onPress}
+      showDivider
     />
   );
 }
@@ -147,7 +172,12 @@ export default function MeScreen() {
         </StickerCard>
 
         <StickerCard padding={0}>
-          {isDaziEnabled() ? <DaziMeRow onPress={() => router.push('/dazi')} /> : null}
+          {isDaziEnabled() ? (
+            <>
+              <DaziMeRow onPress={() => router.push('/dazi')} />
+              <DaziAccountMeRow onPress={() => router.push('/dazi/account')} />
+            </>
+          ) : null}
           <ListRow
             icon="history"
             label={meCopy.history}

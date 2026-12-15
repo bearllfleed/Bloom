@@ -7,9 +7,12 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AccountEntryBanner } from '@/features/dazi/account/AccountEntryBanner';
+import { isDaziEnabled } from '@/features/dazi/gate';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { RoundIconButton, TopBar } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
+import { inset, space } from '@/ui/tokens';
 
 import { nestCopy } from './copy';
 import { useSeenMessageCheck } from './localDraft';
@@ -53,6 +56,11 @@ export function NestHomeScreen({ initialNestId, pendingShareProjectId }: NestHom
         }
       />
       <DotPaper>
+        {isDaziEnabled() ? (
+          <View style={styles.accountBannerWrap}>
+            <AccountEntryBanner onPress={() => router.push('/dazi/account')} />
+          </View>
+        ) : null}
         <NestHome
           initialNestId={initialNestId}
           action={action}
@@ -75,5 +83,9 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  accountBannerWrap: {
+    paddingHorizontal: inset.page,
+    paddingTop: space.sm,
   },
 });

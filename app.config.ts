@@ -104,6 +104,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-router',
     'expo-sqlite',
+    [
+      'expo-secure-store',
+      {
+        configureAndroidBackup: true,
+        faceIDPermission: false,
+      },
+    ],
     'expo-font',
     'expo-sharing',
     [

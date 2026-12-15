@@ -97,6 +97,14 @@ export default function WelcomeScreen() {
           <Animated.View entering={enter(3)} style={styles.field}>
             <CandyButton label={welcomeCopy.start} onPress={start} />
           </Animated.View>
+          {isDaziEnabled() ? (
+            <CandyButton
+              label="换手机了？找回原来的小窝"
+              variant="text"
+              size="sm"
+              onPress={() => router.push('/dazi/account?from=welcome')}
+            />
+          ) : null}
           <AppText variant="caption" tone="muted" align="center">
             {isDaziEnabled() ? daziTrustCopy.localWithDazi : trustCopy.localOnly}
           </AppText>

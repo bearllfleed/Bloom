@@ -112,6 +112,24 @@ jest.mock(
   { virtual: true },
 );
 
+jest.mock(
+  '@/services/dazi/accountClient',
+  () => ({
+    accountClient: {
+      restore: jest.fn(async () => {}),
+    },
+    useAccountState: () => ({
+      configured: false,
+      busy: false,
+      restoring: false,
+      identity: null,
+      overview: null,
+      error: null,
+    }),
+  }),
+  { virtual: true },
+);
+
 jest.mock('@/features/dazi/project/NestProjects', () => ({
   openNestProjects: (...args: unknown[]) => mockOpenNestProjects(...args),
 }));

@@ -1,0 +1,31 @@
+[
+  {
+    "action": "login",
+    "ok": true,
+    "role": "read_only",
+    "count": 2,
+    "devices": 2,
+    "storedBeforeLogout": true
+  },
+  {
+    "action": "coldRestart",
+    "ok": true,
+    "role": "read_only",
+    "count": 2,
+    "devices": 2,
+    "storedBeforeLogout": true
+  },
+  {
+    "action": "logout",
+    "ok": true,
+    "role": "read_only",
+    "count": 2,
+    "devices": 2,
+    "storedBeforeLogout": true
+  },
+  {
+    "action": "signedOut",
+    "ok": true,
+    "stored": false
+  }
+]

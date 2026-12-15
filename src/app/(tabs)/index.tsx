@@ -23,6 +23,7 @@ import { listTitle } from '@/copy/today';
 import { moodCopy } from '@/copy/phase3';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { AccountEntryBanner } from '@/features/dazi/account/AccountEntryBanner';
 import { isDaziEnabled } from '@/features/dazi/gate';
 import { NestHome } from '@/features/dazi/nest/NestHome';
 import { markMessagesSeen, useSeenMessageCheck } from '@/features/dazi/nest/localDraft';
@@ -371,6 +372,7 @@ function PersonalTodayScreen({
 }
 
 function DualTodayScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string; nestId?: string }>();
   const weekStart = usePrefs((s) => s.weekStart);
@@ -512,12 +514,17 @@ function DualTodayScreen() {
               }
             />
           ) : (
-            <NestHome
-              initialNestId={activeNestId}
-              action={nestAction}
-              actionKey={nestActionKey}
-              onGoToProject={handleGoToProject}
-            />
+            <View style={styles.bodyWrap}>
+              <View style={styles.accountEntryWrap}>
+                <AccountEntryBanner compact onPress={() => router.push('/dazi/account')} />
+              </View>
+              <NestHome
+                initialNestId={activeNestId}
+                action={nestAction}
+                actionKey={nestActionKey}
+                onGoToProject={handleGoToProject}
+              />
+            </View>
           )}
         </View>
       </GestureDetector>
@@ -534,6 +541,7 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   bodyWrap: { flex: 1 },
+  accountEntryWrap: { paddingHorizontal: inset.page, paddingBottom: space.xs },
   segmentWrap: { paddingHorizontal: inset.page, paddingBottom: space.sm },
   content: { paddingBottom: space.giant * 2 },
   list: { paddingHorizontal: inset.page, gap: inset.cardGap, marginTop: space.sm },
