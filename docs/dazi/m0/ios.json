@@ -1,0 +1,229 @@
+[
+  {
+    "timestamp": "2026-12-15T03:06:30.052Z",
+    "phase": "run_all",
+    "overall": "PASS",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "C1_no_old_no_new_photos",
+        "status": "PASS",
+        "details": "OK (0 -> 0 photos, sha256=0 files, preimport=1, dataset rotated)"
+      },
+      {
+        "name": "C2_no_old_with_new_photos",
+        "status": "PASS",
+        "details": "OK (0 -> 2 photos, sha256=4 files, preimport=1, dataset rotated)"
+      },
+      {
+        "name": "C3_with_old_no_new_photos",
+        "status": "PASS",
+        "details": "OK (2 -> 0 photos, sha256=0 files, preimport=1, dataset rotated)"
+      },
+      {
+        "name": "C4_with_old_with_new_photos",
+        "status": "PASS",
+        "details": "OK (2 -> 2 photos, sha256=4 files, preimport=1, dataset rotated)"
+      },
+      {
+        "name": "F1_db_transaction_rollback",
+        "status": "PASS",
+        "details": "OK: SQLite transaction rolled back cleanly; old DB & old photo SHA-256 preserved"
+      },
+      {
+        "name": "F2_media_commit_fault",
+        "status": "PASS",
+        "details": "OK: consistent state (old), gateBlocked=false"
+      },
+      {
+        "name": "capability_recoverInterruptedRestore",
+        "status": "PASS",
+        "details": "backupService.recoverInterruptedRestore() is exported and callable"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:31.197Z",
+    "phase": "prepare_clean_restart",
+    "overall": "READY_FOR_KILL",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "prepare_clean_restart",
+        "status": "PASS",
+        "details": "Restored new dataset; kill & relaunch app to verify persistence across cold boot"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:32.526Z",
+    "phase": "verify_restart",
+    "overall": "PASS",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "clean_restore_persistence_post_restart_coherence",
+        "status": "PASS",
+        "details": "OK after cold restart: coherent NEW dataset, SHA-256 verified, 0 leftover dirs"
+      },
+      {
+        "name": "upload_gate_safety_after_restart",
+        "status": "PASS",
+        "details": "isBlocked=false (expected false when coherent)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:34.153Z",
+    "phase": "prepare_crash_before_db",
+    "overall": "READY_FOR_KILL",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "in_flight",
+        "status": "PASS",
+        "details": "{\"restoreId\":\"01a277aa-8727-785b-b11f-07bb37f565ad\",\"gate\":true,\"dirs\":[\".restore-01a277aa-8727-785b-b11f-07bb37f565ad\"],\"project\":[\"kpo-project-1\"]}"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:35.494Z",
+    "phase": "verify_restart",
+    "overall": "PASS",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "recoverInterruptedRestore_called",
+        "status": "PASS",
+        "details": "gateBlockedBeforeRecovery=false; returned {\"status\":\"none\"}"
+      },
+      {
+        "name": "crash_before_db_replace_post_restart_coherence",
+        "status": "PASS",
+        "details": "OK after cold restart: coherent OLD dataset, SHA-256 verified, 0 leftover dirs"
+      },
+      {
+        "name": "upload_gate_safety_after_restart",
+        "status": "PASS",
+        "details": "isBlocked=false (expected false when coherent)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:37.121Z",
+    "phase": "prepare_crash_media_swap",
+    "overall": "READY_FOR_KILL",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "in_flight",
+        "status": "PASS",
+        "details": "{\"restoreId\":\"01a277aa-92b5-7334-9787-1cb3fb458953\",\"gate\":true,\"dirs\":[\".previous-01a277aa-92b5-7334-9787-1cb3fb458953\",\".restore-01a277aa-92b5-7334-9787-1cb3fb458953\"],\"project\":[\"kn-project-1\"]}"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:38.472Z",
+    "phase": "verify_restart",
+    "overall": "PASS",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "recoverInterruptedRestore_called",
+        "status": "PASS",
+        "details": "gateBlockedBeforeRecovery=false; returned {\"status\":\"recovered\",\"outcome\":\"committed\"}"
+      },
+      {
+        "name": "crash_during_media_commit_post_restart_coherence",
+        "status": "PASS",
+        "details": "OK after cold restart: coherent NEW dataset, SHA-256 verified, 0 leftover dirs"
+      },
+      {
+        "name": "upload_gate_safety_after_restart",
+        "status": "PASS",
+        "details": "isBlocked=false (expected false when coherent)"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:40.091Z",
+    "phase": "prepare_final_cleanup",
+    "overall": "READY_FOR_KILL",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "before_journal_delete",
+        "status": "PASS",
+        "details": "{\"gate\":true,\"dirs\":[],\"project\":[\"kn-project-1\"],\"markers\":[],\"dbCommit\":null}"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-12-15T03:06:41.416Z",
+    "phase": "verify_restart",
+    "overall": "PASS",
+    "capabilities": {
+      "dbOpened": true,
+      "hasRestore": true,
+      "hasRecoverInterruptedRestore": true,
+      "schemaVersion": 3
+    },
+    "results": [
+      {
+        "name": "recoverInterruptedRestore_called",
+        "status": "PASS",
+        "details": "gateBlockedBeforeRecovery=false; returned {\"status\":\"recovered\",\"outcome\":\"committed\"}"
+      },
+      {
+        "name": "crash_at_journal_delete_post_restart_coherence",
+        "status": "PASS",
+        "details": "OK after cold restart: coherent NEW dataset, SHA-256 verified, 0 leftover dirs"
+      },
+      {
+        "name": "upload_gate_safety_after_restart",
+        "status": "PASS",
+        "details": "isBlocked=false (expected false when coherent)"
+      }
+    ]
+  }
+]

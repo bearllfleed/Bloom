@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backupCopy } from '@/copy/phase2';
 import { shareDiagnostics } from '@/platform/diagnostics';
-import { backupErrorText, backupService, stagedBackup } from '@/services/backupService';
+import { backupErrorText, backupService, stagedBackup, type BackupError } from '@/services/backupService';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
@@ -20,24 +20,68 @@ import { inset, space } from '@/ui/tokens';
 
 type Phase = 'preview' | 'restoring' | 'done' | 'failed';
 
+function failureTitleFor(error: BackupError | null): string {
+  switch (error) {
+    case 'cleanup':
+      return backupCopy.cleanupFailedTitle;
+    case 'uncertain':
+      return backupCopy.uncertainFailedTitle;
+    case 'recoveryPending':
+      return backupCopy.recoveryPendingTitle;
+    default:
+      return backupCopy.failed;
+  }
+}
+
 export default function ImportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const [parsed] = useState(() => stagedBackup());
   const [phase, setPhase] = useState<Phase>(parsed ? 'preview' : 'failed');
+  const [failureError, setFailureError] = useState<BackupError | null>(parsed ? null : 'corrupt');
   const [message, setMessage] = useState(parsed ? '' : backupErrorText('corrupt'));
 
   const restore = () => {
     if (!parsed) return;
     setPhase('restoring');
     const result = backupService.restore(parsed.payload, parsed.media);
-    if (result.ok) setPhase('done');
-    else {
+    if (result.ok) {
+      setFailureError(null);
+      setPhase('done');
+    } else {
+      setFailureError(result.error);
       setMessage(backupErrorText(result.error));
       setPhase('failed');
     }
   };
+
+  const retryRecover = () => {
+    const recovered = backupService.recoverInterruptedRestore();
+    if (recovered.status === 'recovered') {
+      if (recovered.outcome === 'committed') {
+        setFailureError(null);
+        setPhase('done');
+      } else {
+        setFailureError(null);
+        setMessage(backupCopy.rolledBackDetail);
+        setPhase('failed');
+      }
+      return;
+    }
+    if (recovered.status === 'blocked') {
+      setFailureError(recovered.error);
+      setMessage(recovered.message);
+      setPhase('failed');
+      return;
+    }
+    setFailureError(null);
+    setMessage(backupCopy.rolledBackDetail);
+    setPhase('failed');
+  };
+
+  const canRetryRecover =
+    failureError === 'cleanup' || failureError === 'uncertain' || failureError === 'recoveryPending';
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
@@ -91,11 +135,12 @@ export default function ImportScreen() {
             <View style={styles.center}>
               <Duoduo size={120} mood="puzzled" />
               <AppText variant="title3" align="center">
-                {backupCopy.failed}
+                {failureTitleFor(failureError)}
               </AppText>
               <AppText variant="caption" tone="muted" align="center">
                 {message}
               </AppText>
+              {canRetryRecover ? <CandyButton label={backupCopy.retryRecover} onPress={retryRecover} /> : null}
               <CandyButton label={backupCopy.logs} variant="secondary" onPress={() => void shareDiagnostics()} />
               <CandyButton label={backupCopy.ok} variant="text" onPress={() => router.back()} />
             </View>

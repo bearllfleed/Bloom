@@ -6,6 +6,14 @@ import { backupService } from '@/services/backupService';
 
 const mockMainDb = new DatabaseSync(':memory:');
 const mockFiles = new Map<string, Uint8Array>();
+const mockMoodDirs = {
+  mood: null as Map<string, Uint8Array> | null,
+  staging: new Map<string, Map<string, Uint8Array>>(),
+  previous: new Map<string, Map<string, Uint8Array>>(),
+};
+let mockRestoreJournal: string | null = null;
+const mockRestorePhaseFlags = new Map<string, Set<string>>();
+const mockRestoreRollbacks = new Map<string, string>();
 
 jest.mock('@/platform/kv', () => ({
   kv: {
@@ -24,7 +32,9 @@ jest.mock('@/platform/notifications', () => ({
 jest.mock('@/platform/clock', () => ({
   clock: {
     now: () => 1_765_600_000_000,
+    systemNow: () => 1_765_600_000_000,
     today: () => '2026-12-13',
+    subscribe: () => () => undefined,
   },
 }));
 
@@ -67,12 +77,90 @@ jest.mock('@/platform/files', () => ({
       return { name, uri: `mock://${name}`, size: data.length };
     },
     read: (uri: string) => mockFiles.get(uri.replace('mock://', '')) ?? new Uint8Array(),
-    list: () => [...mockFiles.entries()].map(([name, data]) => ({ name, uri: `mock://${name}`, size: data.length })),
+    list: () =>
+      [...mockFiles.entries()]
+        .map(([name, data]) => ({ name, uri: `mock://${name}`, size: data.length }))
+        .sort((a, b) => b.name.localeCompare(a.name)),
     remove: (uri: string) => mockFiles.delete(uri.replace('mock://', '')),
-    readMoodPhoto: () => null,
-    writeMoodPhotoStaging: jest.fn(),
-    commitMoodPhotoStaging: jest.fn(),
-    removeMoodPhotoStaging: jest.fn(),
+    readMoodPhoto: (fileName: string) => mockMoodDirs.mood?.get(fileName) ?? null,
+    hasMoodPhotoDir: () => mockMoodDirs.mood !== null,
+    listMoodPhotos: () => ({
+      files: mockMoodDirs.mood ? [...mockMoodDirs.mood.keys()] : [],
+      hasSubdirectories: false,
+    }),
+    prepareMoodPhotoStaging: jest.fn((restoreId: string) => {
+      mockMoodDirs.staging.set(restoreId, new Map());
+    }),
+    writeMoodPhotoStaging: jest.fn((restoreId: string, fileName: string, bytes: Uint8Array) => {
+      const dir = mockMoodDirs.staging.get(restoreId) ?? new Map<string, Uint8Array>();
+      dir.set(fileName, bytes);
+      mockMoodDirs.staging.set(restoreId, dir);
+    }),
+    hasMoodPhotoStaging: (restoreId: string) => mockMoodDirs.staging.has(restoreId),
+    listMoodPhotoStaging: (restoreId: string) => ({
+      files: [...(mockMoodDirs.staging.get(restoreId)?.keys() ?? [])],
+      hasSubdirectories: false,
+    }),
+    readMoodPhotoStaging: (restoreId: string, fileName: string) =>
+      mockMoodDirs.staging.get(restoreId)?.get(fileName) ?? null,
+    hasMoodPhotoPrevious: (restoreId: string) => mockMoodDirs.previous.has(restoreId),
+    swapMoodPhotoStaging: jest.fn((restoreId: string) => {
+      const staged = mockMoodDirs.staging.get(restoreId);
+      if (!staged) throw new Error(`Missing staging ${restoreId}`);
+      if (mockMoodDirs.mood) {
+        mockMoodDirs.previous.set(restoreId, mockMoodDirs.mood);
+      }
+      mockMoodDirs.mood = staged;
+      mockMoodDirs.staging.delete(restoreId);
+    }),
+    restoreMoodPhotoPrevious: jest.fn((restoreId: string, hadOldMoodDir: boolean) => {
+      const prev = mockMoodDirs.previous.get(restoreId);
+      if (prev) {
+        mockMoodDirs.mood = prev;
+        mockMoodDirs.previous.delete(restoreId);
+      } else if (!hadOldMoodDir) {
+        mockMoodDirs.mood = null;
+      }
+    }),
+    removeMoodPhotoPrevious: jest.fn((restoreId: string) => {
+      mockMoodDirs.previous.delete(restoreId);
+    }),
+    removeMoodPhotoDiscard: jest.fn(),
+    removeMoodPhotoStaging: jest.fn((restoreId: string) => {
+      mockMoodDirs.staging.delete(restoreId);
+    }),
+    listOrphanRestoreArtifacts: () => ({
+      stagingIds: [...mockMoodDirs.staging.keys()],
+      previousIds: [...mockMoodDirs.previous.keys()],
+      discardIds: [],
+    }),
+    readRestoreJournal: () => mockRestoreJournal,
+    writeRestoreJournal: (json: string) => {
+      if (mockRestoreJournal !== null) throw new Error('Journal already exists');
+      mockRestoreJournal = json;
+    },
+    removeRestoreJournal: () => {
+      mockRestoreJournal = null;
+    },
+    writeRestorePhaseMarker: (restoreId: string, phase: string) => {
+      const set = mockRestorePhaseFlags.get(restoreId) ?? new Set<string>();
+      set.add(phase);
+      mockRestorePhaseFlags.set(restoreId, set);
+    },
+    readRestorePhaseMarkers: (restoreId: string) => [...(mockRestorePhaseFlags.get(restoreId) ?? [])],
+    removeRestorePhaseMarkers: (restoreId: string) => {
+      mockRestorePhaseFlags.delete(restoreId);
+    },
+    listRestorePhaseFlagIds: () =>
+      [...mockRestorePhaseFlags.entries()].flatMap(([id, set]) => [...set].map((p) => `phase-${id}-${p}.flag`)),
+    readRestoreRollback: (restoreId: string) => mockRestoreRollbacks.get(restoreId) ?? null,
+    writeRestoreRollback: (restoreId: string, json: string) => {
+      mockRestoreRollbacks.set(restoreId, json);
+    },
+    removeRestoreRollback: (restoreId: string) => {
+      mockRestoreRollbacks.delete(restoreId);
+    },
+    listRestoreRollbackIds: () => [...mockRestoreRollbacks.keys()],
   },
 }));
 
@@ -130,6 +218,13 @@ describe('个人备份与搭子数据集隔离及恢复门控', () => {
   beforeEach(() => {
     mockMainDb.exec('DELETE FROM meta; DELETE FROM projects; DELETE FROM checkins;');
     mockFiles.clear();
+    mockMoodDirs.mood = null;
+    mockMoodDirs.staging.clear();
+    mockMoodDirs.previous.clear();
+    mockRestoreJournal = null;
+    mockRestorePhaseFlags.clear();
+    mockRestoreRollbacks.clear();
+    daziRestoreGate.clearUncertain();
   });
 
   afterAll(() => {

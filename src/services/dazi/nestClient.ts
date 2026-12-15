@@ -316,7 +316,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
   }
 
   function scheduleRetry(): void {
-    if (!token || !repo || retryTimer) return;
+    if (!token || !repo || retryTimer || daziRestoreGate.isBlocked()) return;
     const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)];
     retryAttempt += 1;
     const gen = sessionGen;
@@ -510,6 +510,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
     }
 
     // 若之前因网络中断丢了 publish 回执，按本账号自己的 project_keys 恢复绑定（绝不跨账号或还原后自动转授权）
+    if (daziRestoreGate.isBlocked()) return;
     const hiddenSet = new Set(
       currentRepo.listHidden().map((h) => (h.rowId === '' ? h.nestId : rowKey(h.nestId, h.rowId))),
     );
@@ -1522,8 +1523,8 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           if (activeGen !== sessionGen || !repo) {
             throw new Error('此前提交的账号注销已完成，该搭子账号已删除');
           }
-          let preservedError: string | undefined = revRes.error;
-          if (revRes.ok) {
+          let preservedError: string | undefined = revRes.error ?? daziRestoreGate.blockedReason() ?? undefined;
+          if (revRes.ok && !daziRestoreGate.isBlocked()) {
             const scanRes = scanBindingsIntoOutbox(repo);
             const flushRes = await flushOutbox(activeGen);
             preservedError = flushRes.networkError ?? flushRes.rejectedError ?? scanRes.stoppedReason;

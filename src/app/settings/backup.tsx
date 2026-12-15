@@ -48,6 +48,7 @@ export default function BackupScreen() {
   const update = usePrefs((s) => s.update);
   const status = useLiveQuery(() => backupService.status(), [every], ['backup', 'clock']);
   const snapshots = useLiveQuery(() => backupService.snapshots(), [], ['backup']);
+  const [pendingRecovery, setPendingRecovery] = useState(() => backupService.hasPendingRecovery());
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [packed, setPacked] = useState<{
     name: string;
@@ -91,6 +92,16 @@ export default function BackupScreen() {
     router.push('/settings/import');
   };
 
+  const retryPendingRecovery = () => {
+    const res = backupService.recoverInterruptedRestore();
+    setPendingRecovery(backupService.hasPendingRecovery());
+    if (res.status === 'recovered') {
+      overlay.toast(res.outcome === 'committed' ? backupCopy.welcome : backupCopy.rolledBackDetail);
+    } else if (res.status === 'blocked') {
+      overlay.toast(res.message);
+    }
+  };
+
   const intervalLabel = INTERVALS.find((item) => item.value === every)?.label ?? backupCopy.every30;
 
   return (
@@ -112,6 +123,15 @@ export default function BackupScreen() {
               </AppText>
             </View>
           </StickerCard>
+
+          {pendingRecovery ? (
+            <StickerCard>
+              <AppText variant="callout" tone="warning">
+                {backupCopy.pendingRecoveryBanner}
+              </AppText>
+              <CandyButton label={backupCopy.retryRecover} variant="secondary" onPress={retryPendingRecovery} />
+            </StickerCard>
+          ) : null}
 
           {packed ? (
             <StickerCard>

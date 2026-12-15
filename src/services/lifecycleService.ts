@@ -87,6 +87,13 @@ export function bootstrap(): BootResult {
     if (!database.ok) return (booted = database.failure);
     if (!database.value.ok) return (booted = bootFailure('database', database.value.error));
 
+    // 启动即按持久恢复标记幂等收尾或回滚，运行在任何空闲扫描/搭子同步之前
+    const interruptedRestore = runStartupTask('bootstrap', () => backupService.recoverInterruptedRestore?.());
+    if (!interruptedRestore.ok) return (booted = interruptedRestore.failure);
+    if (interruptedRestore.value?.status === 'blocked') {
+      return (booted = bootFailure('bootstrap', new Error(interruptedRestore.value.message)));
+    }
+
     const firstUse = runStartupStage('startup.first_use_date', 'first_use_date', () => {
       getDatabase().runSync("INSERT OR IGNORE INTO meta (key, value) VALUES ('first_use_date', ?)", [clock.today()]);
     });

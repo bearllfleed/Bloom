@@ -11,10 +11,29 @@ export interface DaziRestoreListener {
 
 const listeners = new Set<DaziRestoreListener>();
 let restoreInFlight = false;
+let uncertainReason: string | null = null;
+
+function notifyBegin(): void {
+  for (const listener of listeners) {
+    try {
+      listener.onBegin();
+    } catch {
+      // 恢复门控通知异常不应阻断本地备份流程
+    }
+  }
+}
 
 export const daziRestoreGate = {
   isBlocked(): boolean {
-    return restoreInFlight;
+    return restoreInFlight || uncertainReason !== null;
+  },
+
+  isUncertain(): boolean {
+    return uncertainReason !== null;
+  },
+
+  blockedReason(): string | null {
+    return uncertainReason;
   },
 
   register(listener: DaziRestoreListener): () => void {
@@ -26,13 +45,7 @@ export const daziRestoreGate = {
 
   beginRestore(): void {
     restoreInFlight = true;
-    for (const listener of listeners) {
-      try {
-        listener.onBegin();
-      } catch {
-        // 恢复门控通知异常不应阻断本地备份流程
-      }
-    }
+    notifyBegin();
   },
 
   endRestore(replaced: boolean): void {
@@ -44,5 +57,15 @@ export const daziRestoreGate = {
         // 恢复门控通知异常不应阻断本地备份流程
       }
     }
+  },
+
+  /** 恢复中断、回滚失败或清理未完成时持久化阻断上传，直到恢复流程确认状态一致后才解除 */
+  markUncertain(reason: string): void {
+    uncertainReason = reason;
+    notifyBegin();
+  },
+
+  clearUncertain(): void {
+    uncertainReason = null;
   },
 };

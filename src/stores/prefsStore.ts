@@ -73,9 +73,10 @@ interface PrefsState extends Prefs {
 export const usePrefs = create<PrefsState>((set, get) => ({
   ...load(),
   update: (patch) => {
+    const { update: _update, ...current } = get();
+    const next: Prefs = { ...current, ...patch };
+    kv.setJSON(STORAGE_KEY, next);
     set(patch);
-    const { update: _update, ...prefs } = get();
-    kv.setJSON(STORAGE_KEY, prefs);
     if (patch.dayEndHour !== undefined) clock.setDayEndHour(patch.dayEndHour);
   },
 }));
