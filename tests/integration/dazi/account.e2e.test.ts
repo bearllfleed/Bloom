@@ -4,7 +4,7 @@ import { createManualRecovery, emptyJournal } from '@/services/dazi/manualRecove
  * 真实 createAccountClient + 真实 accountTransport + 真实 startAccountServer + 真实 AccountService
  * + 回环 HTTP + 临时磁盘 SQLite（仅对平台原生安全存储与设备信息使用可注入内存替身）。
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -614,6 +614,127 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     await old.flow.confirm('dataset-a', async () => true);
     return old;
   }
+  const enabled = { readRecovery: true, takeover: true, resumeShares: true, autoMatch: true, stopWrites: false };
+  const previousPolicy = process.env.BLOOM_RECOVERY_POLICY;
+  afterEach(() => {
+    if (previousPolicy === undefined) delete process.env.BLOOM_RECOVERY_POLICY;
+    else process.env.BLOOM_RECOVERY_POLICY = previousPolicy;
+  });
+  function rollout(defaults: typeof enabled, subjects: Record<string, typeof enabled> = {}) {
+    const file = join(tempDir, 'policy.json');
+    writeFileSync(file, JSON.stringify({ defaults, subjects }));
+    process.env.BLOOM_RECOVERY_POLICY = file;
+    return file;
+  }
+
+  it('M4 同账号同策略，独立关停、配置损坏和旧请求重放均无法越过停写', async () => {
+    const a = await loginM2('旧机'),
+      b = await loginM2('新机', fixture.aliceEmail, 'android'),
+      peer = await loginM2('朋友', fixture.bobEmail);
+    const pending = await plan(b, 'pending');
+    const pause = { code: 'RECOVERY_PAUSED' };
+    const group = { [fixture.aliceAccount.subject]: { ...enabled, takeover: false, autoMatch: false } };
+    const file = rollout(enabled, group);
+    await expect(plan(a, 'old')).rejects.toMatchObject(pause);
+    await expect(b.recovery(pending)).rejects.toMatchObject(pause);
+    await plan(peer, 'peer');
+    expect(await handoff(a, 'scan').flow.scan('dataset-a')).toEqual({ enabled: false, hints: {} });
+    rollout({ ...enabled, stopWrites: true }, { [fixture.aliceAccount.subject]: enabled });
+    await expect(b.recovery(pending)).rejects.toMatchObject(pause);
+    writeFileSync(file, '{');
+    await expect(b.recovery(pending)).rejects.toMatchObject(pause);
+    rmSync(file);
+    await expect(b.recovery(pending)).rejects.toMatchObject(pause);
+    await b.refreshOverview();
+    expect(b.getState().overview?.epoch).toBe(0);
+    rollout({ ...enabled, readRecovery: false });
+    await expect(b.refreshOverview()).rejects.toThrow();
+    rollout({ ...enabled, autoMatch: false });
+    const h = handoff(b, 'manual');
+    h.flow.choose('dataset-a', h.grant('detail'), uuid);
+    await h.flow.confirm('dataset-a', async () => true);
+    expect(h.grant('detail').lastProgress?.percent).toBe(25);
+    rollout({ ...enabled, resumeShares: false });
+    h.project.progress.detail.value = 750;
+    h.project.progress.percent = 38;
+    await expect(h.flow.retry('dataset-a')).rejects.toThrow('暂时停用');
+    expect(h.grant('detail').lastProgress?.percent).toBe(25);
+    rollout({ ...enabled, stopWrites: true });
+    await h.flow.unshare('dataset-a', h.grant('detail'));
+    expect(h.grant('detail')).toBeUndefined();
+    rollout(enabled);
+    await expect(b.recovery(pending)).rejects.toMatchObject({ code: 'OWNER_CHANGED' });
+  });
+
+  it('M4 预览后停写，拒绝原接续，监控只含命令、结果和耗时', async () => {
+    const client = await loginM2('测试手机');
+    const h = handoff(client, 'metrics');
+    h.flow.choose('dataset-a', h.grant('detail'), uuid);
+    const previous = process.env.BLOOM_RECOVERY_METRICS;
+    const log = jest.spyOn(console, 'info').mockImplementation(() => {});
+    const send = client.recovery.bind(client);
+    client.recovery = async (request, guard) => {
+      if (request.command.type === 'resumeShares') rollout({ ...enabled, resumeShares: false });
+      return send(request, guard);
+    };
+    try {
+      process.env.BLOOM_RECOVERY_METRICS = '1';
+      await expect(h.flow.confirm('dataset-a', async () => true)).rejects.toThrow('暂时停用');
+      expect(h.flow.read().queue).toHaveLength(0);
+      expect(h.grant('detail').syncState).toBe('paused');
+      expect(h.flow.read().bindings).toEqual({});
+      const events = log.mock.calls.map(([line]) => JSON.parse(line));
+      expect(events).toContainEqual({
+        event: 'recovery',
+        command: 'resumeShares',
+        outcome: 'RECOVERY_PAUSED',
+        ms: expect.any(Number),
+      });
+      for (const e of events) expect(Object.keys(e)).toEqual(['event', 'command', 'outcome', 'ms']);
+    } finally {
+      log.mockRestore();
+      if (previous === undefined) delete process.env.BLOOM_RECOVERY_METRICS;
+      else process.env.BLOOM_RECOVERY_METRICS = previous;
+    }
+  });
+
+  it('M4 隔离快照恢复：撤回、设备代次、回执和匹配目录保持一致，停写下核对', async () => {
+    const { flow, grant } = await enrollBoth();
+    await flow.unshare('dataset-a', grant('private'));
+    const source = snapshotNestDatabaseState(server);
+    const path = join(tempDir, 'isolated.sqlite');
+    server.db.prepare('VACUUM INTO ?').run(path);
+    const restored = await startAccountServer({ dbPath: path, secret: TEST_SECRET, clock: () => now, deliverCode });
+    try {
+      rollout({ ...enabled, stopWrites: true });
+      expect(restored.db.prepare('PRAGMA integrity_check').get()).toMatchObject({ integrity_check: 'ok' });
+      expect(restored.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(snapshotNestDatabaseState(restored)).toBe(source);
+      for (const table of ['recovery_operations', 'matched_grants', 'match_keys']) {
+        const rows = server.db.prepare('SELECT * FROM ' + table).all();
+        expect(rows.length).toBeGreaterThan(0);
+        expect(restored.db.prepare('SELECT * FROM ' + table).all()).toEqual(rows);
+      }
+      now += CODE_COOLDOWN_MS + 1000;
+      const { client } = createClientHarness({
+        getBaseUrl: () => restored.url,
+        getNow: () => now,
+        deviceInfo: { platform: 'android', deviceLabel: '隔离验证' },
+      });
+      const challenge = await client.requestCode(fixture.aliceEmail, 'login');
+      await client.verifyCode(challenge.challengeId, readCapturedCode(fixture.aliceEmail));
+      const h = handoff(client, 'restore');
+      expect(client.getState().overview?.epoch).toBe(1);
+      expect(h.grant('private')).toBeUndefined();
+      expect(h.grant('detail').lastProgress?.percent).toBe(25);
+      await expect(plan(client, 'blocked', 1)).rejects.toMatchObject({ code: 'RECOVERY_PAUSED' });
+      rollout(enabled);
+      expect((await h.flow.scan('dataset-a')).hints[h.grant('detail').grantId]?.local).toBe(uuid);
+      expect(snapshotNestDatabaseState(server)).toBe(source);
+    } finally {
+      await restored.close();
+    }
+  });
   it('M3 换机识别同一项目，取消不写，Pro 到期后仅原来的两窝可精确接续', async () => {
     await enrollBoth();
     server.db.prepare("UPDATE accounts SET tier='free' WHERE id=?").run(fixture.aliceAccount.id);

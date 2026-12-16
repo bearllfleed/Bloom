@@ -49,6 +49,8 @@ function snapshot(g: Grant, p: NestChoice, privateOnly = false) {
 }
 function message(code?: string) {
   switch (code) {
+    case 'RECOVERY_PAUSED':
+      return '同步暂时停用。你可以继续个人打卡或停止分享，稍后请刷新并重新确认。';
     case 'ENTITLEMENT_REQUIRED':
       return '同一个项目手动接续多个小窝需要 Pro，请先选一个小窝。';
     case 'OWNER_CHANGED':
@@ -283,6 +285,7 @@ export function createManualRecovery(deps: Deps) {
           if (err.code === 'OWNER_CHANGED') j.bindings = {};
           j.queue.shift();
           if (c.type === 'takeover' || err.code === 'OWNER_CHANGED') j.queue = [];
+          if (err.code === 'RECOVERY_PAUSED') j.queue = j.queue.filter((x) => x.request.command.type === 'unshare');
           j.notice = message(err.code);
           save(key, j);
           await client.refreshOverview();

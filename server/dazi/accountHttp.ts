@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { recoveryAccess } from './recoveryPolicy';
 import { executeRecovery } from './recoveryService';
 import { RECOVERY_ERROR_SPECS } from '../../src/domain/dazi/recoveryContract';
 import { openDaziDatabase, withTransaction } from './db';
@@ -180,12 +181,17 @@ async function handleAccountHttpRequest(
     return;
   }
 
+  const started = performance.now();
+  const cmd = validated.value.command;
+  let outcome = 'INTERNAL_ERROR';
   try {
     const reply = withTransaction(params.db, () => {
       const current = params.accountService.authenticate(req.headers.authorization);
       if (!current) return buildM1ErrorResponse('SESSION_EXPIRED', '请重新登录');
       const now = params.clock();
-      const cmd = validated.value.command;
+      const access = recoveryAccess(current.account.subject, cmd);
+      if (access === 'paused')
+        return buildM1ErrorResponse('RECOVERY_PAUSED', RECOVERY_ERROR_SPECS.RECOVERY_PAUSED.description);
       const view = buildRecoveryOverview({
         db: params.db,
         nestService: params.nestService,
@@ -198,6 +204,18 @@ async function handleAccountHttpRequest(
       });
       if (!view.ok) return view.error;
       if (cmd.type === 'recoveryOverview') return view.envelope;
+      if (access === 'manual') {
+        const { serverTime, serverDate, epoch, protocolVersion } = view.envelope;
+        return {
+          ok: true,
+          commandType: 'matchCatalog',
+          serverTime,
+          serverDate,
+          epoch,
+          protocolVersion,
+          data: { keys: [], entries: [] },
+        } as const;
+      }
       return executeRecovery(
         params.db,
         params.nestService,
@@ -209,9 +227,16 @@ async function handleAccountHttpRequest(
         params.matchSecret,
       );
     });
+    outcome = !reply.ok ? reply.code : reply.commandType === 'operationStatus' ? reply.data.status : 'ok';
     sendJson(res, reply.ok ? 200 : RECOVERY_ERROR_SPECS[reply.code].status, reply);
   } catch {
     sendJson(res, 500, buildM1ErrorResponse('VALIDATION_ERROR', '服务暂时不可用，请稍后重试'));
+  } finally {
+    if (process.env.BLOOM_RECOVERY_METRICS === '1') {
+      console.info(
+        JSON.stringify({ event: 'recovery', command: cmd.type, outcome, ms: Math.round(performance.now() - started) }),
+      );
+    }
   }
 }
 

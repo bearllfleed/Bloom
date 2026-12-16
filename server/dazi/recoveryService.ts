@@ -43,12 +43,6 @@ export function executeRecovery(
   const common = { ok: true, protocolVersion: 'v3', serverTime: now, serverDate: beijingDate(now), epoch } as const;
   const digest = hashDigest(JSON.stringify(c));
   const { grants } = view;
-  if (
-    process.env.BLOOM_DISABLE_TAKEOVER === '1' &&
-    (c.type === 'prepareTakeover' || c.type === 'takeover' || c.type === 'resumeShares' || c.type === 'sync')
-  ) {
-    return buildM1ErrorResponse('VALIDATION_ERROR', '同步暂时关闭，仍可查看或停止分享');
-  }
   const members = (nestId: string) =>
     hashDigest(
       JSON.stringify(

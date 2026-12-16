@@ -112,6 +112,12 @@ export type RecoveryErrorSpec = {
 };
 
 export const RECOVERY_ERROR_SPECS = {
+  RECOVERY_PAUSED: {
+    status: 409,
+    retryable: false,
+    clientAction: 'refresh_before_confirmation',
+    description: '这项换机服务暂时停用。个人打卡不受影响，仍可停止分享。请稍后刷新并重新确认。',
+  },
   VALIDATION_ERROR: {
     status: 400,
     retryable: false,
