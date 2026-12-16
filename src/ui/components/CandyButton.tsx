@@ -30,6 +30,7 @@ export interface CandyButtonProps {
   /** 左侧图标 */
   icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 }
 
@@ -43,6 +44,7 @@ export function CandyButton({
   sound = true,
   icon,
   style,
+  accessibilityLabel,
   accessibilityHint,
 }: CandyButtonProps) {
   const { colors, surfaces } = useTheme();
@@ -73,7 +75,7 @@ export function CandyButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}

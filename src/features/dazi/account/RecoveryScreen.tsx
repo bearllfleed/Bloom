@@ -182,6 +182,14 @@ export function RecoveryScreen() {
               const sameName = g.visibility !== 'private' && panel.projects.filter((x) => x.name === g.name).length > 1;
               const detail = g.visibility === 'detail' && !pick?.privateOnly;
               const label = g.visibility === 'private' ? '私密项目 ' + (index + 1) : g.name;
+              const shareLabel = g.nestName + '，' + label;
+              const selectLabel = p
+                ? '取消选择'
+                : expanded === g.grantId
+                  ? '收起项目'
+                  : candidate && !bound
+                    ? '选择其他项目'
+                    : '选择本机项目';
               const peers = v.nests.find((n) => n.id === g.nestId);
               return (
                 <StickerCard key={g.grantId}>
@@ -228,6 +236,7 @@ export function RecoveryScreen() {
                         ) : null}
                         <CandyButton
                           label="选用原项目"
+                          accessibilityLabel={'选用原项目，' + shareLabel}
                           size="md"
                           disabled={disabled}
                           onPress={() =>
@@ -349,15 +358,8 @@ export function RecoveryScreen() {
                       size="md"
                       variant={p || (candidate && !bound && !incompatible(g, candidate)) ? 'secondary' : 'primary'}
                       disabled={disabled}
-                      label={
-                        p
-                          ? '取消选择'
-                          : expanded === g.grantId
-                            ? '收起项目'
-                            : candidate && !bound
-                              ? '选择其他项目'
-                              : '选择本机项目'
-                      }
+                      label={selectLabel}
+                      accessibilityLabel={selectLabel + '，' + shareLabel}
                       onPress={() => {
                         if (p) void run(() => manualRecovery.choose(panel.key, g));
                         else setExpanded(expanded === g.grantId ? '' : g.grantId);
@@ -389,6 +391,7 @@ export function RecoveryScreen() {
                         })}
                         <CandyButton
                           label="新建空项目"
+                          accessibilityLabel={'新建空项目，' + shareLabel}
                           variant="text"
                           disabled={disabled}
                           onPress={() => router.push('/project/new')}
@@ -399,6 +402,7 @@ export function RecoveryScreen() {
                       size="sm"
                       variant="text"
                       label="停止这项分享"
+                      accessibilityLabel={'停止这项分享，' + shareLabel}
                       disabled={
                         revokeDisabled ||
                         panel.j.queue.some(

@@ -1,0 +1,136 @@
+[
+  {
+    "action": "login",
+    "epoch": 1,
+    "role": "sync_owner",
+    "nests": 2,
+    "bindings": 2,
+    "queue": 0,
+    "grants": [
+      [
+        "detail",
+        "active",
+        2,
+        25
+      ],
+      [
+        "private",
+        "active",
+        2,
+        25
+      ],
+      [
+        "percent",
+        "paused",
+        1,
+        100
+      ]
+    ]
+  },
+  {
+    "action": "old",
+    "epoch": 2,
+    "role": "read_only",
+    "nests": 2,
+    "bindings": 0,
+    "queue": 0,
+    "grants": [
+      [
+        "detail",
+        "paused",
+        2,
+        25
+      ],
+      [
+        "private",
+        "active",
+        2,
+        null
+      ],
+      [
+        "percent",
+        "paused",
+        1,
+        100
+      ]
+    ]
+  },
+  {
+    "action": "retry",
+    "epoch": 2,
+    "role": "read_only",
+    "nests": 2,
+    "bindings": 0,
+    "queue": 0,
+    "grants": [
+      [
+        "detail",
+        "paused",
+        2,
+        25
+      ],
+      [
+        "private",
+        "active",
+        3,
+        13
+      ],
+      [
+        "percent",
+        "paused",
+        1,
+        100
+      ]
+    ]
+  },
+  {
+    "action": "back",
+    "epoch": 3,
+    "role": "sync_owner",
+    "nests": 2,
+    "bindings": 1,
+    "queue": 0,
+    "grants": [
+      [
+        "detail",
+        "paused",
+        2,
+        25
+      ],
+      [
+        "private",
+        "active",
+        4,
+        25
+      ],
+      [
+        "percent",
+        "paused",
+        1,
+        100
+      ]
+    ]
+  },
+  {
+    "action": "finish",
+    "epoch": 3,
+    "role": "sync_owner",
+    "nests": 2,
+    "bindings": 1,
+    "queue": 0,
+    "grants": [
+      [
+        "detail",
+        "paused",
+        2,
+        25
+      ],
+      [
+        "percent",
+        "paused",
+        1,
+        100
+      ]
+    ]
+  }
+]

@@ -1,11 +1,14 @@
 /**
  * 搭子正式账号安全凭据存储（基于 expo-secure-store）：
- * - 仅保存必需的刷新凭据（refreshToken）及其绑定的规范化服务 origin，绝不保存 accessToken、邮箱、概览或个人数据；
+ * - 仅保存必需的刷新凭据（refreshToken）、规范化服务 origin 和 iOS 安装标记，绝不保存 accessToken、邮箱、概览或个人数据；
  * - 按规范化账户服务 origin 分键隔离并串行化同源变更（SHA-256 前缀 + payload origin 校验），防止跨服务发送或并发写删乱序；
  * - iOS 使用 WHEN_UNLOCKED_THIS_DEVICE_ONLY，禁止迁移进设备或 iCloud 备份；
  * - 删除失败时不吞异常：先尝试写入无效占位覆盖旧凭据防离线重启恢复，再明确抛出错误反馈；
  * - 惰性加载 expo-secure-store：若当前构建缺失原生模块或平台不支持，绝不阻塞个人/V2 启动，且绝不降级到明文存储。
  */
+import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
+import { kv } from './kv';
 import { sha256Hex } from '@/data/backup/sha256';
 
 export interface SecureStoreModuleLike {
@@ -89,8 +92,19 @@ function buildOptions(mod: SecureStoreModuleLike): Record<string, unknown> {
   return options;
 }
 
+// iOS 卸载后钥匙串可能仍在。安装标记随应用容器清除，不含账号或令牌，不写入 .bloom。
+function iosInstallationId(): string {
+  const key = 'dazi.installation.v1';
+  const existing = kv.getString(key);
+  if (existing) return existing;
+  const id = randomUUID();
+  kv.setString(key, id);
+  return id;
+}
+
 export function createAccountSecureStore(
   loadModule: () => SecureStoreModuleLike | null = defaultLoadSecureStore,
+  installationId: (() => string) | null = Platform.OS === 'ios' ? iosInstallationId : null,
 ): AccountCredentialStore {
   const originQueues = new Map<string, Promise<unknown>>();
 
@@ -139,11 +153,17 @@ export function createAccountSecureStore(
         try {
           const raw = await mod.getItemAsync(key, buildOptions(mod));
           if (typeof raw !== 'string' || !raw.trim()) return null;
-          const parsed = JSON.parse(raw) as { v?: unknown; origin?: unknown; refreshToken?: unknown } | null;
+          const parsed = JSON.parse(raw) as {
+            v?: unknown;
+            origin?: unknown;
+            refreshToken?: unknown;
+            installation?: unknown;
+          } | null;
           if (
             !parsed ||
             typeof parsed !== 'object' ||
-            parsed.v !== 1 ||
+            parsed.v !== (installationId ? 2 : 1) ||
+            (installationId && parsed.installation !== installationId()) ||
             parsed.origin !== normalizedOrigin ||
             typeof parsed.refreshToken !== 'string'
           ) {
@@ -169,7 +189,12 @@ export function createAccountSecureStore(
         if (!mod) {
           throw new AccountSecureStoreUnavailableError();
         }
-        const payload = JSON.stringify({ v: 1, origin: normalizedOrigin, refreshToken: cleaned });
+        const payload = JSON.stringify({
+          v: installationId ? 2 : 1,
+          origin: normalizedOrigin,
+          refreshToken: cleaned,
+          installation: installationId?.(),
+        });
         await mod.setItemAsync(key, payload, buildOptions(mod));
       });
     },

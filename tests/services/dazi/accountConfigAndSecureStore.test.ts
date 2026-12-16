@@ -108,6 +108,31 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
     expect(resolveAccountConfig('https://account.bloom.test').configured).toBe(false);
   });
 
+  it('iOS 仅同一次安装可恢复会话，卸载后即使钥匙串残留也必须重新验证', async () => {
+    const origin = 'https://account.bloom.test';
+    let raw: string | null = null;
+    const load = () => ({
+      getItemAsync: async () => raw,
+      setItemAsync: async (_key: string, value: string) => {
+        raw = value;
+      },
+      deleteItemAsync: async () => {
+        raw = null;
+      },
+    });
+    await createAccountSecureStore(load, null).writeRefreshToken(origin, 'legacy');
+    const first = createAccountSecureStore(load, () => 'first');
+    expect(await first.readRefreshToken(origin)).toBeNull();
+    await first.writeRefreshToken(origin, 'before');
+    expect(await createAccountSecureStore(load, () => 'first').readRefreshToken(origin)).toBe('before');
+    const next = createAccountSecureStore(load, () => 'second');
+    expect(await next.readRefreshToken(origin)).toBeNull();
+    await next.writeRefreshToken(origin, 'after');
+    expect(await first.readRefreshToken(origin)).toBeNull();
+    expect(await next.readRefreshToken(origin)).toBe('after');
+    expect(await createAccountSecureStore(load, null).readRefreshToken(origin)).toBeNull();
+  });
+
   it('真实安全存储按规范化 origin 分键隔离并绑定 origin，模块缺失时不崩溃且绝不降级明文', async () => {
     const backing = new Map<string, string>();
     const setSpy = jest.fn(async (key: string, value: string) => {
@@ -118,13 +143,16 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
       backing.delete(key);
     });
 
-    const store = createAccountSecureStore(() => ({
-      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 5,
-      isAvailableAsync: async () => true,
-      getItemAsync: getSpy,
-      setItemAsync: setSpy,
-      deleteItemAsync: delSpy,
-    }));
+    const store = createAccountSecureStore(
+      () => ({
+        WHEN_UNLOCKED_THIS_DEVICE_ONLY: 5,
+        isAvailableAsync: async () => true,
+        getItemAsync: getSpy,
+        setItemAsync: setSpy,
+        deleteItemAsync: delSpy,
+      }),
+      null,
+    );
 
     const originA = 'http://127.0.0.1:8787';
     const originB = 'https://staging.bloom.test';
@@ -195,12 +223,15 @@ describe('搭子正式账号配置门控、平台安全存储与传输层校验'
     await expect(store.clearRefreshToken(originA)).rejects.toThrow(AccountSecureStoreClearError);
     expect(mockKv.setJSON).not.toHaveBeenCalled();
 
-    const unavailableStore = createAccountSecureStore(() => ({
-      isAvailableAsync: async () => false,
-      getItemAsync: getSpy,
-      setItemAsync: setSpy,
-      deleteItemAsync: delSpy,
-    }));
+    const unavailableStore = createAccountSecureStore(
+      () => ({
+        isAvailableAsync: async () => false,
+        getItemAsync: getSpy,
+        setItemAsync: setSpy,
+        deleteItemAsync: delSpy,
+      }),
+      null,
+    );
     expect(await unavailableStore.isAvailable()).toBe(false);
     expect(await unavailableStore.readRefreshToken(originA)).toBeNull();
     await expect(unavailableStore.writeRefreshToken(originA, 'rt_secret_789')).rejects.toThrow(

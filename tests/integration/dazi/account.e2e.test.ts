@@ -74,7 +74,11 @@ function createMemoryCredentialStore(): AccountCredentialStore & {
       nativeKv.delete(key);
     },
   };
-  const store = createAccountSecureStore(() => nativeModule);
+  const installationId = globalThis.crypto.randomUUID();
+  const store = createAccountSecureStore(
+    () => nativeModule,
+    () => installationId,
+  );
   return {
     ...store,
     rawEntries: () => [...nativeKv.entries()],
