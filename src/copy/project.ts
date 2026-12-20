@@ -154,12 +154,12 @@ export const meCopy = {
   avatar: '选择头像',
   save: '保存',
   history: '打卡记录',
-  about: '关于 Bloom',
+  about: '关于日芽',
   devTools: '开发工具',
 } as const;
 
 export const welcomeCopy = {
-  title: '欢迎使用 Bloom',
+  title: '欢迎使用日芽',
   message: '陪你温和而稳定地建立日常节奏',
   placeholder: '怎么称呼你',
   start: '开始使用',

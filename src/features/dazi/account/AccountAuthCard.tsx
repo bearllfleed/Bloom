@@ -28,8 +28,7 @@ import type { AccountAuthPurpose, CodeChallengeState } from './types';
 import { accountClient } from './useAccountClient';
 
 const AUTH_MODE_OPTIONS: readonly SegmentOption<AccountAuthPurpose>[] = [
-  { value: 'login', label: accountCopy.authModeCopy.login.tab },
-  { value: 'register', label: accountCopy.authModeCopy.register.tab },
+  { value: 'auth', label: accountCopy.authModeCopy.auth.tab },
   { value: 'recover', label: accountCopy.authModeCopy.recover.tab },
 ];
 
@@ -41,7 +40,7 @@ export interface AccountAuthCardProps {
 
 export function AccountAuthCard({ busy, serviceError, onAuthenticated }: AccountAuthCardProps) {
   const { colors } = useTheme();
-  const [purpose, setPurpose] = useState<AccountAuthPurpose>('login');
+  const [purpose, setPurpose] = useState<AccountAuthPurpose>('auth');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [challenge, setChallenge] = useState<CodeChallengeState | null>(null);
@@ -150,7 +149,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
           邮箱验证
         </AppText>
 
-        <SegmentedControl options={AUTH_MODE_OPTIONS} value={purpose} onChange={handleModeChange} />
+        <SegmentedControl underline options={AUTH_MODE_OPTIONS} value={purpose} onChange={handleModeChange} />
 
         <View
           style={[
@@ -206,8 +205,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
           <View style={styles.challengeBox}>
             <View style={styles.challengeMeta}>
               <AppText variant="caption" tone="secondary" style={styles.flexText}>
-                若该请求符合条件，验证码会写入本机受限测试邮箱文件（不会发送真实邮件或写入日志），有效期至{' '}
-                {formatEpochDateTime(challenge.expiresAt)}（北京时间）
+                验证码有效期至 {formatEpochDateTime(challenge.expiresAt)}
               </AppText>
               <CandyButton
                 label="更换邮箱"

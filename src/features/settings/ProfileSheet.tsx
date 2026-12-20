@@ -1,6 +1,3 @@
-/**
- * 编辑资料面板（第 1 期 1-8）：改昵称（≤ 10 字）+ 从 8 个朵朵头像中选一个。
- */
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -14,8 +11,7 @@ import { CandyButton } from '@/ui/components/CandyButton';
 import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SheetTitle } from '@/ui/components/SheetTitle';
 import { TextField } from '@/ui/components/TextField';
-import { DUODUO_AVATARS } from '@/ui/illustrations/Duoduo';
-import { DuoduoAvatar } from '@/ui/illustrations/DuoduoAvatar';
+import { DuoduoAvatar, PROFILE_AVATARS } from '@/ui/illustrations/DuoduoAvatar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space } from '@/ui/tokens';
 
@@ -29,16 +25,18 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
     <KeyboardScrollView contentContainerStyle={styles.root}>
       <SheetTitle title={meCopy.editTitle} />
       <TextField
+        paper
+        accessibilityLabel="昵称"
         value={nickname}
         onChangeText={setNickname}
         maxLength={meCopy.nicknameMax}
         placeholder={meCopy.nicknamePlaceholder}
       />
-      <AppText variant="callout" tone="secondary">
+      <AppText variant="caption" tone="secondary">
         {meCopy.avatar}
       </AppText>
       <View style={styles.grid}>
-        {DUODUO_AVATARS.map((a) => {
+        {PROFILE_AVATARS.map((a) => {
           const selected = a.id === avatarId;
           return (
             <Pressable
@@ -50,9 +48,19 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
                 haptics.selection();
                 setAvatarId(a.id);
               }}
-              style={[styles.avatar, { borderColor: selected ? colors.accent : 'transparent' }]}
+              style={styles.cell}
             >
-              <DuoduoAvatar avatarId={a.id} size={60} />
+              <View
+                style={[
+                  styles.avatar,
+                  {
+                    backgroundColor: selected ? colors.weak : 'transparent',
+                    borderColor: selected ? colors.primary : 'transparent',
+                  },
+                ]}
+              >
+                <DuoduoAvatar avatarId={a.id} size={52} />
+              </View>
             </Pressable>
           );
         })}
@@ -74,7 +82,8 @@ export function openProfileSheet() {
 }
 
 const styles = StyleSheet.create({
-  root: { gap: space.lg, paddingBottom: space.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md },
-  avatar: { borderWidth: 3, borderRadius: 40, padding: 3 },
+  root: { gap: space.md, paddingBottom: space.sm },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
+  cell: { width: '25%', alignItems: 'center' },
+  avatar: { borderWidth: 1.5, borderRadius: 32, padding: 4 },
 });

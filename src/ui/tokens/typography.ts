@@ -1,42 +1,74 @@
 /**
- * 字体与字号：
+ * 字体与字号（日芽 · 窗边日记）：
+ * - 品牌与中文分区标题：略粗宋体（iOS Songti SC / Android serif），缺省优雅回退系统粗体；
  * - 数字字：Inter（开源 OFL，tabular-nums 等宽对齐）；
- * - 标题与正文：系统字体。
+ * - 正文与标签：系统中文黑体。
  */
-import type { TextStyle } from 'react-native';
+import { Platform, type TextStyle } from 'react-native';
+
+const serifFamily = Platform?.OS === 'ios' ? 'Songti SC' : Platform?.OS === 'android' ? 'serif' : undefined;
 
 export const fontFamily = {
-  display: undefined as string | undefined,
+  display: serifFamily,
   /** 与 @expo-google-fonts/inter 的 useFonts 键名一致 */
   numeric: 'Inter_600SemiBold',
   numericMedium: 'Inter_500Medium',
   body: undefined as string | undefined,
 } as const;
 
-type TypeStyle = Pick<TextStyle, 'fontSize' | 'lineHeight' | 'fontWeight' | 'fontFamily' | 'fontVariant'>;
+type TypeStyle = Pick<
+  TextStyle,
+  'fontSize' | 'lineHeight' | 'fontWeight' | 'fontFamily' | 'fontVariant' | 'letterSpacing'
+>;
 
 const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
 
 export const type = {
-  display: { fontSize: 32, lineHeight: 38, fontWeight: '700', fontFamily: fontFamily.display },
-  title1: { fontSize: 24, lineHeight: 30, fontWeight: '700', fontFamily: fontFamily.display },
-  title2: { fontSize: 19, lineHeight: 26, fontWeight: '600', fontFamily: fontFamily.display },
-  title3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  brand: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '900',
+    fontFamily: fontFamily.display,
+    letterSpacing: 2,
+  },
+  display: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    fontFamily: fontFamily.display,
+    letterSpacing: 0.4,
+  },
+  title1: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+    fontFamily: fontFamily.display,
+    letterSpacing: 0.4,
+  },
+  title2: {
+    fontSize: 21,
+    lineHeight: 28,
+    fontWeight: '800',
+    fontFamily: fontFamily.display,
+    letterSpacing: 0.2,
+  },
+  title3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' },
-  callout: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  callout: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   micro: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  numberXL: { fontSize: 40, lineHeight: 44, fontFamily: fontFamily.numeric, fontVariant: tabular },
-  numberL: { fontSize: 28, lineHeight: 32, fontFamily: fontFamily.numeric, fontVariant: tabular },
+  numberXL: { fontSize: 40, lineHeight: 46, fontFamily: fontFamily.numeric, fontVariant: tabular },
+  numberL: { fontSize: 28, lineHeight: 34, fontFamily: fontFamily.numeric, fontVariant: tabular },
   numberM: { fontSize: 20, lineHeight: 24, fontFamily: fontFamily.numeric, fontVariant: tabular },
   numberS: { fontSize: 15, lineHeight: 20, fontFamily: fontFamily.numericMedium, fontVariant: tabular },
 } satisfies Record<string, TypeStyle>;
 
 export type TypeVariant = keyof typeof type;
 
-/** 字体未成功注册时移除自定义字体名，让 React Native 使用系统字体。 */
+/** 字体未成功注册时仅移除自定义数字字体名，保留系统宋体与系统黑体。 */
 export function resolveTypeStyle(variant: TypeVariant, customFontsAvailable: boolean): TextStyle {
   const style: TextStyle = type[variant];
-  return !customFontsAvailable && style.fontFamily ? { ...style, fontFamily: undefined } : style;
+  const isCustomNumeric = style.fontFamily === fontFamily.numeric || style.fontFamily === fontFamily.numericMedium;
+  return !customFontsAvailable && isCustomNumeric ? { ...style, fontFamily: undefined } : style;
 }

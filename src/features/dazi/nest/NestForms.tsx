@@ -1,50 +1,52 @@
 /**
  * 搭子小窝核心表单组件：
- * - NestProfileForm：创建 / 编辑 / 本机草拟团队名称（<=12字）、猫狗、宠物名（<=8字）与代称；
- * - NestInviteView：生成一次性 24 小时邀请码、系统分享、复制与撤回；
- * - NestJoinForm：输入邀请码预览小窝信息、隐私告知与选择代称加入。
+ * - NestProfileForm：零必填建窝 / 编辑小窝（自动随机小窝名、默认小猫、宠物名，无代称字段）；
+ * - NestInviteView：仅创建者使用的邀请生成、系统分享与撤回；
+ * - NestJoinForm：预览邀请并一键加入（无代称选择，支持未登录按需登录并保留邀请码）。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 
-import { aliases } from '@/domain/dazi/contract';
-import type { Alias, Nest, NestInvite, Pet } from '@/domain/dazi/nest';
+import type { Nest, NestInvite, Pet } from '@/domain/dazi/nest';
+import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
+import { feedback } from '@/platform/feedback';
+import { WindowScene } from '@/ui/windowJournal/WindowScene';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
+import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
-import { Chip } from '@/ui/components/Chip';
-import { TextField } from '@/ui/components/TextField';
-import { RoundIconButton } from '@/ui/components/TopBar';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
+import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, space } from '@/ui/tokens';
+import { inset, radius, space, type } from '@/ui/tokens';
+import { SketchBox, SketchButton, SketchInputBox, useSketchPalette } from '@/ui/windowJournal/SketchPrimitives';
 
 import {
   PET_NAME_MAX,
   RANDOM_PET_NAMES,
   RANDOM_TEAM_NAMES,
   TEAM_NAME_MAX,
-  formatBeijingExpiry,
+  inviteShareContent,
   nestCopy,
   petSpeciesMeta,
   pickRandomChoice,
   validateNestProfile,
 } from './copy';
-import { MemberAvatar, NestPetIllustration } from './PetScene';
+import { normalizeInviteCode } from './inviteLinks';
 
 export interface NestProfileFormValue {
   name: string;
   pet: Pet;
   petName: string;
-  alias: Alias;
 }
 
 export interface NestProfileFormProps {
+  fullPage?: boolean;
   initialName?: string;
   initialPet?: Pet;
   initialPetName?: string;
-  initialAlias?: Alias;
-  showAlias?: boolean;
   submitLabel: string;
   busy?: boolean;
   disabled?: boolean;
@@ -52,12 +54,66 @@ export interface NestProfileFormProps {
   onSubmit: (value: NestProfileFormValue) => Promise<void> | void;
 }
 
+function NameField({
+  label,
+  value,
+  maxLength,
+  focused,
+  onFocusChange,
+  onChange,
+  choices,
+}: {
+  label: string;
+  value: string;
+  maxLength: number;
+  focused: boolean;
+  onFocusChange: (focused: boolean) => void;
+  onChange: (value: string) => void;
+  choices: readonly string[];
+}) {
+  const { colors } = useTheme();
+  return (
+    <View>
+      <AppText variant="caption" tone="secondary">
+        {label}
+      </AppText>
+      <View style={[styles.inputWithDice, { borderBottomColor: focused ? colors.primary : colors.hairline }]}>
+        <TextInput
+          accessibilityLabel={label}
+          onFocus={() => onFocusChange(true)}
+          onBlur={() => onFocusChange(false)}
+          value={value}
+          onChangeText={onChange}
+          returnKeyType="done"
+          maxLength={maxLength}
+          placeholder={label}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.primary}
+          style={[type.title2, styles.input, { color: colors.text, minHeight: 50 }]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'随机' + label}
+          style={({ pressed }) => [styles.dice, pressed && { opacity: 0.55 }]}
+          onPress={() => {
+            const next = pickRandomChoice(choices, value.trim());
+            if (next === value) return;
+            feedback.select();
+            onChange(next);
+          }}
+        >
+          <Icon name="dice" size={22} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export function NestProfileForm({
-  initialName = '',
+  initialName,
+  fullPage = false,
   initialPet = 'cat',
   initialPetName,
-  initialAlias = aliases[0],
-  showAlias = true,
   submitLabel,
   busy = false,
   disabled = false,
@@ -65,15 +121,20 @@ export function NestProfileForm({
   onSubmit,
 }: NestProfileFormProps) {
   const { colors } = useTheme();
-  const [name, setName] = useState(initialName);
+  const { width, height } = useWindowDimensions();
+  const [name, setName] = useState(() => initialName?.trim() || RANDOM_TEAM_NAMES[0]);
   const [pet, setPet] = useState<Pet>(initialPet);
-  const [petName, setPetName] = useState(initialPetName ?? petSpeciesMeta[initialPet].defaultName);
-  const [alias, setAlias] = useState<Alias>(initialAlias);
+  const [petName, setPetName] = useState(() => initialPetName?.trim() || petSpeciesMeta[initialPet].defaultName);
   const [error, setError] = useState<string | null>(null);
 
+  const [focusedField, setFocusedField] = useState<'petName' | 'name' | null>(null);
+  const typing = focusedField !== null;
+  const manualName = useRef(!!initialPetName);
   const selectPet = (nextPet: Pet) => {
+    if (nextPet === pet) return;
+    feedback.select();
     setPet(nextPet);
-    if (petName === petSpeciesMeta.cat.defaultName || petName === petSpeciesMeta.dog.defaultName) {
+    if (!manualName.current) {
       setPetName(petSpeciesMeta[nextPet].defaultName);
     }
   };
@@ -82,6 +143,7 @@ export function NestProfileForm({
     if (busy || disabled) return;
     const validation = validateNestProfile(name, petName);
     if (validation) {
+      feedback.error('nest-name');
       setError(validation);
       return;
     }
@@ -90,110 +152,58 @@ export function NestProfileForm({
       name: name.trim(),
       pet,
       petName: petName.trim(),
-      alias,
     });
   };
 
   return (
-    <View style={styles.formRoot}>
+    <View style={[styles.formRoot, fullPage && { flexGrow: 1, gap: 22 }]}>
       <View style={styles.fieldGroup}>
-        <AppText variant="callout" style={styles.labelStrong}>
-          团队名称
-        </AppText>
-        <View style={styles.inputWithDice}>
-          <View style={styles.flexField}>
-            <TextField
-              value={name}
-              onChangeText={(text) => {
-                setName(text);
-                if (error) setError(null);
-              }}
-              maxLength={TEAM_NAME_MAX}
-              placeholder="给小窝取个名字（最多 12 字）"
-            />
-          </View>
-          <RoundIconButton
-            icon="dice"
-            label="随机团队名称"
-            onPress={() => {
-              setName(pickRandomChoice(RANDOM_TEAM_NAMES, name.trim()));
-              if (error) setError(null);
-            }}
+        <View
+          style={{ marginHorizontal: fullPage ? -inset.page : 0, overflow: 'hidden', borderRadius: fullPage ? 0 : 12 }}
+        >
+          <WindowScene
+            kind={pet === 'cat' ? 'nest' : 'dog'}
+            interactive={false}
+            height={fullPage && !typing ? Math.round(Math.min(width * 0.62, height * 0.3, 300)) : undefined}
+            maxHeight={125}
           />
         </View>
+        <UnderlineTabs<Pet>
+          layout="equal"
+          value={pet}
+          options={[
+            { value: 'cat', label: petSpeciesMeta.cat.species },
+            { value: 'dog', label: petSpeciesMeta.dog.species },
+          ]}
+          onChange={selectPet}
+          style={styles.petTabs}
+        />
       </View>
-
-      <View style={styles.fieldGroup}>
-        <AppText variant="callout" style={styles.labelStrong}>
-          选择一起养的宠物
-        </AppText>
-        <View style={styles.petPickerRow}>
-          {(['cat', 'dog'] as const).map((kind) => {
-            const selected = pet === kind;
-            return (
-              <Pressable
-                key={kind}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={petSpeciesMeta[kind].species}
-                onPress={() => selectPet(kind)}
-                style={[
-                  styles.petOptionCard,
-                  {
-                    backgroundColor: selected ? colors.accentSofter : colors.sunken,
-                    borderColor: selected ? colors.accent : colors.hairline,
-                  },
-                ]}
-              >
-                <NestPetIllustration pet={kind} size={92} showBody />
-                <AppText variant="callout" tone={selected ? 'link' : 'primary'} style={styles.labelStrong}>
-                  {petSpeciesMeta[kind].species}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={styles.fieldGroup}>
-        <AppText variant="callout" style={styles.labelStrong}>
-          宠物名字
-        </AppText>
-        <View style={styles.inputWithDice}>
-          <View style={styles.flexField}>
-            <TextField
-              value={petName}
-              onChangeText={(text) => {
-                setPetName(text);
-                if (error) setError(null);
-              }}
-              maxLength={PET_NAME_MAX}
-              placeholder="宠物名字（最多 8 字）"
-            />
-          </View>
-          <RoundIconButton
-            icon="dice"
-            label="随机宠物名字"
-            onPress={() => {
-              setPetName(pickRandomChoice(RANDOM_PET_NAMES, petName.trim()));
-              if (error) setError(null);
-            }}
-          />
-        </View>
-      </View>
-
-      {showAlias ? (
-        <View style={styles.fieldGroup}>
-          <AppText variant="callout" style={styles.labelStrong}>
-            我在小窝里的代称
-          </AppText>
-          <View style={styles.chipWrap}>
-            {aliases.map((item) => (
-              <Chip key={item} label={item} selected={alias === item} onPress={() => setAlias(item)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
+      <NameField
+        label="宠物名字"
+        value={petName}
+        maxLength={PET_NAME_MAX}
+        choices={RANDOM_PET_NAMES}
+        focused={focusedField === 'petName'}
+        onFocusChange={(focused) => setFocusedField((prev) => (focused ? 'petName' : prev === 'petName' ? null : prev))}
+        onChange={(text) => {
+          manualName.current = true;
+          setPetName(text);
+          setError(null);
+        }}
+      />
+      <NameField
+        label="小窝名称"
+        value={name}
+        maxLength={TEAM_NAME_MAX}
+        choices={RANDOM_TEAM_NAMES}
+        focused={focusedField === 'name'}
+        onFocusChange={(focused) => setFocusedField((prev) => (focused ? 'name' : prev === 'name' ? null : prev))}
+        onChange={(text) => {
+          setName(text);
+          setError(null);
+        }}
+      />
 
       {helperText ? (
         <AppText variant="caption" tone="muted">
@@ -209,7 +219,18 @@ export function NestProfileForm({
         </View>
       ) : null}
 
-      <CandyButton label={submitLabel} loading={busy} disabled={busy || disabled} onPress={() => handleSubmit()} />
+      {!fullPage && pet !== initialPet ? (
+        <AppText variant="caption" tone="secondary">
+          保存后，所有成员都会看到新的宠物。
+        </AppText>
+      ) : null}
+      {fullPage ? <View style={{ flexGrow: 1 }} /> : null}
+      <SketchButton
+        label={submitLabel}
+        loading={busy}
+        disabled={busy || disabled}
+        onPress={() => void handleSubmit()}
+      />
     </View>
   );
 }
@@ -222,6 +243,7 @@ export interface NestInviteViewProps {
 
 export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) {
   const { colors } = useTheme();
+  const sketch = useSketchPalette();
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -238,7 +260,7 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
         setError('未获取到邀请码，请稍后重试');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '生成邀请码失败，请稍后重试');
+      setError(err instanceof Error ? err.message : '生成邀请失败，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -248,16 +270,14 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
     if (!offline) {
       void requestToken();
     }
-    // 仅在打开当前小窝邀请页且在线时生成一次新码
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nest.id]);
 
   const shareToken = async () => {
     if (!token) return;
-    const inviteLink = `bloom://dazi/join?token=${encodeURIComponent(token)}`;
     try {
       await Share.share({
-        message: `我在 Bloom「${nest.name}」小窝养了「${nest.petName}」，一起来各自打卡吧！\n点击打开加入（先预览再确认）：${inviteLink}\n若无法直接打开，请前往 Bloom → 搭子 → 输入邀请码：\n${token}`,
+        ...inviteShareContent(nest, token, Platform.OS),
       });
     } catch {
       overlay.toast('已取消分享');
@@ -271,7 +291,7 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
     try {
       await nestClient.send({ type: 'revokeInvite', nestId: nest.id });
       setToken(null);
-      overlay.toast('已撤回当前邀请码');
+      overlay.toast('已撤回当前邀请');
     } catch (err) {
       setError(err instanceof Error ? err.message : '撤回失败，请稍后重试');
     } finally {
@@ -281,17 +301,16 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
 
   return (
     <View style={styles.formRoot}>
-      <View style={[styles.previewCard, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}>
-        <NestPetIllustration pet={nest.pet} size={96} showBody />
+      <View style={styles.previewCard}>
+        <View style={{ alignSelf: 'stretch', overflow: 'hidden', borderRadius: 14 }}>
+          <WindowScene kind={nest.pet === 'dog' ? 'dog' : 'nest'} maxHeight={159} interactive={false} />
+        </View>
         <AppText variant="title2" numberOfLines={1}>
           {nest.name}
         </AppText>
-        <AppText variant="caption" tone="secondary" align="center">
-          {nest.petName} 等朋友来，一起做喜欢的事。
-        </AppText>
 
         {token ? (
-          <View style={styles.tokenBox}>
+          <SketchBox radius={14} seed={123} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.tokenBox}>
             <AppText
               variant="numberL"
               tone="link"
@@ -301,20 +320,16 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
             >
               {token}
             </AppText>
-            <AppText variant="caption" tone="secondary" align="center">
-              长按上方邀请码即可复制
+            <AppText variant="caption" tone="muted" align="center">
+              长按复制备用邀请码 · {nestCopy.inviteRuleHint}
             </AppText>
-          </View>
+          </SketchBox>
         ) : (
           <AppText variant="caption" tone="muted" align="center">
-            {offline ? '当前离线，连网后可生成新邀请码' : busy ? '正在生成邀请码…' : '暂未生成新邀请码'}
+            {offline ? '当前离线，联网后可生成邀请' : busy ? '正在生成邀请…' : '已撤回邀请'}
           </AppText>
         )}
       </View>
-
-      <AppText variant="caption" tone="muted">
-        {nestCopy.inviteRuleHint}
-      </AppText>
 
       {error ? (
         <View style={[styles.errorBanner, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
@@ -325,24 +340,26 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
       ) : null}
 
       {token ? (
-        <CandyButton label="系统分享" disabled={busy || offline} onPress={() => void shareToken()} />
+        <SketchButton label="分享给朋友" disabled={busy || offline} onPress={() => void shareToken()} />
       ) : (
-        <CandyButton
-          label={busy ? '生成中…' : '生成邀请码'}
+        <SketchButton
+          label={busy ? '生成中…' : '生成新邀请'}
           loading={busy}
           disabled={busy || offline}
           onPress={() => void requestToken()}
         />
       )}
 
-      <CandyButton
-        label="撤回当前邀请码"
-        variant="secondary"
-        disabled={busy || offline}
-        onPress={() => void revokeToken()}
-      />
+      {token ? (
+        <CandyButton
+          label="撤回邀请"
+          variant="secondary"
+          disabled={busy || offline}
+          onPress={() => void revokeToken()}
+        />
+      ) : null}
 
-      {onClose ? <CandyButton label="稍后再说" variant="text" onPress={onClose} /> : null}
+      {onClose ? <CandyButton label="关闭" variant="text" onPress={onClose} /> : null}
     </View>
   );
 }
@@ -352,6 +369,7 @@ export interface NestJoinFormProps {
   offline: boolean;
   connected: boolean;
   onJoined: (nestId: string) => void;
+  onCancel?: () => void;
 }
 
 interface PreviewMatch {
@@ -359,10 +377,12 @@ interface PreviewMatch {
   invite: NestInvite;
 }
 
-export function NestJoinForm({ initialToken = '', offline, connected, onJoined }: NestJoinFormProps) {
+export function NestJoinForm({ initialToken = '', offline, connected, onJoined, onCancel }: NestJoinFormProps) {
   const { colors } = useTheme();
-  const [token, setToken] = useState(initialToken);
-  const [alias, setAlias] = useState<Alias>(aliases[1] ?? aliases[0]);
+  const nickname = usePrefs((s) => s.nickname).trim();
+  const normalizedInitialToken = normalizeInviteCode(initialToken);
+  const [token, setToken] = useState(normalizedInitialToken);
+  const [tokenFocused, setTokenFocused] = useState(false);
   const [previewMatch, setPreviewMatch] = useState<PreviewMatch | null>(null);
   const [busyPreview, setBusyPreview] = useState(false);
   const [busyJoin, setBusyJoin] = useState(false);
@@ -370,7 +390,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
 
   const mountedRef = useRef(true);
   const previewSeqRef = useRef(0);
-  const latestInputRef = useRef(initialToken);
+  const latestInputRef = useRef(normalizedInitialToken);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -383,11 +403,17 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
     const targetToken = rawToken.trim();
     if (!targetToken || busyJoin) return;
     if (!connected) {
-      setError('请先连接搭子测试身份后再查看邀请');
+      if (nestClient.getState().accountMode) {
+        openAccountAuthSheet({
+          title: '登录后查看邀请',
+        });
+        return;
+      }
+      setError('请先登录搭子账号');
       return;
     }
     if (offline) {
-      setError('当前离线，连网后才能查看邀请内容');
+      setError('当前离线，联网后才能查看邀请');
       return;
     }
     const reqSeq = ++previewSeqRef.current;
@@ -400,7 +426,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
       }
       if (!reply.preview) {
         setPreviewMatch(null);
-        setError('未找到有效邀请，请核对邀请码');
+        setError('邀请无效，请核对邀请码');
         return;
       }
       setPreviewMatch({ token: targetToken, invite: reply.preview });
@@ -418,9 +444,10 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
   };
 
   useEffect(() => {
-    const trimmed = initialToken.trim();
-    latestInputRef.current = initialToken;
-    setToken(initialToken);
+    const normalized = normalizeInviteCode(initialToken);
+    const trimmed = normalized.trim();
+    latestInputRef.current = normalized;
+    setToken(normalized);
     if (!trimmed) {
       previewSeqRef.current += 1;
       setPreviewMatch(null);
@@ -428,9 +455,8 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
       return;
     }
     if (connected && !offline) {
-      void handlePreview(initialToken);
+      void handlePreview(normalized);
     }
-    // 路由携带邀请码进入或连接恢复后，按最新 initialToken 发起预览
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialToken, connected, offline]);
 
@@ -438,7 +464,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
     if (!previewMatch || busyJoin || busyPreview) return;
     if (previewMatch.token !== latestInputRef.current.trim()) {
       setPreviewMatch(null);
-      setError('邀请码已修改，请重新查看邀请内容');
+      setError('邀请码已修改，请重新查看');
       return;
     }
     const boundToken = previewMatch.token;
@@ -446,14 +472,19 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
     setBusyJoin(true);
     setError(null);
     try {
-      const reply = await nestClient.send({ type: 'join', token: boundToken, alias });
+      const reply = await nestClient.send({
+        type: 'join',
+        token: boundToken,
+        ...(nickname ? { nickname } : {}),
+      });
       if (!mountedRef.current) return;
       const targetId = reply.nestId;
       if (targetId) {
         overlay.toast(`欢迎加入「${boundName}」`);
+        feedback.mutateSuccess();
         onJoined(targetId);
       } else {
-        setError('加入后未返回小窝信息，请刷新后查看');
+        setError('加入后未返回小窝信息，请刷新查看');
       }
     } catch (err) {
       if (mountedRef.current) {
@@ -470,89 +501,96 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
 
   return (
     <View style={styles.formRoot}>
-      <View style={styles.fieldGroup}>
-        <AppText variant="callout" style={styles.labelStrong}>
-          邀请码
-        </AppText>
-        <TextField
-          value={token}
-          onChangeText={(text) => {
-            latestInputRef.current = text;
-            previewSeqRef.current += 1;
-            setBusyPreview(false);
-            setToken(text);
-            if (previewMatch && text.trim() !== previewMatch.token) {
-              setPreviewMatch(null);
-            }
-            if (error) setError(null);
-          }}
-          maxLength={64}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          placeholder="输入朋友发来的邀请码（区分大小写）"
-          onSubmitEditing={() => void handlePreview()}
-        />
-      </View>
-
-      {error ? (
-        <View style={[styles.errorBanner, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
-          <AppText variant="caption" tone="danger">
-            {error}
-          </AppText>
-        </View>
-      ) : null}
-
       {!activePreview ? (
-        <CandyButton
-          label={busyPreview ? '查看中…' : '查看邀请'}
-          loading={busyPreview}
-          disabled={!token.trim() || busyPreview || busyJoin || !connected || offline}
-          onPress={() => void handlePreview()}
-        />
-      ) : (
-        <View style={styles.formRoot}>
-          <View style={[styles.previewCard, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}>
-            <NestPetIllustration pet={activePreview.pet} size={96} showBody />
-            <AppText variant="title2" numberOfLines={1}>
-              {activePreview.name}
+        <>
+          <View style={styles.fieldGroup}>
+            <SpotIllustration spot="letter" size={74} />
+            <AppText variant="caption" tone="secondary">
+              邀请码
             </AppText>
-            <View style={styles.ownerRow}>
-              <MemberAvatar memberId={`owner:${activePreview.ownerAlias}`} alias={activePreview.ownerAlias} size={26} />
-              <AppText variant="callout" tone="secondary">
-                {activePreview.ownerAlias} 和 {activePreview.petName} 等你加入
+            <SketchInputBox focused={tokenFocused} seed={124}>
+              <TextInput
+                value={token}
+                onChangeText={(text) => {
+                  const normalized = normalizeInviteCode(text);
+                  latestInputRef.current = normalized;
+                  previewSeqRef.current += 1;
+                  setBusyPreview(false);
+                  setToken(normalized);
+                  if (previewMatch && normalized.trim() !== previewMatch.token) {
+                    setPreviewMatch(null);
+                  }
+                  if (error) setError(null);
+                }}
+                maxLength={8}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                spellCheck={false}
+                placeholder="输入朋友发来的邀请码"
+                placeholderTextColor={colors.textMuted}
+                selectionColor={colors.accent}
+                onFocus={() => setTokenFocused(true)}
+                onBlur={() => setTokenFocused(false)}
+                onSubmitEditing={() => void handlePreview()}
+                style={[type.callout, styles.input, { color: colors.text }]}
+              />
+            </SketchInputBox>
+          </View>
+
+          {error ? (
+            <View style={[styles.errorBanner, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
+              <AppText variant="caption" tone="danger">
+                {error}
               </AppText>
             </View>
-            <AppText variant="caption" tone="muted">
-              有效期至 {formatBeijingExpiry(activePreview.expiresAt)}
-            </AppText>
-          </View>
+          ) : null}
 
-          <AppText variant="caption" tone="secondary">
-            {nestCopy.joinDisclosure}
-          </AppText>
-
-          <View style={styles.fieldGroup}>
-            <AppText variant="callout" style={styles.labelStrong}>
-              选择我在小窝中的代称
-            </AppText>
-            <View style={styles.chipWrap}>
-              {aliases.map((item) => (
-                <Chip key={item} label={item} selected={alias === item} onPress={() => setAlias(item)} />
-              ))}
+          <SketchButton
+            label={!connected ? '登录后查看邀请' : busyPreview ? '查看中…' : '查看邀请'}
+            loading={busyPreview}
+            disabled={!token.trim() || busyPreview || busyJoin || offline}
+            onPress={() => void handlePreview()}
+          />
+        </>
+      ) : (
+        <View style={styles.formRoot}>
+          <View style={styles.previewCard}>
+            <View style={{ alignSelf: 'stretch', overflow: 'hidden', borderRadius: 14 }}>
+              <WindowScene kind={activePreview.pet === 'dog' ? 'dog' : 'nest'} maxHeight={159} interactive={false} />
             </View>
+            <AppText variant="callout" tone="secondary" align="center">
+              {activePreview.ownerAlias} 邀请你加入
+            </AppText>
+            <AppText variant="title2" numberOfLines={1} align="center">
+              {activePreview.name}
+            </AppText>
+            <AppText variant="caption" tone="muted" align="center">
+              已有 {activePreview.memberCount ?? 1} 位成员
+            </AppText>
           </View>
 
-          <CandyButton
-            label={busyJoin ? '加入中…' : `以「${alias}」的身份加入`}
+          {error ? (
+            <View style={[styles.errorBanner, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
+              <AppText variant="caption" tone="danger">
+                {error}
+              </AppText>
+            </View>
+          ) : null}
+
+          <SketchButton
+            label={busyJoin ? '加入中…' : '加入小窝'}
             loading={busyJoin}
             disabled={busyJoin || busyPreview || offline}
             onPress={() => void handleJoin()}
           />
           <CandyButton
-            label="换一个邀请码"
+            label="暂不加入"
             variant="text"
             onPress={() => {
+              if (onCancel) {
+                onCancel();
+                return;
+              }
               previewSeqRef.current += 1;
               setBusyPreview(false);
               setPreviewMatch(null);
@@ -567,31 +605,29 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined }
 
 const styles = StyleSheet.create({
   formRoot: { gap: space.md },
-  fieldGroup: { gap: space.sm },
-  labelStrong: { fontWeight: '600' },
-  inputWithDice: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  flexField: { flex: 1 },
-  petPickerRow: { flexDirection: 'row', gap: space.md },
-  petOptionCard: {
-    flex: 1,
-    borderRadius: radius.card,
-    borderWidth: 1.5,
-    paddingVertical: space.md,
-    paddingHorizontal: space.sm,
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  previewCard: {
-    borderRadius: radius.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: inset.card,
+  fieldGroup: { gap: space.xs },
+  inputWithDice: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
   },
-  tokenBox: { alignItems: 'center', gap: space.xs, marginTop: space.xs },
-  tokenText: { letterSpacing: 2 },
-  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  dice: { width: 48, height: 48, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 6 },
+  petTabs: { minHeight: 50 },
+  input: { flex: 1, padding: 0, margin: 0 },
+  previewCard: {
+    alignItems: 'center',
+    gap: space.xs + 2,
+  },
+  tokenBox: {
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xs,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    alignSelf: 'stretch',
+  },
+  tokenText: { letterSpacing: 1.5 },
   errorBanner: {
     padding: space.sm,
     borderRadius: radius.small,

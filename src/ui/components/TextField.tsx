@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
-import { haptics } from '@/platform/haptics';
+import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, type } from '@/ui/tokens';
 
@@ -24,6 +24,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'maxLengt
   /** 错误提示；每次变为新的非空值时轻摇一次 */
   error?: string | null;
   large?: boolean;
+  paper?: boolean;
 }
 
 export function TextField({
@@ -32,6 +33,7 @@ export function TextField({
   countFrom,
   error,
   large = false,
+  paper = false,
   value = '',
   onFocus,
   onBlur,
@@ -39,21 +41,21 @@ export function TextField({
 }: TextFieldProps) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const reduced = useMotionReduced();
   const shake = useSharedValue(0);
   const length = [...value].length;
   const showCount = length >= (countFrom ?? Math.floor(maxLength * 0.75));
   const nearLimit = length >= maxLength - Math.max(2, Math.floor(maxLength * 0.04));
 
   useEffect(() => {
-    if (!error) return;
-    haptics.warning();
+    if (!error || reduced) return;
     shake.value = withSequence(
       withTiming(-6, { duration: 50 }),
       withTiming(6, { duration: 50 }),
       withTiming(-4, { duration: 50 }),
       withTiming(0, { duration: 50 }),
     );
-  }, [error, shake]);
+  }, [error, shake, reduced]);
 
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 
@@ -65,6 +67,14 @@ export function TextField({
           {
             backgroundColor: colors.sunken,
             borderColor: focused ? colors.focusRing : error ? colors.danger : 'transparent',
+          },
+          paper && {
+            backgroundColor: 'transparent',
+            borderRadius: 0,
+            paddingHorizontal: 0,
+            borderWidth: 0,
+            borderBottomWidth: rest.multiline ? 0 : StyleSheet.hairlineWidth,
+            borderColor: focused ? colors.primary : colors.hairline,
           },
           shakeStyle,
         ]}
@@ -91,6 +101,7 @@ export function TextField({
             styles.input,
             { color: colors.text },
             rest.multiline && styles.multiline,
+            paper && rest.multiline && { minHeight: 116, fontSize: 18, lineHeight: 29 },
           ]}
         />
         {showCount ? (

@@ -1,49 +1,92 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'test-renderer';
 
+import type { FocusSession } from '@/domain/focus';
+import { openDayRecords } from '@/features/detail/DayRecordsSheet';
+import { openAmount } from '@/features/today/AmountSheet';
 import { TodayCard } from '@/features/today/TodayCard';
-import { blockedFeedback, checkInWithFeedback, undoDayCheckIns, undoLatestCheckIn } from '@/features/today/checkInFlow';
+import { blockedFeedback, checkInWithFeedback, undoLatestCheckIn } from '@/features/today/checkInFlow';
 import { playSound } from '@/platform/sound';
 import type { DayItem } from '@/services/queries';
-import { overlay, useOverlayStore } from '@/stores/overlayQueue';
+import { useOverlayStore } from '@/stores/overlayQueue';
 import { CandyButton } from '@/ui/components/CandyButton';
+
+const mockPush = jest.fn();
+let mockNow = 1765500000000;
+let mockSession: FocusSession | null = null;
+const mockSwipeClose = jest.fn();
 
 jest.mock('@/features/today/AmountSheet', () => ({ openAmount: jest.fn() }));
 jest.mock('@/features/detail/DayRecordsSheet', () => ({ openDayRecords: jest.fn() }));
 jest.mock('@/services/healthWaterService', () => ({ healthWaterService: { day: () => null } }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('@/services/focusService', () => ({
+  useFocusSession: (selector: (s: { session: FocusSession | null }) => unknown) => selector({ session: mockSession }),
+  focusService: {
+    elapsed: (session: FocusSession, now: number) =>
+      Math.max(0, Math.floor((now - (session.intervals[0]?.start ?? now)) / 1000)),
+  },
+}));
+jest.mock('@/platform/clock', () => ({ clock: { now: () => mockNow, today: () => '2026-12-12' } }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('react-native', () => ({
   View: 'View',
   Pressable: 'Pressable',
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: jest.fn() },
-  StyleSheet: { create: (styles: unknown) => styles },
+  useWindowDimensions: () => ({ width: 393, height: 852, fontScale: 1 }),
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+}));
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
+  __esModule: true,
+  default: ({
+    children,
+    renderRightActions,
+  }: {
+    children: ReactNode;
+    renderRightActions?: (
+      progress: { value: number },
+      translation: { value: number },
+      methods: { close: () => void },
+    ) => ReactNode;
+  }) => (
+    <>
+      {children}
+      {renderRightActions ? renderRightActions({ value: 1 }, { value: -180 }, { close: mockSwipeClose }) : null}
+    </>
+  ),
 }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: {
-    View: ({ ref, children }: { ref?: { current: unknown }; children: React.ReactNode }) => {
+    View: ({ ref, children }: { ref?: { current: unknown }; children: ReactNode }) => {
       if (ref) ref.current = { measureInWindow: (callback: (...args: number[]) => void) => callback(0, 10, 320, 80) };
       return children;
     },
   },
+  Easing: { out: () => () => 0, back: () => () => 0, quad: () => 0 },
+  useAnimatedReaction: () => {},
   useAnimatedStyle: () => ({}),
   useSharedValue: (value: number) => ({ value }),
+  withSequence: jest.fn(),
+  withTiming: jest.fn(),
 }));
-jest.mock('@/platform/haptics', () => ({ haptics: { warning: jest.fn() } }));
+jest.mock('@/platform/feedback', () => ({ feedback: { select: jest.fn(), longPressMenu: jest.fn() } }));
 jest.mock('@/platform/sound', () => ({ playSound: jest.fn() }));
-jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {}, surfaces: {} }) }));
-jest.mock('@/ui/motion', () => ({ useMotionReduced: () => true }));
+jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {}, surfaces: {}, scheme: 'light' }) }));
+jest.mock('@/ui/motion', () => ({ useMotionReduced: () => true, timing: { press: {}, release: {} } }));
 jest.mock('@/ui/motion/pressTrace', () => ({ samplePress: jest.fn() }));
 jest.mock('@/ui/components/AppText', () => ({ AppText: 'AppText' }));
-jest.mock('@/ui/components/BloomButton', () => ({ BloomButton: 'BloomButton' }));
-jest.mock('@/ui/components/RippleFill', () => ({ RippleFill: 'RippleFill' }));
-jest.mock('@/ui/components/ProjectBadge', () => ({ ProjectBadge: 'Badge', projectColorOf: () => ({}) }));
+jest.mock('@/ui/components/ProjectBadge', () => ({ projectColorOf: () => ({ base: '#405B3F' }) }));
+jest.mock('@/ui/icons/Icon', () => ({ Icon: 'Icon' }));
+jest.mock('@/ui/windowJournal/SpotIllustration', () => ({ SpotIllustration: 'SpotIllustration' }));
+jest.mock('@/ui/windowJournal/PoppyMark', () => ({ PoppyMark: 'PoppyMark' }));
+jest.mock('@/ui/windowJournal/NavIcons', () => ({ JournalIcon: 'JournalIcon' }));
 jest.mock('@/features/today/checkInFlow', () => ({
   blockedFeedback: jest.fn(),
   checkInWithFeedback: jest.fn(),
   undoDayCheckIns: jest.fn(),
   undoLatestCheckIn: jest.fn(),
+  editLatestNote: jest.fn(),
 }));
 
 const today = '2026-12-12';
@@ -52,11 +95,14 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNow = 1765500000000;
+  mockSession = null;
   useOverlayStore.setState({ sheets: [], toast: null, menu: null });
   root = createRoot();
 });
 
 afterEach(async () => {
+  jest.useRealTimers();
   await act(async () => root.unmount());
 });
 
@@ -64,63 +110,94 @@ function buttons() {
   return root.container.queryAll((node) => node.type === 'Pressable').map((node) => node.props);
 }
 
-async function card(count: number, target: number | null, date = today, onOpenDetail?: () => void) {
+async function card(
+  count: number,
+  target: number | null,
+  date = today,
+  onOpenDetail?: () => void,
+  measure?: { mode: 'amount' | 'duration'; precision: 0 | 1 | 2; quick?: number },
+) {
   const item = {
-    project,
-    state: { count, target, dayCompleted: count === target, tapAction: count === target ? 'menu' : 'checkIn' },
+    project: measure ? { ...project, unit: measure.mode === 'duration' ? '分钟' : '毫升' } : project,
+    state: {
+      count,
+      target,
+      dayCompleted: target !== null && count >= target,
+      bloomed: target !== null && count >= target,
+      tapAction: target !== null && count >= target ? 'menu' : 'checkIn',
+      rule: { kind: 'daily', timesPerDay: target ?? 1, ...(measure ? { measure } : {}) },
+    },
     lastCheckedAt: count ? Date.parse('2026-12-12T10:00:00+08:00') : null,
   } as DayItem;
   await act(async () => root.render(<TodayCard item={item} date={date} today={today} onOpenDetail={onOpenDetail} />));
   return buttons()[0];
 }
 
-test('标题显示所选日的打卡次数，完成、撤销和切换日期时同步更新', async () => {
-  const labels = () => root.container.queryAll((node) => node.type === 'AppText').map((node) => node.props.children);
+test('展示手绘物件、进度文案与右侧动作胶囊，达标后换橙花达标', async () => {
+  const rowLabels = () =>
+    root.container
+      .queryAll((node) => node.type === 'AppText')
+      .map((node) => node.props.children)
+      .slice(0, 3);
   await card(14, 15);
-  expect(labels()).toEqual(['喝水', '×14', '还差 1 杯']);
-  const complete = await card(15, 15);
-  expect(labels()).toEqual(['喝水', '×15', expect.stringMatching(/^已完成 /)]);
-  expect(complete.accessibilityLabel).toContain('当天已打卡 15 次');
-  await card(14, 15);
-  expect(labels()).toContain('×14');
-  await card(4, null, '2026-12-11');
-  expect(labels()).toContain('×4');
-  await card(0, 15);
-  expect(labels()).toEqual(['喝水', '今天 0/15 杯']);
+  expect(rowLabels()).toEqual(['喝水', '14 / 15 杯', '+ 1']);
+  await card(15, 15);
+  expect(rowLabels()).toEqual(['喝水', '15 / 15 杯', '达标']);
+  await card(0, 1);
+  expect(rowLabels()).toEqual(['喝水', '每天 1 次', '打卡']);
   await card(1, 1);
-  expect(labels()).toEqual(['喝水', expect.stringMatching(/^已完成 /)]);
+  expect(rowLabels()).toEqual(['喝水', '每天 1 次', '达标']);
 });
 
-test('今日整卡点击逐次打卡，单次完成后直接撤销，长按不再打卡', async () => {
+test('取消长按弹窗，改为左滑在右侧展示三个快捷按钮（改数值/明细、撤销、详情）', async () => {
   (await card(0, 1)).onPress();
   (await card(1, 3)).onPress();
   expect(checkInWithFeedback).toHaveBeenCalledTimes(2);
-  const complete = await card(1, 1);
-  complete.onLongPress();
-  expect(useOverlayStore.getState().menu?.items.map(({ label }) => label)).toEqual(['撤销一次', '查看详情']);
-  expect(undoLatestCheckIn).not.toHaveBeenCalled();
-  complete.onPress();
+
+  const amountRow = await card(2000, 2000, today, undefined, { mode: 'amount', precision: 0, quick: 250 });
+  expect(amountRow.onLongPress).toBeUndefined();
+  const swipeButtons = buttons().slice(1);
+  expect(swipeButtons.map((b) => b.accessibilityLabel)).toEqual(['改数值', '撤销', '详情']);
+
+  swipeButtons[0].onPress();
+  expect(mockSwipeClose).toHaveBeenCalledTimes(1);
+  expect(openAmount).toHaveBeenCalledTimes(1);
+
+  swipeButtons[1].onPress();
   expect(undoLatestCheckIn).toHaveBeenCalledWith(project.id, today);
-  expect(useOverlayStore.getState().sheets).toHaveLength(0);
+
+  swipeButtons[2].onPress();
+  expect(mockPush).toHaveBeenCalledWith('/project/water');
+
+  amountRow.onPress();
+  expect(openDayRecords).toHaveBeenCalledWith(project.id, today);
 });
 
-test.each(['撤销一次', '撤销全部', '取消'])('多次完成后显示三项，%s 只处理一次', async (choice) => {
-  overlay.toast('已打卡');
-  (await card(3, 3)).onPress();
-  expect(useOverlayStore.getState().toast).toBeNull();
-  const close = jest.fn();
-  await act(async () => root.render(useOverlayStore.getState().sheets[0].render(close)));
-  expect(buttons().map((button) => button.accessibilityLabel)).toEqual(['撤销一次', '撤销全部', '取消']);
-  const button = buttons().find((entry) => entry.accessibilityLabel === choice)!;
-  button.onPress();
-  button.onPress();
-  expect(close).toHaveBeenCalledTimes(1);
-  expect(undoDayCheckIns).toHaveBeenCalledTimes(choice === '撤销全部' ? 1 : 0);
-  expect(undoLatestCheckIn).toHaveBeenCalledTimes(choice === '撤销一次' ? 1 : 0);
-  expect(playSound).not.toHaveBeenCalled();
+test('专注运行中时，首页胶囊倒计时每秒实时与专注页同步递减', async () => {
+  jest.useFakeTimers();
+  mockSession = {
+    id: 'focus-1',
+    projectId: project.id,
+    mode: 'timer',
+    target: 25 * 60,
+    cutoff: 0,
+    timezone: 'Asia/Shanghai',
+    intervals: [{ start: mockNow, end: null }],
+    status: 'running',
+  };
+  await card(0, 30 * 60, today, undefined, { mode: 'duration', precision: 0 });
+  const textValues = () =>
+    root.container.queryAll((node) => node.type === 'AppText').map((node) => node.props.children);
+  expect(textValues()).toContain('25:00');
+
+  mockNow += 15 * 1000;
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(textValues()).toContain('24:45');
 });
 
-test('未来日只提示，统计页卡片进入详情，过去日期允许补卡', async () => {
+test('未来日只提示，详情模式进入详情，过去日期允许补卡', async () => {
   (await card(0, 1, '2026-12-13')).onPress();
   expect(blockedFeedback).toHaveBeenCalledWith('future');
   const detail = jest.fn();
@@ -131,7 +208,7 @@ test('未来日只提示，统计页卡片进入详情，过去日期允许补�
   expect(checkInWithFeedback).toHaveBeenCalledWith(project, '2026-12-11', expect.any(Function));
 });
 
-test('仅可用的主按钮播放主音，次按钮、禁用与加载中不响', async () => {
+test('常规主次按钮默认保持安静，不播放按钮点击音', async () => {
   const action = jest.fn();
   await act(async () =>
     root.render(
@@ -145,6 +222,5 @@ test('仅可用的主按钮播放主音，次按钮、禁用与加载中不响',
   );
   buttons().forEach((button) => button.onPress());
   expect(action).toHaveBeenCalledTimes(2);
-  expect(playSound).toHaveBeenCalledTimes(1);
-  expect(playSound).toHaveBeenCalledWith('primary');
+  expect(playSound).not.toHaveBeenCalled();
 });

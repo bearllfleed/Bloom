@@ -22,14 +22,39 @@ export interface ScheduledNotice {
 }
 
 const CHANNEL = 'next-reminders';
+const foregroundHandledFocusSessions = new Set<string>();
+let activeForegroundFocusSessionId: string | null = null;
+
+export function setActiveFocusNotificationSession(sessionId: string | null): void {
+  activeForegroundFocusSessionId = sessionId;
+}
+
+export function markForegroundFocusHandled(sessionId: string): void {
+  foregroundHandledFocusSessions.add(sessionId);
+}
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const data = notification.request.content.data as Record<string, unknown> | undefined;
+    if (data?.kind === 'focus') {
+      const sid = typeof data.sessionId === 'string' ? data.sessionId : null;
+      // 前台自然到点由应用内灯息短音与完成触感承接，抑制重复的系统前台横幅与通知声
+      if (!sid || sid === activeForegroundFocusSessionId || foregroundHandledFocusSessions.has(sid)) {
+        return {
+          shouldShowBanner: false,
+          shouldShowList: false,
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+        };
+      }
+    }
+    return {
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 let prepared = false;
@@ -42,7 +67,6 @@ export const notifications = {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: '打卡提醒',
         importance: AndroidImportance.HIGH,
-        sound: 'default',
         vibrationPattern: [0, 180, 80, 180],
       });
     }
@@ -107,7 +131,7 @@ export const notifications = {
     }
   },
 
-  async focusEnd(at: number | null, projectId?: string) {
+  async focusEnd(at: number | null, projectId?: string, sessionId?: string) {
     const id = 'next:focus:done';
     await Notifications.cancelScheduledNotificationAsync(id);
     if (at === null || at <= clock.systemNow() || (await this.permission()) !== 'granted') return;
@@ -116,8 +140,8 @@ export const notifications = {
       identifier: id,
       content: {
         title: '专注完成',
-        body: '打开 Bloom 查看这次专注。',
-        data: { kind: 'focus', projectId: projectId ?? null },
+        body: '打开日芽查看这次专注。',
+        data: { kind: 'focus', projectId: projectId ?? null, sessionId: sessionId ?? null },
         sound: 'default',
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
@@ -133,10 +157,14 @@ export const notifications = {
   },
 
   onResponse(listener: (data: Record<string, unknown>) => void): () => void {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const handle = (response: Notifications.NotificationResponse) => {
       const data = response.notification.request.content.data;
+      if (data?.kind === 'dazi') Notifications.clearLastNotificationResponse();
       listener((data ?? {}) as Record<string, unknown>);
-    });
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    const initial = Notifications.getLastNotificationResponse();
+    if (initial?.notification.request.content.data?.kind === 'dazi') handle(initial);
     return () => sub.remove();
   },
 };

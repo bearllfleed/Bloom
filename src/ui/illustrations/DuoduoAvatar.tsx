@@ -1,35 +1,29 @@
-/**
- * 圆形用户头像：柔和主题底 + 极简伴侣形象（8 种配饰之一）。
- */
-import { StyleSheet, View } from 'react-native';
+import { Image, type ImageSourcePropType } from 'react-native';
 
-import { useTheme } from '@/ui/theme/ThemeProvider';
+import { PET_SPRITES, SPOT_OBJECTS } from '@/ui/windowJournal/assets';
 
-import { DUODUO_AVATARS, Duoduo, type DuoduoAccessory, type DuoduoMood } from './Duoduo';
+import type { DuoduoAccessory } from './Duoduo';
 
-export function isAvatarId(id: string): id is DuoduoAccessory {
-  return DUODUO_AVATARS.some((a) => a.id === id);
-}
+// 沿用旧头像的存储 ID，让已选头像和导入的备份都能直接显示对应插画。
+export const PROFILE_AVATARS = [
+  { id: 'plain', name: '窗台橙花', source: SPOT_OBJECTS.pot },
+  { id: 'strawHat', name: '小花猫', source: PET_SPRITES.cat.happy },
+  { id: 'headband', name: '运动鞋', source: SPOT_OBJECTS.sneaker },
+  { id: 'headphones', name: '耳机', source: SPOT_OBJECTS.headphones },
+  { id: 'glasses', name: '红皮书', source: SPOT_OBJECTS.book },
+  { id: 'flower', name: '微光星', source: SPOT_OBJECTS.star },
+  { id: 'scarf', name: '小牧犬', source: PET_SPRITES.dog.happy },
+  { id: 'gradCap', name: '学士帽', source: SPOT_OBJECTS.graduate },
+] as const satisfies readonly { id: DuoduoAccessory; name: string; source: ImageSourcePropType }[];
 
-export function DuoduoAvatar({
-  avatarId,
-  size = 56,
-  mood = 'happy',
-}: {
-  avatarId: string;
-  size?: number;
-  mood?: DuoduoMood;
-}) {
-  const { colors } = useTheme();
+export function DuoduoAvatar({ avatarId, size = 56 }: { avatarId: string; size?: number }) {
+  const avatar = PROFILE_AVATARS.find((item) => item.id === avatarId) ?? PROFILE_AVATARS[0];
   return (
-    <View
-      style={[styles.root, { width: size, height: size, borderRadius: size / 2, backgroundColor: colors.accentSoft }]}
-    >
-      <Duoduo size={size} mood={mood} accessory={isAvatarId(avatarId) ? avatarId : 'plain'} crop="head" />
-    </View>
+    <Image
+      source={avatar.source}
+      resizeMode="contain"
+      accessibilityIgnoresInvertColors
+      style={{ width: size, height: size }}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  root: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-});

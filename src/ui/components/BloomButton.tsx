@@ -19,7 +19,6 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from './AppText';
-import { haptics } from '@/platform/haptics';
 import { curves, timing, useMotionReduced } from '@/ui/motion';
 import { samplePress } from '@/ui/motion/pressTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -183,7 +182,6 @@ export function BloomButton({
     }
 
     if (!before.completed && completed) {
-      haptics.light();
       if (reduced) {
         fill.value = withTiming(1, { duration: duration.reduced });
         return;
@@ -200,15 +198,11 @@ export function BloomButton({
     } else if (before.completed && !completed) {
       burst.value = 0;
       setSparkling(false);
-      haptics.soft();
       fill.value = withTiming(0, { duration: reduced ? duration.reduced : 180, easing: curves.exit });
     } else if (!completed && done > before.done) {
-      haptics.selection();
       if (!reduced) {
         press.value = withSequence(withTiming(1.04, timing.press), withTiming(1, timing.release));
       }
-    } else if (!completed && done < before.done) {
-      haptics.soft();
     }
   }, [burst, completed, contextKey, done, fill, press, reduced]);
 
@@ -229,7 +223,6 @@ export function BloomButton({
 
   const handlePress = () => {
     if (disabled) {
-      haptics.warning();
       shake.value = reduced
         ? 0
         : withSequence(

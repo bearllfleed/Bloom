@@ -393,7 +393,7 @@ describe('搭子事件监听、前后台、授权变更与偏好/提醒替换', 
     const transformed = daziReminderTransform.apply(baseNotices);
     expect(transformed).toHaveLength(baseNotices.length);
     expect(transformed[0].title).toBe('跑步');
-    expect(transformed[1].title).toBe('Bloom');
+    expect(transformed[1].title).toBe('日芽');
     expect(transformed[1].body).toBe('有空的话，给自己留几分钟。');
     expect(transformed[2].title).toBe('跑步');
     expect(transformed[3].title).toBe('早睡');
@@ -403,7 +403,7 @@ describe('搭子事件监听、前后台、授权变更与偏好/提醒替换', 
     expect(client.getState().local.t1?.resting).toBe(true);
     const rested = daziReminderTransform.apply(baseNotices);
     expect(rested[1].title).toBe('跑步');
-    expect(rested[3].title).toBe('Bloom');
+    expect(rested[3].title).toBe('日芽');
   });
 
   it('各自 100%、共同目标达标、挑战未开始/超结束日/已过期状态均保留原个人提醒', async () => {
@@ -542,10 +542,10 @@ describe('搭子事件监听、前后台、授权变更与偏好/提醒替换', 
 
     const out = daziReminderTransform.apply(notices);
     expect(out[0].title).toBe('散步');
-    expect(out[1].title).toBe('Bloom');
+    expect(out[1].title).toBe('日芽');
     expect(out[2].title).toBe('游泳');
     expect(out[3].title).toBe('阅读挑战');
-    expect(out[4].title).toBe('Bloom');
+    expect(out[4].title).toBe('日芽');
     expect(out[5].title).toBe('阅读挑战');
 
     // 时间推进到挑战已结束后（即使服务端快照仍缓存为 phase='active'），过期挑战也不得换文案

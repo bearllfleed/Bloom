@@ -7,12 +7,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset } from '@/ui/tokens';
 
 import { AppText, type TextTone } from './AppText';
 
 export interface ListRowProps {
   icon?: UiIconName;
+  leading?: ReactNode;
+  detail?: string;
   label: string;
   value?: string;
   valueTone?: TextTone;
@@ -29,6 +30,8 @@ export interface ListRowProps {
 
 export function ListRow({
   icon,
+  leading,
+  detail,
   label,
   value,
   valueTone = 'secondary',
@@ -46,10 +49,18 @@ export function ListRow({
       style={[styles.row, showDivider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline }]}
     >
       <View style={styles.main}>
+        {leading}
         {icon ? <Icon name={icon} size={22} color={disabled ? colors.textMuted : colors.text} /> : null}
-        <AppText variant="body" tone={disabled ? 'muted' : 'primary'} style={!value && styles.label} numberOfLines={1}>
-          {label}
-        </AppText>
+        <View style={!value ? styles.label : { flexShrink: 1 }}>
+          <AppText variant={detail ? 'title3' : 'body'} tone={disabled ? 'muted' : 'primary'} numberOfLines={2}>
+            {label}
+          </AppText>
+          {detail ? (
+            <AppText variant="caption" tone="secondary" style={{ marginTop: 4 }}>
+              {detail}
+            </AppText>
+          ) : null}
+        </View>
         {value ? (
           <AppText variant="callout" tone={disabled ? 'muted' : valueTone} numberOfLines={1} style={styles.value}>
             {value}
@@ -75,6 +86,7 @@ export function ListRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ? `${label}，${value}` : label}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
@@ -84,7 +96,7 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: inset.card, paddingVertical: 14, minHeight: 52, justifyContent: 'center' },
+  row: { paddingVertical: 14, minHeight: 56, justifyContent: 'center' },
   main: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   label: { flex: 1 },
   value: { flex: 1, textAlign: 'right' },

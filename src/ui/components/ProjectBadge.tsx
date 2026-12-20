@@ -3,14 +3,14 @@
  */
 import { validColor, customColor } from '@/ui/tokens/customColor';
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { ProjectIcon } from '@/ui/icons/ProjectIcon';
-import { useTheme } from '@/ui/theme/ThemeProvider';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { projectColors, type ProjectColorId } from '@/ui/tokens';
 
 export interface ProjectBadgeProps {
   iconId: string;
+  name?: string;
   colorId: string;
   size?: number;
   mono?: boolean;
@@ -21,22 +21,10 @@ export function projectColorOf(colorId: string) {
   return projectColors[(colorId in projectColors ? colorId : 'strawberry') as ProjectColorId];
 }
 
-export const ProjectBadge = memo(function ProjectBadge({
-  iconId,
-  colorId,
-  size = 48,
-  mono = false,
-}: ProjectBadgeProps) {
-  const { scheme, colors } = useTheme();
-  const color = projectColorOf(colorId);
-  const background = mono ? colors.weak : scheme === 'dark' ? `${color.base}33` : color.tint;
+export const ProjectBadge = memo(function ProjectBadge({ iconId, name, size = 48, mono = false }: ProjectBadgeProps) {
   return (
-    <View style={[styles.root, { width: size, height: size, borderRadius: size / 2, backgroundColor: background }]}>
-      <ProjectIcon id={iconId} size={Math.round(size * 0.86)} mono={mono} />
+    <View style={{ opacity: mono ? 0.6 : 1 }}>
+      <SpotIllustration name={name} iconId={iconId} size={size} />
     </View>
   );
-});
-
-const styles = StyleSheet.create({
-  root: { alignItems: 'center', justifyContent: 'center' },
 });

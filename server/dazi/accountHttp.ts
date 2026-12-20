@@ -1,3 +1,5 @@
+import { accountNestRequest } from './accountNest';
+import { dispatchPush, installInbox, pushAvailable } from './nestPush';
 import { mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,7 +19,9 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 
 export type AccountServerOptions = {
   dbPath: string;
+  disablePushWorker?: boolean;
   host?: string;
+  allowLan?: boolean;
   port?: number;
   clock?: () => number;
   secret: string;
@@ -35,10 +39,20 @@ export type RunningAccountServer = {
   close: () => Promise<void>;
 };
 
-export function assertLoopbackHost(host: string): void {
-  if (!LOOPBACK_HOSTS.has(host)) {
-    throw new Error('仅支持监听本机回环地址（127.0.0.1 / ::1 / localhost），禁止暴露公网服务');
-  }
+function isPrivateIpv4Host(host: string): boolean {
+  const parts = host.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) return false;
+  return (
+    parts[0] === 10 ||
+    (parts[0] === 172 && parts[1]! >= 16 && parts[1]! <= 31) ||
+    (parts[0] === 192 && parts[1] === 168)
+  );
+}
+
+export function assertLoopbackHost(host: string, allowLan = false): void {
+  if (LOOPBACK_HOSTS.has(host)) return;
+  if (allowLan && isPrivateIpv4Host(host)) return;
+  throw new Error('仅支持监听本机回环地址（127.0.0.1 / ::1 / localhost），禁止暴露公网服务');
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -123,7 +137,7 @@ async function handleAccountHttpRequest(
   }
 
   // 严格环境隔离：绝不挂载 /v1/dazi、/v2/dazi 或任何测试读码路由
-  if (pathname !== '/v3/account' && pathname !== '/v3/dazi') {
+  if (pathname !== '/v3/account' && pathname !== '/v3/dazi' && pathname !== '/v3/nests') {
     sendJson(res, 404, { ok: false, code: 'NOT_FOUND', error: '接口路径不存在' });
     return;
   }
@@ -175,6 +189,15 @@ async function handleAccountHttpRequest(
     return;
   }
 
+  if (pathname === '/v3/nests') {
+    try {
+      const result = accountNestRequest(params, req.headers.authorization, parsedBody);
+      sendJson(res, result.status, result.body);
+    } catch {
+      sendJson(res, 500, { ok: false, error: '小窝服务暂时不可用，请稍后重试' });
+    }
+    return;
+  }
   const validated = validateRecoveryRequestBody(parsedBody);
   if (!validated.ok) {
     sendJson(res, validated.status, buildM1ErrorResponse(validated.code, validated.error, validated.details));
@@ -242,7 +265,7 @@ async function handleAccountHttpRequest(
 
 export async function startAccountServer(options: AccountServerOptions): Promise<RunningAccountServer> {
   const host = options.host ?? '127.0.0.1';
-  assertLoopbackHost(host);
+  assertLoopbackHost(host, options.allowLan === true);
 
   const port = options.port ?? 0;
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -271,6 +294,7 @@ export async function startAccountServer(options: AccountServerOptions): Promise
       deliverCode: options.deliverCode,
     });
     nestService = new NestService(db, clock);
+    installInbox(db);
   } catch (err) {
     db.close();
     throw err;
@@ -303,6 +327,19 @@ export async function startAccountServer(options: AccountServerOptions): Promise
     throw err;
   }
 
+  let pending: Promise<void> | undefined;
+  const worker =
+    !options.disablePushWorker && pushAvailable()
+      ? setInterval(() => {
+          if (!pending)
+            pending = dispatchPush(db, clock())
+              .catch(() => console.warn('小窝通知暂时无法处理'))
+              .finally(() => {
+                pending = undefined;
+              });
+        }, 1000)
+      : undefined;
+  worker?.unref();
   const addr = server.address() as AddressInfo;
   const boundHost = addr.family === 'IPv6' ? `[${addr.address}]` : addr.address;
   const url = `http://${boundHost}:${addr.port}`;
@@ -316,6 +353,8 @@ export async function startAccountServer(options: AccountServerOptions): Promise
     port: addr.port,
     url,
     async close() {
+      clearInterval(worker);
+      await pending;
       await new Promise<void>((resolve, reject) => {
         server.close((err) => {
           if (err) reject(err);

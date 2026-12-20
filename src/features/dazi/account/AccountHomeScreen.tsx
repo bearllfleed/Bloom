@@ -1,8 +1,4 @@
-/**
- * 搭子账号与找回小窝主屏幕（/dazi/account）：
- * - 挂载即幂等调用 accountClient.restore()；
- * - 未登录只展示邮箱验证卡（避免重复说明堆叠），已登录展示一处简短只读说明、原小窝列表与设备入口。
- */
+/** 搭子账号页。登录后小窝和分享项目会自动切换到当前手机同步。 */
 import { type Href, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -20,19 +16,19 @@ import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
 import { Icon } from '@/ui/icons/Icon';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, space } from '@/ui/tokens';
 
 import { AccountAuthCard } from './AccountAuthCard';
-import { accountCopy, formatOverviewDeviceRole } from './copy';
+import { accountCopy } from './copy';
 import { accountClient, useAccountState } from './useAccountClient';
 
 export interface AccountHomeScreenProps {
   from?: string;
 }
 
-function ReadOnlyNestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }) {
+function NestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }) {
   const { colors } = useTheme();
   const days = companionDaysOf(nest.createdAt, clock.now());
   const stage = stageSummaryOf(nest.footprints);
@@ -42,8 +38,8 @@ function ReadOnlyNestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () =
   return (
     <StickerCard
       onPress={onPress}
-      accessibilityLabel={`查看原小窝 ${nest.name}，${nest.members.length} 名成员，${nest.footprints} 枚脚印，只读`}
-      accessibilityHint="进入小窝详情，查看成员、宠物、脚印、互动和进度"
+      accessibilityLabel={`进入小窝 ${nest.name}，${nest.members.length} 名成员，${nest.footprints} 枚脚印`}
+      accessibilityHint="进入小窝查看成员、宠物、脚印、互动和进度"
     >
       <View style={styles.nestCard}>
         <View style={styles.nestTopRow}>
@@ -53,11 +49,6 @@ function ReadOnlyNestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () =
               <AppText variant="title3" numberOfLines={1} style={styles.nestName}>
                 {nest.name}
               </AppText>
-              <View style={[styles.pill, { backgroundColor: colors.accentSofter }]}>
-                <AppText variant="caption" tone="link">
-                  只读
-                </AppText>
-              </View>
             </View>
             <AppText variant="caption" tone="secondary" numberOfLines={2}>
               宠物 {nest.petName} · 陪伴第 {days} 天 · {stage.name}
@@ -184,7 +175,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
               <StickerCard>
                 <View style={styles.stack}>
                   <View style={styles.centerMini}>
-                    <Duoduo size={96} mood="happy" />
+                    <SpotIllustration spot="letter" size={96} />
                   </View>
                   <AppText variant="title3" align="center">
                     {accountCopy.unconfiguredTitle}
@@ -270,29 +261,20 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       </View>
                       <View style={[styles.pill, { backgroundColor: colors.accentSofter }]}>
                         <AppText variant="caption" tone="link">
-                          {state.overview?.deviceRole === 'sync_owner' ? '同步设备' : '只读'}
+                          已登录
                         </AppText>
                       </View>
                     </View>
 
                     <AppText variant="caption" tone="secondary">
-                      设备状态：{state.overview ? formatOverviewDeviceRole(state.overview.deviceRole) : '仅查看'}
-                    </AppText>
-                    <AppText variant="caption" tone="muted">
-                      {state.overview?.deviceRole === 'sync_owner'
-                        ? '仅更新你已确认的项目。可在恢复中心管理分享。'
-                        : accountCopy.readOnlyShortNote}
+                      登录后，小窝与分享项目会自动在当前手机继续同步。
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {accountCopy.separationNote}
                     </AppText>
 
-                    {state.overview?.grants.length ? (
-                      <CandyButton
-                        label="恢复中心 · 管理项目同步"
-                        size="md"
-                        onPress={() => router.push('/dazi/recovery' as Href)}
-                      />
+                    {state.overview?.epoch !== undefined ? (
+                      <CandyButton label="进入搭子小窝" onPress={() => router.navigate('/dazi')} />
                     ) : null}
                     <View style={compactButtons ? styles.actionStack : styles.actionRow}>
                       <CandyButton
@@ -317,7 +299,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                 {!state.overview ? (
                   <StickerCard>
                     <View style={styles.centerBox}>
-                      <Duoduo size={88} mood="puzzled" />
+                      <SpotIllustration spot="letter" size={88} />
                       <AppText variant="title3" align="center">
                         {accountCopy.overviewMissingTitle}
                       </AppText>
@@ -335,7 +317,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                 ) : state.overview.nests.length === 0 ? (
                   <StickerCard>
                     <View style={styles.centerBox}>
-                      <Duoduo size={96} mood="happy" />
+                      <SpotIllustration spot="letter" size={96} />
                       <AppText variant="title3" align="center">
                         {accountCopy.emptyNestsTitle}
                       </AppText>
@@ -355,7 +337,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                   <View style={styles.nestsSection}>
                     <View style={styles.sectionHeader}>
                       <AppText variant="title3" accessibilityRole="header">
-                        找回的小窝（{state.overview.nests.length}）
+                        我的小窝（{state.overview.nests.length}）
                       </AppText>
                       <CandyButton
                         label="刷新"
@@ -366,12 +348,12 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       />
                     </View>
                     {state.overview.nests.map((nest) => (
-                      <ReadOnlyNestCard
+                      <NestCard
                         key={nest.id}
                         nest={nest}
                         onPress={() =>
                           router.push({
-                            pathname: '/dazi/recovery-nest/[id]',
+                            pathname: '/dazi/[id]',
                             params: { id: nest.id },
                           } as unknown as Href)
                         }

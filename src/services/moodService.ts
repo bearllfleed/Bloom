@@ -105,6 +105,13 @@ export const moodService = {
   reviewRows(from: string, to: string) {
     return moodRepo.reviewRows(from, to);
   },
+  recent(today: LocalDate) {
+    // 同一天至多一篇，只加载今天和最近七篇所需的照片与关联项目。
+    const rows = moodRepo.recentThrough(today, 8);
+    const todayMood = rows[0]?.date === today ? rows[0] : null;
+    return { todayMood, recent: todayMood ? rows.slice(1) : rows.slice(0, 7) };
+  },
+
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
     return moodRepo.list(filter);
   },

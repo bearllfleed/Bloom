@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { space } from '@/ui/tokens';
 
 import { AppText } from './AppText';
+import { CountUpText } from './CountUpText';
 import { RollingNumber } from './RollingNumber';
 
 export interface StatTileProps {
@@ -13,16 +14,23 @@ export interface StatTileProps {
   value: number;
   unit?: string;
   size?: 'L' | 'M';
+  /** 传入后，首次出现时数字从 0 滚入（同一次运行内只播一次），之后数值变化短促过渡 */
+  countUpKey?: string;
 }
 
-export function StatTile({ label, value, unit, size = 'L' }: StatTileProps) {
+export function StatTile({ label, value, unit, size = 'L', countUpKey }: StatTileProps) {
+  const variant = size === 'L' ? 'numberL' : 'numberM';
   return (
     <View style={styles.root} accessible accessibilityLabel={`${label} ${value}${unit ?? ''}`}>
       <AppText variant="caption" tone="secondary">
         {label}
       </AppText>
       <View style={styles.valueRow}>
-        <RollingNumber value={value} variant={size === 'L' ? 'numberL' : 'numberM'} />
+        {countUpKey ? (
+          <CountUpText value={value} variant={variant} playKey={countUpKey} />
+        ) : (
+          <RollingNumber value={value} variant={variant} />
+        )}
         {unit ? (
           <AppText variant="caption" tone="secondary" style={styles.unit}>
             {unit}

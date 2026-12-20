@@ -1,188 +1,234 @@
 /**
- * 成就馆（第 3 期 3-5）：收集进度、里程碑进度条、最近获得、筛选与 12 个系列的三列虚拟化网格。
- * 徽章走纯静态渲染路径，网格行与头部 memo 化，切换筛选不重建无关节点。
+ * 成就图鉴（docs/window-journal/collection.jpg 中图 & interaction.md 6）：
+ * - 顶栏：宋体「成就图鉴」 + 右上「已收集 X / Y」；
+ * - 下划线筛选：全部 / 已收集 / 待收集；
+ * - 双列方形纪念画（大字号窄屏自动变一列），标题和日期放在画外；
+ * - 首辑四幅手绘水粉画置顶展示（写给自己、首次完成、迈出起点、满月徽章），其余成就同画幅统一装裱；
+ * - 普通未获得显示淡彩与条件，隐藏成就使用神秘封套，不泄露条件；
+ * - 点击打开全屏液态玻璃单幅浏览，关闭还原原滚动位置和筛选。
  */
 import { useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Image, Pressable, StyleSheet, View, useWindowDimensions, type FlatList } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Metrics } from '@/domain/achievement';
-import { ACHIEVEMENTS, type AchievementDef, type SeriesDef } from '@/domain/achievement/catalog';
+import { ACHIEVEMENTS, type AchievementDef } from '@/domain/achievement/catalog';
 import {
   badgeDisplayName,
   badgeGalleryHint,
   galleryCounts,
-  seriesGroups,
-  seriesProgress,
   type GalleryFilter,
 } from '@/domain/achievement/presentation';
+import { formatMonthDay, localDateFromTimestamp } from '@/domain/date';
 import { achievementCopy } from '@/copy/phase3';
-import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { feedback } from '@/platform/feedback';
 import { achievementService } from '@/services/achievementService';
-import { haptics } from '@/platform/haptics';
 import { useNewBadges } from '@/stores/achievementSignals';
-import { useOverlayStore } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
+import { useTabNavigation } from '@/stores/tabNavigation';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
+import {
+  COLLAPSIBLE_TABS_HEIGHT,
+  COLLAPSIBLE_TITLE_EXPANDED,
+  CollapsibleGlassHeader,
+} from '@/ui/components/CollapsibleGlassHeader';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { EmptyState } from '@/ui/components/EmptyState';
-import { SegmentedControl } from '@/ui/components/SegmentedControl';
-import { StickerCard } from '@/ui/components/StickerCard';
+import { StaggerItem } from '@/ui/components/StaggerItem';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
 import { useMotionReduced } from '@/ui/motion';
-import { useAppActive, useScreenActive } from '@/ui/motion/idle';
+import type { SourceRect } from '@/ui/motion/flip';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { duration, inset, space, tabHeaderHeight } from '@/ui/tokens';
+import { FLOATING_TAB_BAR_CLEARANCE, inset } from '@/ui/tokens';
+import { ALBUM_PRINTS } from '@/ui/windowJournal/assets';
+import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
 
 import { openBadgeDetail } from './BadgeDetailSheet';
-import { VineProgress } from './VineProgress';
+
+const FEATURED_ORDER = ['A05', 'A02', 'A01', 'A15'] as const;
 
 const FILTERS: readonly { value: GalleryFilter; label: string }[] = [
-  { value: 'all', label: achievementCopy.all },
-  { value: 'owned', label: achievementCopy.owned },
-  { value: 'locked', label: achievementCopy.locked },
+  { value: 'all', label: '全部' },
+  { value: 'owned', label: '已收集' },
+  { value: 'locked', label: '待收集' },
 ];
 
-interface GallerySection {
-  series: SeriesDef;
-  ownedCount: number;
-  totalCount: number;
-  data: AchievementDef[][];
-}
-
-function badgeRows(badges: readonly AchievementDef[]): AchievementDef[][] {
-  const rows: AchievementDef[][] = [];
-  for (let index = 0; index < badges.length; index += 3) rows.push(badges.slice(index, index + 3));
-  return rows;
-}
-
-function NewBadge({ id, size, visible }: { id: string; size: number; visible: boolean }) {
-  const screenActive = useScreenActive();
-  const appActive = useAppActive();
-  const reduced = useMotionReduced();
-  const covered = useOverlayStore((state) => !!(state.active || state.sheets.length || state.dialog || state.menu));
-  const phase = useSharedValue(1);
-  useEffect(() => {
-    if (!visible || !screenActive || !appActive || covered) {
-      phase.value = 1;
-      return;
-    }
-    if (reduced) {
-      phase.value = 1;
-      useNewBadges.getState().takeStamp(id);
-      return;
-    }
-    if (!useNewBadges.getState().takeStamp(id)) return;
-    phase.value = 0;
-    phase.value = withTiming(1, { duration: duration.bloom });
-    haptics.soft();
-  }, [appActive, covered, id, phase, reduced, screenActive, visible]);
-  const stamp = useAnimatedStyle(() => {
-    const enter = Math.min(1, phase.value * 2);
-    return {
-      transform: [
-        { rotate: `${-10 * (1 - enter)}deg` },
-        { scale: 0.82 + enter * 0.18 + Math.sin(enter * Math.PI) * 0.13 },
-      ],
-    };
-  });
-  const shine = useAnimatedStyle(() => ({
-    opacity: Math.sin(phase.value * Math.PI) * 0.55,
-    transform: [{ translateX: (phase.value - 0.5) * size * 1.6 }, { rotate: '25deg' }],
-  }));
-  return (
-    <Animated.View style={stamp}>
-      <Badge id={id} size={size} mode="static" rays={false} />
-      <View pointerEvents="none" style={[styles.shineMask, { borderRadius: size / 2 }]}>
-        <Animated.View style={[styles.shine, shine]} />
-      </View>
-    </Animated.View>
+function orderedAchievements(owned: ReadonlySet<string>, filter: GalleryFilter): AchievementDef[] {
+  const featuredSet = new Set<string>(FEATURED_ORDER);
+  const featured = FEATURED_ORDER.map((id) => ACHIEVEMENTS.find((a) => a.id === id)).filter((a): a is AchievementDef =>
+    Boolean(a),
   );
+  const rest = ACHIEVEMENTS.filter((a) => !featuredSet.has(a.id));
+  const combined = [...featured, ...rest];
+  if (filter === 'owned') return combined.filter((a) => owned.has(a.id));
+  if (filter === 'locked') return combined.filter((a) => !owned.has(a.id));
+  return combined;
 }
 
-const GalleryRow = memo(function GalleryRow({
-  row,
-  visible,
-  owned,
+const PrintTile = memo(function PrintTile({
+  def,
+  index,
+  wave,
+  size,
+  unlocked,
+  unlockedAt,
   progress,
-  newSet,
-  cell,
-  accentColor,
+  isNew,
+  registerFrame,
+  onPress,
 }: {
-  row: readonly AchievementDef[];
-  visible: boolean;
-  owned: ReadonlySet<string>;
+  def: AchievementDef;
+  index: number;
+  wave: number;
+  size: number;
+  unlocked: boolean;
+  unlockedAt: number | null;
   progress: Metrics;
-  newSet: ReadonlySet<string>;
-  cell: number;
-  accentColor: string;
+  isNew: boolean;
+  registerFrame: (id: string, node: ComponentRef<typeof View> | null) => void;
+  onPress: (rect: SourceRect | null) => void;
 }) {
-  const badgeSize = Math.min(88, cell - 8);
+  const { colors, scheme } = useTheme();
+  const frameRef = useRef<ComponentRef<typeof View>>(null);
+  const customPrint = ALBUM_PRINTS[def.id];
+  const hiddenLocked = def.hidden && !unlocked;
+  const name = badgeDisplayName(def, unlocked);
+  const current = progress[def.metric] ?? null;
+  const subtitle = unlocked
+    ? unlockedAt
+      ? formatMonthDay(localDateFromTimestamp(unlockedAt))
+      : '已收集'
+    : hiddenLocked
+      ? '神秘纪念画'
+      : (badgeGalleryHint(def, current, false) ?? def.condition);
+
+  const handleFrameRef = useCallback(
+    (node: ComponentRef<typeof View> | null) => {
+      frameRef.current = node;
+      registerFrame(def.id, node);
+    },
+    [def.id, registerFrame],
+  );
+
+  const handlePress = useCallback(() => {
+    const node = frameRef.current;
+    if (node?.measureInWindow) {
+      node.measureInWindow((x, y, w, h) => {
+        onPress(w > 0 && h > 0 ? { x, y, width: w, height: h } : null);
+      });
+      return;
+    }
+    onPress(null);
+  }, [onPress]);
+
   return (
-    <View style={styles.grid}>
-      {row.map((definition) => {
-        const unlocked = owned.has(definition.id);
-        const current = progress[definition.metric] ?? null;
-        const name = badgeDisplayName(definition, unlocked);
-        const hint = badgeGalleryHint(definition, current, unlocked);
-        return (
-          <Pressable
-            key={definition.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${name}，${unlocked ? achievementCopy.owned : achievementCopy.locked}`}
-            accessibilityValue={hint ? { text: hint } : undefined}
-            onPress={() => openBadgeDetail(definition.id)}
-            style={[styles.cell, { width: cell }]}
-          >
-            <View>
-              {unlocked && newSet.has(definition.id) ? (
-                <NewBadge id={definition.id} size={badgeSize} visible={visible} />
-              ) : (
-                <Badge id={definition.id} size={badgeSize} mode="static" locked={!unlocked} rays={false} />
-              )}
-              {newSet.has(definition.id) ? <View style={[styles.newDot, { backgroundColor: accentColor }]} /> : null}
+    <StaggerItem index={index} wave={wave} playKey="achievement-gallery">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}，${unlocked ? '已收集' : '待收集'}，${subtitle}`}
+        onPress={handlePress}
+        style={({ pressed }) => [styles.tile, { width: size }, pressed && styles.pressed]}
+      >
+        <View
+          ref={handleFrameRef}
+          collapsable={false}
+          style={[
+            styles.frame,
+            {
+              width: size,
+              height: size,
+              backgroundColor: hiddenLocked
+                ? colors.hiddenBadge
+                : customPrint
+                  ? customPrint.dominantLight
+                  : scheme === 'dark'
+                    ? '#213B40'
+                    : '#F4ECDC',
+            },
+          ]}
+        >
+          {hiddenLocked ? (
+            <View style={styles.sealedWrap}>
+              <View style={[styles.sealedFlap, { borderBottomColor: colors.hairline }]} />
+              <PoppyMark size={24} color={colors.petal} />
             </View>
-            <AppText variant="callout" align="center" numberOfLines={2} tone={unlocked ? 'primary' : 'secondary'}>
-              {name}
-            </AppText>
-            {hint ? (
-              <AppText variant="label" tone="muted" align="center" numberOfLines={2}>
-                {hint}
-              </AppText>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
+          ) : customPrint ? (
+            <>
+              <Image
+                source={customPrint.source}
+                style={[styles.fullImg, !unlocked && styles.lockedImg]}
+                resizeMode="cover"
+                accessibilityIgnoresInvertColors
+              />
+              {!unlocked ? (
+                <View
+                  style={[
+                    styles.lockedVeil,
+                    { backgroundColor: scheme === 'dark' ? 'rgba(17, 42, 48, 0.2)' : 'rgba(255, 250, 240, 0.2)' },
+                  ]}
+                />
+              ) : null}
+            </>
+          ) : (
+            <View style={[styles.badgeArtWrap, !unlocked && styles.lockedImg]}>
+              <Badge id={def.id} size={Math.round(size * 0.68)} mode="static" locked={!unlocked} rays={false} />
+            </View>
+          )}
+
+          {isNew ? (
+            <View style={[styles.newDot, { backgroundColor: colors.petal, borderColor: colors.background }]} />
+          ) : null}
+        </View>
+
+        <AppText
+          variant="callout"
+          color={unlocked ? colors.text : colors.textSecondary}
+          numberOfLines={1}
+          style={styles.tileTitle}
+        >
+          {name}
+        </AppText>
+        <AppText variant="caption" tone="secondary" numberOfLines={2} style={styles.tileSub}>
+          {subtitle}
+        </AppText>
+      </Pressable>
+    </StaggerItem>
   );
 });
 
 export function AchievementGallery() {
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight, fontScale } = useWindowDimensions();
+  const reduced = useMotionReduced();
+  const sidePad = width < 360 ? inset.compactPage : inset.page;
   const params = useLocalSearchParams<{ focus?: string }>();
   const [filter, setFilter] = useState<GalleryFilter>('all');
+  const [filterWave, setFilterWave] = useState(0);
+  const frameRefs = useRef(new Map<string, ComponentRef<typeof View>>());
   const newIds = useNewBadges((state) => state.ids);
-  const [visibleRows, setVisibleRows] = useState<Set<string>>(new Set());
-  const lastVisible = useRef(new Set<string>());
-  const hasNew = newIds.length > 0;
-  useEffect(() => {
-    if (hasNew) setVisibleRows(lastVisible.current);
-  }, [hasNew]);
-  const trackRows = useCallback(({ viewableItems }: { viewableItems: readonly { item: unknown }[] }) => {
-    lastVisible.current = new Set(
-      viewableItems.flatMap(({ item }) => (Array.isArray(item) && item.length ? [item[0].id] : [])),
-    );
-    if (useNewBadges.getState().ids.length) setVisibleRows(lastVisible.current);
-  }, []);
-  const visibility = useRef({ itemVisiblePercentThreshold: 55, minimumViewTime: 100 }).current;
   const weekStart = usePrefs((state) => state.weekStart);
   const dayEndHour = usePrefs((state) => state.dayEndHour);
   const startAchievementTrace = useCommitPerfTrace('interaction.achievement', filter);
+  const listRef = useRef<FlatList<AchievementDef>>(null);
+  const scrollTopToken = useTabNavigation((s) => s.scrollTopToken.achievements);
+  const scrollY = useSharedValue(0);
+  const handleScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+
+  const mountedScrollTop = useRef(scrollTopToken);
+  useEffect(() => {
+    if (mountedScrollTop.current === scrollTopToken) return;
+    mountedScrollTop.current = scrollTopToken;
+    listRef.current?.scrollToOffset({ offset: 0, animated: !reduced });
+  }, [reduced, scrollTopToken]);
 
   const data = useLiveQuery(
     () => achievementService.gallerySnapshot(),
@@ -190,154 +236,195 @@ export function AchievementGallery() {
     ['projects', 'checkins', 'moods', 'achievements', 'clock'],
   );
   const { owned, unlocks, progress } = data;
-
+  const unlockMap = useMemo(() => new Map(unlocks.map((u) => [u.id, u.unlockedAt])), [unlocks]);
   const newSet = useMemo(() => new Set(newIds), [newIds]);
   const counts = useMemo(() => galleryCounts(ACHIEVEMENTS, owned), [owned]);
-  const groups = useMemo(() => seriesGroups(ACHIEVEMENTS, owned, filter), [owned, filter]);
-  const sections = useMemo<GallerySection[]>(
-    () =>
-      groups.map((group) => {
-        const seriesCounts = seriesProgress(ACHIEVEMENTS, owned, group.series.id);
-        return {
-          series: group.series,
-          ownedCount: seriesCounts.owned,
-          totalCount: seriesCounts.total,
-          data: badgeRows(group.badges),
-        };
-      }),
-    [groups, owned],
-  );
-  const recent = useMemo(() => unlocks.slice(-3).reverse(), [unlocks]);
+  const items = useMemo(() => orderedAchievements(owned, filter), [filter, owned]);
+  const collectionIds = useMemo(() => items.map((i) => i.id), [items]);
 
-  const focused = useRef(false);
+  const focusedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (focused.current || !params.focus) return;
-    focused.current = true;
-    if (ACHIEVEMENTS.some((definition) => definition.id === params.focus)) openBadgeDetail(params.focus);
-  }, [params.focus]);
+    if (!params.focus || focusedRef.current === params.focus) return;
+    focusedRef.current = params.focus;
+    if (ACHIEVEMENTS.some((definition) => definition.id === params.focus)) {
+      openBadgeDetail(params.focus, collectionIds);
+    }
+  }, [collectionIds, params.focus]);
 
-  const pageWidth = Math.min(width, 560) - inset.page * 2;
-  const cell = (pageWidth - space.md * 2) / 3;
+  const columns = width < 340 && fontScale > 1.3 ? 1 : 2;
+  const gap = 14;
+  const pageWidth = Math.min(width, 560) - sidePad * 2;
+  const tileSize = Math.floor((pageWidth - gap * (columns - 1)) / columns);
+  const bottomPad = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
+  const headerExpandedHeight = insets.top + COLLAPSIBLE_TITLE_EXPANDED + COLLAPSIBLE_TABS_HEIGHT;
+
+  const registerFrame = useCallback((id: string, node: ComponentRef<typeof View> | null) => {
+    if (node) frameRefs.current.set(id, node);
+    else frameRefs.current.delete(id);
+  }, []);
+
+  const resolveTileRect = useCallback(
+    (id: string, onResolved: (rect: SourceRect | null) => void) => {
+      const node = frameRefs.current.get(id);
+      if (!node?.measureInWindow) {
+        onResolved(null);
+        return;
+      }
+      node.measureInWindow((x, y, w, h) => {
+        const visible = w > 0 && h > 0 && y + h > 0 && y < windowHeight;
+        onResolved(visible ? { x, y, width: w, height: h } : null);
+      });
+    },
+    [windowHeight],
+  );
 
   const handleFilterChange = useCallback(
     (next: GalleryFilter) => {
+      if (next === filter) return;
+      feedback.select();
       startAchievementTrace();
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      scrollY.value = 0;
       setFilter(next);
+      setFilterWave((w) => w + 1);
     },
-    [startAchievementTrace],
-  );
-
-  const listHeader = useMemo(
-    () => (
-      <View style={styles.listHeader}>
-        <View style={styles.header}>
-          <AppText variant="title1" accessibilityRole="header">
-            {achievementCopy.title}
-          </AppText>
-        </View>
-
-        <StickerCard style={{ marginBottom: space.lg }}>
-          <View style={styles.collectTop}>
-            <AppText variant="numberM">{achievementCopy.collected(counts.owned, counts.total)}</AppText>
-            <AppText variant="caption" tone="secondary">
-              {`${Math.round(counts.ratio * 100)}%`}
-            </AppText>
-          </View>
-          <VineProgress ratio={counts.ratio} width={pageWidth - inset.card * 2} />
-          {recent.length > 0 ? (
-            <View style={styles.recent}>
-              <AppText variant="caption" tone="secondary">
-                {achievementCopy.recent}
-              </AppText>
-              <View style={styles.recentList}>
-                {recent.map((unlock) => (
-                  <Pressable
-                    key={unlock.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={ACHIEVEMENTS.find((definition) => definition.id === unlock.id)?.name}
-                    onPress={() => openBadgeDetail(unlock.id)}
-                  >
-                    <Badge id={unlock.id} size={44} mode="static" rays={false} />
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
-        </StickerCard>
-
-        <SegmentedControl options={FILTERS} value={filter} onChange={handleFilterChange} />
-      </View>
-    ),
-    [counts.owned, counts.ratio, counts.total, filter, handleFilterChange, pageWidth, recent],
-  );
-
-  const renderSectionHeader = useCallback(
-    ({ section }: { section: GallerySection }) => (
-      <View style={styles.sectionHeader}>
-        <AppText variant="title3">
-          {achievementCopy.seriesTitle(section.series.name, section.ownedCount, section.totalCount)}
-        </AppText>
-      </View>
-    ),
-    [],
+    [filter, scrollY, startAchievementTrace],
   );
 
   const renderItem = useCallback(
-    ({ item: row }: { item: AchievementDef[] }) => (
-      <GalleryRow
-        row={row}
-        visible={newSet.size > 0 && visibleRows.has(row[0].id)}
-        owned={owned}
+    ({ item, index }: { item: AchievementDef; index: number }) => (
+      <PrintTile
+        def={item}
+        index={index}
+        wave={filterWave}
+        size={tileSize}
+        unlocked={owned.has(item.id)}
+        unlockedAt={unlockMap.get(item.id) ?? null}
         progress={progress}
-        newSet={newSet}
-        cell={cell}
-        accentColor={colors.accent}
+        isNew={newSet.has(item.id)}
+        registerFrame={registerFrame}
+        onPress={(rect) =>
+          openBadgeDetail(item.id, collectionIds, {
+            sourceRect: rect,
+            resolveSourceRect: resolveTileRect,
+          })
+        }
       />
     ),
-    [cell, colors.accent, newSet, owned, progress, visibleRows],
+    [collectionIds, filterWave, newSet, owned, progress, registerFrame, resolveTileRect, tileSize, unlockMap],
   );
 
   return (
-    <DotPaper style={{ paddingTop: insets.top }}>
-      <SectionList<AchievementDef[], GallerySection>
-        sections={sections}
-        onViewableItemsChanged={trackRows}
-        viewabilityConfig={visibility}
-        keyExtractor={(row) => row[0]?.id ?? 'empty'}
-        stickySectionHeadersEnabled={false}
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={4}
-        maxToRenderPerBatch={2}
-        windowSize={3}
-        updateCellsBatchingPeriod={40}
-        removeClippedSubviews
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
-        ListHeaderComponent={listHeader}
-        ListEmptyComponent={<EmptyState message={achievementCopy.emptyGallery} mood="expectant" pose="seed" />}
-        renderSectionHeader={renderSectionHeader}
+    <DotPaper>
+      <CollapsibleGlassHeader
+        title="成就图鉴"
+        scrollY={scrollY}
+        sidePadding={sidePad}
+        right={
+          <AppText variant="caption" tone="secondary">
+            {`已收集 ${counts.owned} / ${counts.total}`}
+          </AppText>
+        }
+        bottom={
+          <UnderlineTabs
+            options={FILTERS}
+            value={filter}
+            onChange={handleFilterChange}
+            style={{ marginHorizontal: sidePad }}
+          />
+        }
+      />
+
+      <Animated.FlatList
+        ref={listRef}
+        key={`cols-${columns}`}
+        data={items}
+        numColumns={columns}
+        keyExtractor={(item) => item.id}
         renderItem={renderItem}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        columnWrapperStyle={columns > 1 ? { gap, marginBottom: 22 } : undefined}
+        ItemSeparatorComponent={columns === 1 ? () => <View style={{ height: 22 }} /> : undefined}
+        contentContainerStyle={{
+          paddingHorizontal: sidePad,
+          paddingTop: headerExpandedHeight + 18,
+          paddingBottom: bottomPad,
+          maxWidth: 560,
+          width: '100%',
+          alignSelf: 'center',
+        }}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={<EmptyState message={achievementCopy.emptyGallery} mood="expectant" pose="seed" />}
       />
     </DotPaper>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: inset.page, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  listHeader: { marginBottom: space.sm },
-  header: { minHeight: tabHeaderHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  shineMask: {
-    ...StyleSheet.absoluteFill,
-    margin: 5,
+  tile: {
+    alignItems: 'flex-start',
+  },
+  frame: {
+    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 8,
+    boxShadow: '0px 3px 8px rgba(70, 49, 31, 0.10)',
+    position: 'relative',
   },
-  shine: { width: 12, height: '140%', backgroundColor: '#fff' },
-  collectTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.xs },
-  recent: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs },
-  recentList: { flexDirection: 'row', gap: space.sm },
-  sectionHeader: { paddingTop: space.lg, paddingBottom: space.sm },
-  grid: { flexDirection: 'row', columnGap: space.md, paddingBottom: space.lg },
-  cell: { alignItems: 'center', gap: space.xs },
-  newDot: { position: 'absolute', right: 2, top: 2, width: 8, height: 8, borderRadius: 4 },
+  fullImg: {
+    width: '100%',
+    height: '100%',
+  },
+  lockedImg: {
+    opacity: 0.7,
+  },
+  lockedVeil: {
+    ...StyleSheet.absoluteFill,
+  },
+  badgeArtWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sealedWrap: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sealedFlap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '38%',
+    borderBottomWidth: 1,
+    opacity: 0.5,
+  },
+  newDot: {
+    position: 'absolute',
+    right: 8,
+    top: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+  },
+  tileTitle: {
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  tileSub: {
+    marginTop: 2,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  pressed: {
+    opacity: 0.78,
+  },
 });

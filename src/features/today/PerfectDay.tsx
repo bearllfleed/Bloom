@@ -22,9 +22,7 @@ import { moodCopy } from '@/copy/phase3';
 import { todayCopy } from '@/copy/today';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { writeMoodPath } from '@/features/mood/links';
-import { haptics } from '@/platform/haptics';
 import { clock } from '@/platform/clock';
-import { playSound } from '@/platform/sound';
 import { moodService } from '@/services/moodService';
 import { AppText } from '@/ui/components/AppText';
 import { FlowerGlyph } from '@/ui/components/FlowerMark';
@@ -133,7 +131,6 @@ function Banner({ onClose }: { onClose: () => void }) {
     },
   });
   const writeMood = () => {
-    haptics.light();
     onClose();
     router.push(writeMoodPath(clock.today()));
   };
@@ -192,8 +189,6 @@ export function PerfectDayLayer({ flight }: { flight: FlightPath | null }) {
     }
     if (fullToken === seen.current) return;
     seen.current = fullToken;
-    haptics.success();
-    void playSound('perfectDay');
     setBanner(true);
     const bannerTimer = setTimeout(() => setBanner(false), BANNER_MS);
     return () => {

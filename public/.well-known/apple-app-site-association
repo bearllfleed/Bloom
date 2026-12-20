@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "9849JR8DZU.com.bloom.habit",
+          "9849JR8DZU.com.bloom.habit.preview",
+          "9849JR8DZU.com.bloom.habit.dev"
+        ],
+        "components": [
+          {
+            "/": "/invite*",
+            "comment": "日芽搭子邀请"
+          }
+        ]
+      }
+    ]
+  }
+}

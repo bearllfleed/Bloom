@@ -23,6 +23,9 @@ export const duration = {
   slow: 360,
   /** 花苞绽放 */
   bloom: 520,
+  /** 展开 / 收起 */
+  expand: 300,
+  collapse: 220,
   /** 减弱动态时的统一淡入淡出 */
   reduced: 160,
 } as const;
@@ -33,6 +36,10 @@ export const easing = {
   enter: [0, 0, 0.2, 1],
   exit: [0.4, 0, 1, 1],
   sheetRelease: [0.25, 0.25, 0.4, 1],
+  /** 展开：快起慢落 */
+  expand: [0.22, 1, 0.36, 1],
+  /** 收起：干脆收拢 */
+  collapse: [0.4, 0, 0.2, 1],
 } as const;
 
 export const spring = {
@@ -44,6 +51,12 @@ export const spring = {
   gentle: { damping: 22, stiffness: 220, mass: 1 },
   /** 稳落：几乎无回弹，用于面板滑入等大位移 */
   soft: { damping: 26, stiffness: 200, mass: 1 },
+  /** 底栏选中图标克制上跳回弹 */
+  tabHop: { damping: 14, stiffness: 360, mass: 0.75 },
+  /** 双弹簧下划线前沿（先伸展冲向目标） */
+  elasticLead: { damping: 27, stiffness: 460, mass: 0.65 },
+  /** 双弹簧下划线后沿（稍慢追齐收拢） */
+  elasticTrail: { damping: 24, stiffness: 190, mass: 1 },
 } as const;
 
 /** 页面进入：淡入上移的距离与子元素间隔 */

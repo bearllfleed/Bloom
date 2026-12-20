@@ -39,7 +39,6 @@ export function Stepper({ value, min, max, onChange, unit = '', accessibilityLab
   );
 
   const bump = () => {
-    haptics.warning();
     shake.value = withSequence(
       withTiming(-4, { duration: 50 }),
       withTiming(4, { duration: 50 }),
@@ -47,22 +46,22 @@ export function Stepper({ value, min, max, onChange, unit = '', accessibilityLab
     );
   };
 
-  const step = (delta: number): boolean => {
+  const step = (delta: number, isRepeat = false): boolean => {
     const next = latest.current + delta;
     if (next < min || next > max) {
       bump();
       return false;
     }
-    haptics.selection();
+    if (!isRepeat) haptics.selection();
     latest.current = next;
     onChange(next);
     return true;
   };
 
-  /** 长按：先等 400ms，之后间隔逐渐缩短到 60ms */
+  /** 长按：先等 400ms，之后间隔逐渐缩短到 60ms；连发只给首步触感 */
   const startRepeat = (delta: number, interval = 260) => {
     timer.current = setTimeout(() => {
-      if (step(delta)) startRepeat(delta, Math.max(60, interval * 0.8));
+      if (step(delta, true)) startRepeat(delta, Math.max(60, interval * 0.8));
     }, interval);
   };
   const stopRepeat = () => {
@@ -85,7 +84,7 @@ export function Stepper({ value, min, max, onChange, unit = '', accessibilityLab
         onPressOut={stopRepeat}
         style={[
           styles.button,
-          { backgroundColor: colors.card, borderColor: colors.cardEdge, opacity: disabled ? 0.45 : 1 },
+          { backgroundColor: colors.weak, borderColor: colors.hairline, opacity: disabled ? 0.45 : 1 },
         ]}
       >
         <Icon name={delta < 0 ? 'minus' : 'plus'} size={18} color={colors.text} />
@@ -117,7 +116,7 @@ const styles = StyleSheet.create({
   button: {
     width: BUTTON,
     height: BUTTON,
-    borderRadius: BUTTON / 2,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',

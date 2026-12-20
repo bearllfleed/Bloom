@@ -5,8 +5,8 @@ import type { NestState } from '@/domain/dazi/nest';
 import type { AccountClient, AccountClientState } from '@/features/dazi/account/types';
 import DaziAccountRoute from '@/app/dazi/account';
 import DaziDevicesRoute from '@/app/dazi/devices';
-import DaziRecoveryNestDetailRoute from '@/app/dazi/recovery-nest/[id]';
-import MeScreen from '@/app/(tabs)/me';
+import MeScreen from '@/app/me';
+import PreferencesScreen from '@/app/settings/preferences';
 import WelcomeScreen from '@/app/welcome';
 import { NestHomeScreen } from '@/features/dazi/nest/NestHomeScreen';
 
@@ -136,11 +136,33 @@ jest.mock('@/platform/haptics', () => ({
 jest.mock('@/platform/kv', () => ({
   kv: { getString: () => undefined, setString: jest.fn() },
 }));
-
+jest.mock('@/platform/sound', () => ({
+  playSound: jest.fn(),
+  stopSounds: jest.fn(),
+  releaseSounds: jest.fn(),
+  setSoundFocusRunning: jest.fn(),
+}));
+jest.mock('@/services/reminderService', () => ({
+  reminderService: { kick: jest.fn() },
+}));
 const mockUpdatePrefs = jest.fn();
 jest.mock('@/stores/prefsStore', () => ({
-  usePrefs: (selector: (s: { nickname: string; avatarId: string; update: typeof mockUpdatePrefs }) => unknown) =>
-    selector({ nickname: '小鹿', avatarId: 'plain', update: mockUpdatePrefs }),
+  usePrefs: (selector?: (s: Record<string, unknown>) => unknown) => {
+    const state = {
+      nickname: '小鹿',
+      avatarId: 'plain',
+      appearance: 'system',
+      themeColor: 'sage',
+      customTheme: null,
+      weekStart: 1,
+      dayEndHour: 0,
+      calendarHome: 'remember',
+      haptics: true,
+      sound: false,
+      update: mockUpdatePrefs,
+    };
+    return selector ? selector(state) : state;
+  },
 }));
 
 jest.mock('expo-router', () => ({
@@ -152,6 +174,7 @@ jest.mock('expo-router', () => ({
 
 jest.mock('react-native', () => ({
   View: 'View',
+  Image: 'Image',
   ScrollView: 'ScrollView',
   Pressable: 'Pressable',
   TextInput: 'TextInput',
@@ -229,6 +252,7 @@ jest.mock('@/ui/components/StickerCard', () => ({ StickerCard: 'StickerCard' }))
 jest.mock('@/ui/components/TopBar', () => ({ TopBar: 'TopBar', RoundIconButton: 'RoundIconButton' }));
 jest.mock('@/ui/components/ListRow', () => ({ ListRow: 'ListRow' }));
 jest.mock('@/ui/components/CandyButton', () => ({ CandyButton: 'CandyButton' }));
+jest.mock('@/ui/components/CandySwitch', () => ({ CandySwitch: 'CandySwitch' }));
 jest.mock('@/ui/components/TextField', () => ({ TextField: 'TextField' }));
 jest.mock('@/ui/components/KeyboardForm', () => ({
   KeyboardForm: 'KeyboardForm',
@@ -239,13 +263,34 @@ jest.mock('@/ui/illustrations/Duoduo', () => ({ Duoduo: 'Duoduo' }));
 jest.mock('@/ui/illustrations/DuoduoAvatar', () => ({ DuoduoAvatar: 'DuoduoAvatar' }));
 jest.mock('@/ui/icons/Icon', () => ({ Icon: 'Icon' }));
 jest.mock('@/ui/icons/ProjectIcon', () => ({ ProjectIcon: 'ProjectIcon' }));
+jest.mock('@/ui/windowJournal/SketchPrimitives', () => ({
+  SketchBox: 'SketchBox',
+  SketchButton: 'SketchButton',
+  SketchInputBox: 'SketchInputBox',
+  SketchTabs: 'SketchTabs',
+  SketchRow: 'SketchRow',
+  SketchChip: 'SketchChip',
+  SketchUnderline: 'SketchUnderline',
+  WashiTape: 'WashiTape',
+  useSketchPalette: () => ({
+    cardFill: '#FFFBF2',
+    ink: '#ccc',
+    inkSoft: '#ddd',
+    trackFill: '#eee',
+    mossMid: '#51694B',
+  }),
+}));
 
 function findButton(root: ReturnType<typeof createRoot>, label: string) {
-  return root.container.queryAll((node) => node.type === 'CandyButton').find((node) => node.props.label === label);
+  return root.container
+    .queryAll((node) => node.type === 'CandyButton' || node.type === 'SketchButton')
+    .find((node) => node.props.label === label);
 }
 
 function findListRow(root: ReturnType<typeof createRoot>, label: string) {
-  return root.container.queryAll((node) => node.type === 'ListRow').find((node) => node.props.label === label);
+  return root.container
+    .queryAll((node) => node.type === 'ListRow' || node.type === 'SketchRow')
+    .find((node) => node.props.label === label);
 }
 
 function findPressable(root: ReturnType<typeof createRoot>, label: string) {
@@ -294,27 +339,37 @@ test('welcome 页在开发门控开启时提供不干扰单机的找回入口，
   expect(findButton(root, '换手机了？找回原来的小窝')).toBeUndefined();
 });
 
-test('我的页挂载调用 restore，搭子账号与测试小窝入口分开展示并反映脱敏状态', async () => {
+test('我的页展示独立搭子账号入口而非测试小窝，偏好设置同步反映脱敏状态并受门控保护', async () => {
   await act(async () => root.render(<MeScreen />));
-  expect(mockAccountClient.restore).toHaveBeenCalledTimes(1);
+  expect(findListRow(root, '测试小窝')).toBeUndefined();
+  const meAccountRow = findListRow(root, '搭子账号');
+  expect(meAccountRow).toBeDefined();
+  expect(meAccountRow?.props.value).toBe('登录 / 找回');
+  await act(async () => meAccountRow?.props.onPress());
+  expect(mockPush).toHaveBeenCalledWith('/dazi/account');
+  mockPush.mockClear();
 
-  const testNestRow = findListRow(root, '测试小窝');
+  // 偏好设置同样反映搭子账号状态，且外观只保留浅色/深色/跟随系统（不含主题色选择器）
+  await act(async () => root.render(<PreferencesScreen />));
+  expect(mockAccountClient.restore).toHaveBeenCalled();
+  expect(root.container.queryAll((n) => n.props?.accessibilityRole === 'radiogroup')).toHaveLength(0);
+  const prefTexts = root.container
+    .queryAll((n) => n.type === 'AppText')
+    .map((n) => (Array.isArray(n.props.children) ? n.props.children.join('') : String(n.props.children ?? '')))
+    .join('\n');
+  expect(prefTexts).not.toContain('主题色');
+
   const accountRow = findListRow(root, '搭子账号');
-  expect(testNestRow).toBeDefined();
-  expect(testNestRow?.props.value).toBe('搭子体验');
   expect(accountRow).toBeDefined();
-  expect(accountRow?.props.value).toBe('找回小窝');
-
-  await act(async () => testNestRow?.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith('/dazi');
+  expect(accountRow?.props.value).toBe('登录 / 找回');
   await act(async () => accountRow?.props.onPress());
   expect(mockPush).toHaveBeenCalledWith('/dazi/account');
 
-  // 恢复中 -> 已登录脱敏邮箱 -> 未配置
+  // 检查中 -> 已登录脱敏邮箱 -> 未开启
   await act(async () => {
     setAccountState({ ...mockAccountState, restoring: true });
   });
-  expect(findListRow(root, '搭子账号')?.props.value).toBe('恢复中…');
+  expect(findListRow(root, '搭子账号')?.props.value).toBe('检查中…');
 
   await act(async () => {
     setAccountState({
@@ -328,38 +383,23 @@ test('我的页挂载调用 restore，搭子账号与测试小窝入口分开展
   await act(async () => {
     setAccountState({ ...mockAccountState, configured: false, identity: null });
   });
-  expect(findListRow(root, '搭子账号')?.props.value).toBe('未配置');
+  expect(findListRow(root, '搭子账号')?.props.value).toBe('未开启');
 
-  // 门控关闭时彻底隐藏
+  // 门控关闭时两处都彻底隐藏
   mockDevToolsEnabled = false;
+  await act(async () => root.render(<PreferencesScreen />));
+  expect(findListRow(root, '搭子账号')).toBeUndefined();
   await act(async () => root.render(<MeScreen />));
-  expect(findListRow(root, '测试小窝')).toBeUndefined();
   expect(findListRow(root, '搭子账号')).toBeUndefined();
 });
 
-test('NestHomeScreen 提供适配登录态的账号入口，所有账号路由受开发门控保护', async () => {
+test('NestHomeScreen 不展示账号横幅，所有账号路由受开发门控保护', async () => {
   await act(async () => root.render(<NestHomeScreen />));
-  expect(mockAccountClient.restore).toHaveBeenCalled();
-  const entry = findPressable(root, '找回小窝与搭子账号');
-  expect(entry).toBeDefined();
-  await act(async () => entry?.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith('/dazi/account');
-
-  await act(async () => {
-    setAccountState({
-      ...mockAccountState,
-      identity: { subject: 'sub-secret', deviceId: 'dev-secret', maskedEmail: 'a***@example.com' },
-    });
-  });
-  expect(findPressable(root, '搭子账号，a***@example.com')).toBeDefined();
+  expect(findPressable(root, '找回小窝与搭子账号')).toBeUndefined();
 
   mockDevToolsEnabled = false;
   mockSearchParams = { id: 'nest-1' };
-  for (const el of [
-    <DaziAccountRoute key="acc" />,
-    <DaziDevicesRoute key="dev" />,
-    <DaziRecoveryNestDetailRoute key="detail" />,
-  ]) {
+  for (const el of [<DaziAccountRoute key="acc" />, <DaziDevicesRoute key="dev" />]) {
     await act(async () => root.render(el));
     const redirect = root.container.queryAll((n) => n.type === 'Redirect')[0];
     expect(redirect?.props.href).toBe('/');

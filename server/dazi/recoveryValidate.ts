@@ -27,7 +27,7 @@ import {
 } from '../../src/domain/dazi/recoveryContract';
 import type { NestRequest, ProjectKind, Snapshot, Visibility } from '../../src/domain/dazi/nest';
 import { isValidDate } from '../../src/domain/dazi/rules';
-import { validateNestRequestBody } from './nestValidate';
+import { validateNestRequestBody, validateSharedProjectTemplate } from './nestValidate';
 
 export type RecoveryValidationResult<T> =
   | { ok: true; value: T }
@@ -79,6 +79,7 @@ const GRANT_PRIVATE_KEYS: readonly string[] = [
   'grantId',
   'grantVersion',
   'syncState',
+  'audienceScope',
   'revision',
   'acceptedEpoch',
   'lastProgress',
@@ -722,6 +723,11 @@ export function validateRecoveryGrantSummaryPrivacy(grant: unknown): RecoveryVal
     return fail('VALIDATION_ERROR', '本人授权摘要版本或计数无效');
   }
 
+  const audienceScope =
+    grant.audienceScope === 'nest' || grant.audienceScope === 'confirmed' ? grant.audienceScope : undefined;
+  if (grant.audienceScope !== undefined && !audienceScope) {
+    return fail('VALIDATION_ERROR', '本人授权摘要分享对象范围无效');
+  }
   const syncState = grant.syncState as RecoverySyncState;
   if (grant.visibility === 'private') {
     const leaked = Object.keys(grant).filter((k) => PRIVATE_FORBIDDEN_SET.has(k));
@@ -754,6 +760,7 @@ export function validateRecoveryGrantSummaryPrivacy(grant: unknown): RecoveryVal
         grantId: grant.grantId,
         grantVersion: grant.grantVersion,
         syncState,
+        ...(audienceScope ? { audienceScope } : {}),
         revision: grant.revision,
         acceptedEpoch: grant.acceptedEpoch,
         ...(lastProgress !== undefined ? { lastProgress } : {}),
@@ -967,15 +974,28 @@ export function validateRecoveryNestPrivacy(nest: unknown): RecoveryValidationRe
   for (const row of nest.rows) {
     if (
       !isPlainObject(row) ||
-      !hasOnlyKeys(row, ['id', 'participants']) ||
+      !hasOnlyKeys(row, ['id', 'template', 'participants']) ||
       !isValidId(row.id) ||
       !Array.isArray(row.participants)
     ) {
       return fail('VALIDATION_ERROR', '小窝嵌套分享行格式无效');
     }
+    let hasPublicActive = false;
     for (const participant of row.participants) {
       const pRes = validateFriendParticipantProjection(participant);
       if (!pRes.ok) return pRes;
+      if (pRes.value.syncState !== 'paused' && pRes.value.visibility !== 'private') {
+        hasPublicActive = true;
+      }
+    }
+    if (row.template !== undefined) {
+      if (!hasPublicActive) {
+        return fail('PRIVACY_SCOPE_VIOLATION', '已暂停或私密分享行不得暴露项目模板', {
+          forbiddenFields: ['template'],
+        });
+      }
+      const tplRes = validateSharedProjectTemplate(row.template);
+      if (!tplRes.ok) return fail('VALIDATION_ERROR', tplRes.error);
     }
   }
   return { ok: true, value: nest as RecoveryNest };

@@ -1,5 +1,5 @@
 /**
- * 长按菜单（设计规范第 8 节）：白底圆角 16，每项图标 + 文字，高 48；从手指位置附近展开。
+ * 悬浮弹出菜单：液态玻璃材质承载，圆角 16，每项图标 + 文字，高 48；从触发控件附近展开。
  */
 import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
@@ -9,13 +9,14 @@ import { overlay, type MenuSpec } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius, shadow } from '@/ui/tokens';
+import { inset, radius } from '@/ui/tokens';
+import { GlassSurface } from '@/ui/windowJournal/GlassSurface';
 
 const ITEM_HEIGHT = 48;
 const DEFAULT_MENU_WIDTH = 200;
 
 export function MenuView({ menu }: { menu: MenuSpec }) {
-  const { colors, surfaces } = useTheme();
+  const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const [menuWidth, setMenuWidth] = useState(DEFAULT_MENU_WIDTH);
   const menuHeight = menu.items.length * ITEM_HEIGHT + 8;
@@ -44,52 +45,42 @@ export function MenuView({ menu }: { menu: MenuSpec }) {
           const measured = Math.ceil(e.nativeEvent.layout.width);
           if (measured > 0 && measured !== menuWidth) setMenuWidth(measured);
         }}
-        style={[
-          styles.menu,
-          horizontalStyle,
-          {
-            top,
-            backgroundColor: colors.card,
-            backgroundImage: surfaces.glass,
-            borderColor: colors.cardEdge,
-            shadowColor: colors.shadow,
-          },
-        ]}
+        style={[styles.menuAnchor, horizontalStyle, { top }]}
       >
-        {menu.items.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="menuitem"
-            onPress={() => {
-              overlay.closeMenu();
-              item.onPress();
-            }}
-            style={({ pressed }) => [styles.item, pressed && { backgroundColor: colors.accentSofter }]}
-          >
-            {item.icon ? (
-              <Icon name={item.icon} size={20} color={item.destructive ? colors.dangerText : colors.text} />
-            ) : null}
-            <AppText variant="body" tone={item.destructive ? 'danger' : 'primary'}>
-              {item.label}
-            </AppText>
-          </Pressable>
-        ))}
+        <GlassSurface variant="menu" borderRadius={radius.menu} isInteractive style={styles.menuGlass}>
+          {menu.items.map((item) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="menuitem"
+              onPress={() => {
+                overlay.closeMenu();
+                item.onPress();
+              }}
+              style={({ pressed }) => [styles.item, pressed && { backgroundColor: colors.accentSofter }]}
+            >
+              {item.icon ? (
+                <Icon name={item.icon} size={20} color={item.destructive ? colors.dangerText : colors.text} />
+              ) : null}
+              <AppText variant="body" tone={item.destructive ? 'danger' : 'primary'}>
+                {item.label}
+              </AppText>
+            </Pressable>
+          ))}
+        </GlassSurface>
       </Animated.View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  menu: {
+  menuAnchor: {
     position: 'absolute',
     minWidth: DEFAULT_MENU_WIDTH,
-    borderRadius: radius.menu,
-    borderWidth: StyleSheet.hairlineWidth,
+  },
+  menuGlass: {
+    minWidth: DEFAULT_MENU_WIDTH,
     paddingVertical: 4,
-    shadowOffset: { width: 0, height: shadow.overlay.offsetY / 2 },
-    shadowRadius: shadow.overlay.blur / 2,
-    shadowOpacity: shadow.overlay.opacity,
-    elevation: 8,
+    overflow: 'hidden',
   },
   item: { height: ITEM_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
 });

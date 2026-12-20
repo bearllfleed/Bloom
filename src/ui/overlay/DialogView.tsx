@@ -16,7 +16,7 @@ export function DialogView({ dialog }: { dialog: DialogSpec }) {
   const { colors, surfaces } = useTheme();
   const reduced = useMotionReduced();
   const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 380 || fontScale > 1.1 || Math.max(dialog.cancelLabel.length, dialog.confirmLabel.length) > 5;
+  const stacked = width < 340 || fontScale > 1.2 || Math.max(dialog.cancelLabel.length, dialog.confirmLabel.length) > 6;
 
   const content = (
     <Animated.View
@@ -43,14 +43,18 @@ export function DialogView({ dialog }: { dialog: DialogSpec }) {
         onAccessibilityEscape={() => overlay.closeDialog(false)}
         style={[
           styles.card,
-          { backgroundColor: colors.card, backgroundImage: surfaces.glass, boxShadow: surfaces.raised },
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.cardEdge,
+            boxShadow: surfaces.raised,
+          },
         ]}
       >
         <AppText variant="title3" align="center">
           {dialog.title}
         </AppText>
         {dialog.message ? (
-          <ScrollView style={styles.message} bounces={false}>
+          <ScrollView style={styles.message} bounces={false} showsVerticalScrollIndicator={false}>
             <AppText variant="callout" tone="secondary" align="center">
               {dialog.message}
             </AppText>
@@ -91,11 +95,12 @@ const styles = StyleSheet.create({
     maxWidth: 320,
     maxHeight: '100%',
     borderRadius: radius.card + 4,
-    padding: space.xxl,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.xl,
     alignItems: 'center',
     gap: space.md,
   },
-  actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm, alignSelf: 'stretch' },
+  actions: { flexDirection: 'row', gap: 10, marginTop: space.xs, alignSelf: 'stretch' },
   flex: { flex: 1 },
   message: { flexGrow: 0, alignSelf: 'stretch' },
   stacked: { flexDirection: 'column' },

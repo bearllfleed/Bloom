@@ -125,7 +125,8 @@ interface CellProps {
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
   onReorder: (from: number, to: number) => void;
-  onOpen: () => void;
+  registerCell?: (node: ComponentRef<typeof View> | null) => void;
+  onOpen: (rect?: AnchorRect) => void;
 }
 
 function PhotoCell({
@@ -142,9 +143,11 @@ function PhotoCell({
   onRemove,
   onRetry,
   onReorder,
+  registerCell,
   onOpen,
 }: CellProps) {
   const { colors } = useTheme();
+  const cellRef = useRef<ComponentRef<typeof View>>(null);
   const pan = usePanGesture({
     activateAfterLongPress: 240,
     onActivate: () => {
@@ -175,7 +178,14 @@ function PhotoCell({
 
   return (
     <GestureDetector gesture={pan}>
-      <View style={styles.cell}>
+      <View
+        ref={(node) => {
+          cellRef.current = node;
+          registerCell?.(node);
+        }}
+        collapsable={false}
+        style={styles.cell}
+      >
         {lifted ? (
           <View style={[styles.box, styles.placeholder, { backgroundColor: colors.weak }]} />
         ) : (
@@ -183,8 +193,18 @@ function PhotoCell({
             accessibilityRole="button"
             accessibilityLabel={tile.status === 'ready' ? moodCopy.photoAlt(index + 1) : undefined}
             onPress={() => {
-              if (tile.status === 'ready') onOpen();
-              else if (tile.status === 'failed') onRetry(tile.key);
+              if (tile.status === 'ready') {
+                const node = cellRef.current;
+                if (node?.measureInWindow) {
+                  node.measureInWindow((x, y, w, h) => {
+                    onOpen(w > 0 && h > 0 ? { x, y, width: w, height: h } : undefined);
+                  });
+                } else {
+                  onOpen();
+                }
+              } else if (tile.status === 'failed') {
+                onRetry(tile.key);
+              }
             }}
             style={styles.tile}
           >
@@ -206,25 +226,26 @@ export interface AnchorRect {
 
 interface GridProps {
   tiles: readonly PhotoTile[];
-  onAdd: (anchor?: AnchorRect) => void;
+  onAdd: () => void;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
   onReorder: (from: number, to: number) => void;
   /** 打开第几张已就绪的照片 */
-  onOpen: (readyIndex: number) => void;
+  onOpen: (readyIndex: number, rect?: AnchorRect) => void;
+  /** 登记每个已就绪照片格的节点，供全屏看图关闭时 FLIP 收回 */
+  onRegisterReadyRef?: (readyIndex: number, node: ComponentRef<typeof View> | null) => void;
 }
 
-export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOpen }: GridProps) {
+export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOpen, onRegisterReadyRef }: GridProps) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   const [drag, setDrag] = useState<{ key: string; left: number; top: number } | null>(null);
-  const addAnchor = useRef<ComponentRef<typeof View>>(null);
   const dragLeft = useSharedValue(0);
   const dragTop = useSharedValue(0);
   const dragIndex = useSharedValue(0);
   const startIndex = useSharedValue(0);
   const cols = width > 0 ? Math.max(1, Math.floor((width + GAP) / STEP)) : 1;
-  const rows = Math.ceil(tiles.length / cols);
+  const rows = Math.ceil(Math.min(tiles.length + 1, MAX_MOOD_PHOTOS) / cols);
 
   const readyIndexes = new Map<string, number>();
   let ready = 0;
@@ -262,32 +283,29 @@ export function MoodPhotoGrid({ tiles, onAdd, onRemove, onRetry, onReorder, onOp
             onRemove={onRemove}
             onRetry={onRetry}
             onReorder={onReorder}
-            onOpen={() => {
+            registerCell={
+              onRegisterReadyRef
+                ? (node) => {
+                    const readyIndex = readyIndexes.get(tile.key);
+                    if (readyIndex !== undefined) onRegisterReadyRef(readyIndex, node);
+                  }
+                : undefined
+            }
+            onOpen={(rect) => {
               const readyIndex = readyIndexes.get(tile.key);
-              if (readyIndex !== undefined) onOpen(readyIndex);
+              if (readyIndex !== undefined) onOpen(readyIndex, rect);
             }}
           />
         ))}
         {tiles.length < MAX_MOOD_PHOTOS ? (
-          <View ref={addAnchor} collapsable={false}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={moodCopy.pickPhoto}
-              onPress={() => {
-                if (addAnchor.current) {
-                  addAnchor.current.measureInWindow((x, y, w, h) => onAdd({ x, y, width: w, height: h }));
-                } else {
-                  onAdd();
-                }
-              }}
-              style={[styles.add, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}
-            >
-              <Icon name="plus" size={22} color={colors.textMuted} />
-              <AppText variant="caption" tone="secondary">
-                {moodCopy.pickPhoto}
-              </AppText>
-            </Pressable>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={moodCopy.pickPhoto}
+            onPress={onAdd}
+            style={[styles.add, { borderColor: colors.hairline }]}
+          >
+            <Icon name="plus" size={22} color={colors.textMuted} />
+          </Pressable>
         ) : null}
       </View>
       {drag ? (

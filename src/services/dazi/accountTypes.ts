@@ -4,7 +4,7 @@
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
 import type { AccountDevicePlatform } from '@/platform/accountDevice';
 
-export type AccountCodePurpose = 'login' | 'register' | 'recover' | 'revoke';
+export type AccountCodePurpose = 'auth' | 'login' | 'register' | 'recover' | 'revoke';
 
 export type AccountIdentity = {
   subject: string;
@@ -59,6 +59,10 @@ export interface AccountClient {
   restore(): Promise<void>;
   requestCode(email: string, purpose: AccountCodePurpose): Promise<RequestCodeResult>;
   verifyCode(challengeId: string, code: string): Promise<void>;
+  nest(
+    request: import('@/domain/dazi/accountNest').AccountNestRequest,
+    guard?: () => void,
+  ): Promise<import('@/domain/dazi/accountNest').AccountNestResult>;
   recovery(
     request: import('@/domain/dazi/recoveryContract').RecoveryRequest,
     guard?: () => void,

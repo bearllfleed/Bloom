@@ -3,11 +3,12 @@ import { NestAccountRepo } from '@/data/dazi/nestRepo';
 import { daziRestoreGate } from '@/data/dazi/restoreGate';
 import { clock } from '@/platform/clock';
 import { events } from '@/services/events';
+import { projectService } from '@/services/projectService';
 import { newId } from '@/utils/id';
 import { accountClient } from './accountClient';
 import { resolveAccountConfig } from './accountConfig';
 import { createManualRecovery, emptyJournal, type RecoveryJournal } from './manualRecovery';
-import { defaultEnsureDatasetKey, nestClient } from './nestClient';
+import { defaultEnsureDatasetKey, nestClient } from './nestLegacy';
 
 export function recoveryScope() {
   const { identity, overview } = accountClient.getState();
@@ -39,6 +40,8 @@ export const manualRecovery = createManualRecovery({
   id: newId,
   load: journal,
   save: journal,
+  createProject: (draft) => projectService.create(draft),
+  getToday: () => clock.today(),
 });
 
 const listeners = new Set<() => void>();
@@ -66,7 +69,11 @@ export function startRecoverySync() {
     }
     try {
       const key = recoveryScope();
-      const j = journal(key);
+      let j = journal(key);
+      if (!j.queue.length) {
+        await manualRecovery.autoSync(key);
+        j = journal(key);
+      }
       if (!j.queue.length && !Object.keys(j.bindings).length) return;
       if (
         accountClient.getState().overview?.serverDate !== clock.today() &&

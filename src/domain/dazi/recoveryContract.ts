@@ -8,7 +8,17 @@
  * 4. 本文件为 M0 纯类型与契约常量定义，不包含网络路由、数据库迁移或 M1+ 运行时实现。
  */
 import type { EntitlementTier } from './entitlement';
-import type { Nest, NestCommand, Participant, ProjectKind, ShareInfo, Snapshot, Visibility } from './nest';
+import type {
+  AudienceScope,
+  Nest,
+  NestCommand,
+  Participant,
+  ProjectKind,
+  SharedProjectTemplate,
+  ShareInfo,
+  Snapshot,
+  Visibility,
+} from './nest';
 
 export const RECOVERY_PROTOCOL_VERSION = 'v3' as const;
 export const RECOVERY_ENDPOINT = '/v3/dazi' as const;
@@ -254,6 +264,7 @@ export type RecoveryGrantSummary = RecoveryGrantShareInfo & {
   grantId: string;
   grantVersion: number;
   syncState: RecoverySyncState;
+  audienceScope?: AudienceScope;
   revision: number;
   acceptedEpoch: number;
   lastProgress?: Snapshot;
@@ -263,6 +274,7 @@ export type RecoveryGrantSummary = RecoveryGrantShareInfo & {
 /** 复用 V2 Nest 资料字段，但参与行收窄为 V3 朋友/恢复可见投影（含 paused 最小结构）。 */
 export type RecoveryNestRow = {
   id: string;
+  template?: SharedProjectTemplate;
   participants: FriendVisibleParticipant[];
 };
 
@@ -431,6 +443,9 @@ export type RecoveryRequest = {
 };
 
 export type RecoveryOverviewData = {
+  allowReminders?: boolean;
+  pushAvailable?: boolean;
+  pushEnabled?: boolean;
   deviceRole: RecoveryDeviceRole;
   currentDeviceId: string;
   syncOwnerDevice: DeviceSummary | null;

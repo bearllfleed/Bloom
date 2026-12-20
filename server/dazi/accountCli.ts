@@ -276,10 +276,11 @@ export function formatCliHelp(): string {
 async function runServe(args: string[]): Promise<void> {
   const dbPath = readArgValue(args, '--db') ?? defaultAccountDbPath();
   const host = readArgValue(args, '--host') ?? '127.0.0.1';
+  const allowLan = args.includes('--allow-lan');
   const portRaw = readArgValue(args, '--port') ?? '8788';
   const port = Number(portRaw);
 
-  assertLoopbackHost(host);
+  assertLoopbackHost(host, allowLan);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error('端口号无效');
   }
@@ -296,13 +297,16 @@ async function runServe(args: string[]): Promise<void> {
   const running = await startAccountServer({
     dbPath,
     host,
+    allowLan,
     port,
     secret,
     deliverCode: mailbox.deliverCode,
   });
 
   console.log(`[account-dev] M2 账号与项目接续服务已启动: ${running.url}`);
-  console.log(`[account-dev] 路由: POST ${running.url}/v3/account | POST ${running.url}/v3/dazi`);
+  console.log(
+    `[account-dev] 路由: POST ${running.url}/v3/account | POST ${running.url}/v3/dazi | POST ${running.url}/v3/nests`,
+  );
   console.log(`[account-dev] 独立数据库: ${dbPath}`);
   console.log(
     `[account-dev] 签名密钥来源: ${

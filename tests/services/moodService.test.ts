@@ -15,6 +15,7 @@ jest.mock('@/data/repositories/moodRepo', () => ({
   moodRepo: {
     getById: jest.fn(),
     list: jest.fn(),
+    recentThrough: jest.fn(),
     count: jest.fn(),
     listForProject: jest.fn(),
     getForDate: jest.fn(),
@@ -57,6 +58,14 @@ describe('心情服务', () => {
     mockClearDraft.mockReset();
     mockReadDraft.mockReset();
     mockWriteDraft.mockReset();
+  });
+
+  it('今天单列，跨日后原来的今天移入最近七篇', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ ...saved, id: String(i), date: '2026-11-' + (22 - i) }));
+    mockRepo.recentThrough.mockReturnValue(rows);
+    expect(moodService.recent('2026-11-22')).toEqual({ todayMood: rows[0], recent: rows.slice(1) });
+    expect(moodService.recent('2026-11-23')).toEqual({ todayMood: null, recent: rows.slice(0, 7) });
+    expect(mockRepo.recentThrough).toHaveBeenLastCalledWith('2026-11-23', 8);
   });
 
   it('空白文字不可保存，也不触碰数据库', () => {

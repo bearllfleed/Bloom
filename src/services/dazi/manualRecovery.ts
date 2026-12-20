@@ -1,15 +1,25 @@
-import type { NestChoice, Snapshot } from '@/domain/dazi/nest';
+import type { AccountNestRequest } from '@/domain/dazi/accountNest';
+import type { LocalShare, NestChoice, SharedProjectTemplate, ShareInfo, Snapshot } from '@/domain/dazi/nest';
 import type {
   RecoveryGrantSummary as Grant,
   RecoveryRequest,
   ResumeShareRow,
   TakeoverCommand,
 } from '@/domain/dazi/recoveryContract';
+import type { LocalDate } from '@/domain/types';
+import type { ProjectDraft } from '@/services/projectService';
 import { emptyMatches, matchProjects, shapeOf, type MatchIndex } from './matchService';
 import type { AccountClient } from './accountTypes';
-import { isSameSnapshot, stripSnapshotForVisibility } from './nestProjection';
+import { isSameSnapshot, stripSnapshotForVisibility, templateToProjectDraft } from './nestProjection';
 
-type Picked = { local: string; version: number; wait: boolean; privateOnly?: boolean; after?: string };
+type Picked = {
+  local: string;
+  version: number;
+  wait: boolean;
+  privateOnly?: boolean;
+  after?: string;
+  baseline?: Snapshot;
+};
 type Binding = Picked & {
   epoch: number;
   revision: number;
@@ -19,7 +29,10 @@ type Binding = Picked & {
   shape?: string;
 };
 type Job = { request: RecoveryRequest; selected?: Record<string, Binding>; sent?: boolean };
+export type PendingJoinRecord = { projectId: string; requestId: string; projectKey: string };
 export type RecoveryJournal = {
+  projectKeys?: Record<string, string>;
+  pendingJoins?: Record<string, PendingJoinRecord>;
   draft: Record<string, Picked>;
   bindings: Record<string, Binding>;
   queue: Job[];
@@ -35,6 +48,8 @@ type Deps = {
   save: (scope: string, j: RecoveryJournal) => void;
   choices: () => NestChoice[];
   id: () => string;
+  createProject?: (draft: ProjectDraft) => { ok: true; id: string } | { ok: false; error: string };
+  getToday?: () => LocalDate;
 };
 export function incompatible(g: Grant, p: NestChoice) {
   if (p.unavailable) return p.unavailable;
@@ -46,6 +61,26 @@ export function incompatible(g: Grant, p: NestChoice) {
 function snapshot(g: Grant, p: NestChoice, privateOnly = false) {
   if (!p.progress || incompatible(g, p)) throw Error('项目已变化，请重新选择');
   return stripSnapshotForVisibility(p.progress, privateOnly ? 'private' : g.visibility);
+}
+function sameTemplate(a: SharedProjectTemplate | undefined, b: SharedProjectTemplate | undefined) {
+  return Boolean(a && b && JSON.stringify(a) === JSON.stringify(b));
+}
+function withBaseline(progress: Snapshot, baseline: Snapshot | undefined): Snapshot {
+  if (
+    !baseline ||
+    baseline.date !== progress.date ||
+    !baseline.detail ||
+    !progress.detail ||
+    baseline.detail.target !== progress.detail.target ||
+    baseline.detail.unit !== progress.detail.unit
+  )
+    return progress;
+  const value = baseline.detail.value + progress.detail.value;
+  return {
+    date: progress.date,
+    percent: Math.max(0, Math.min(100, Math.round((value / progress.detail.target) * 100))),
+    detail: { value, target: progress.detail.target, unit: progress.detail.unit },
+  };
 }
 function message(code?: string) {
   switch (code) {
@@ -66,7 +101,7 @@ function message(code?: string) {
   }
 }
 export function createManualRecovery(deps: Deps) {
-  const { client, load, save, id, choices, scope } = deps;
+  const { client, load, save, id, choices, scope, createProject, getToday } = deps;
   let busy = false;
   const view = () => {
     const v = client.getState().overview;
@@ -76,12 +111,12 @@ export function createManualRecovery(deps: Deps) {
   function check(key: string) {
     if (scope() !== key) throw Error('账号或本机数据已变化，请重新核对');
   }
-  async function exclusive(key: string, task: () => Promise<void>) {
+  async function exclusive<T>(key: string, task: () => Promise<T>): Promise<T> {
     if (busy) throw Error('正在确认同步结果，请稍候');
     check(key);
     busy = true;
     try {
-      await task();
+      return await task();
     } finally {
       busy = false;
     }
@@ -134,13 +169,14 @@ export function createManualRecovery(deps: Deps) {
         local,
         epoch,
         after: pick.after,
+        baseline: pick.baseline,
         kind: p.kind,
         shape: shapeOf(p),
         approved: progress,
         version: base.expectedGrantVersion + 1,
         revision: g.revision,
         wait: pick.wait,
-        last: pick.wait || progress.percent === 0 ? progress : null,
+        last: pick.wait || progress.percent === 0 ? withBaseline(progress, pick.baseline) : null,
       };
       groups.set(g.projectKey, group);
     }
@@ -329,22 +365,24 @@ export function createManualRecovery(deps: Deps) {
         j.notice = '部分项目已停止同步，请重新核对。';
         continue;
       }
-      const progress = snapshot(g, p);
-      if (progress.date !== v.serverDate) {
+      const localProgress = snapshot(g, p);
+      if (localProgress.date !== v.serverDate) {
         j.notice = message('DATE_MISMATCH');
         continue;
       }
-      if (b.after && progress.date <= b.after) continue;
-      if (b.after && progress.date > b.after) {
+      if (b.after && localProgress.date <= b.after) continue;
+      if (b.after && localProgress.date > b.after) {
         delete b.after;
         delete b.approved;
       }
-      if (b.approved && b.last === null && !isSameSnapshot(b.approved, progress)) {
+      if (b.approved && b.last === null && !isSameSnapshot(b.approved, localProgress)) {
         delete j.bindings[grantId];
         j.notice = message('STALE_PROGRESS');
         continue;
       }
       delete b.approved;
+      if (b.baseline && b.baseline.date !== localProgress.date) delete b.baseline;
+      const progress = withBaseline(localProgress, b.baseline);
       if (isSameSnapshot(progress, b.last)) continue;
       if (progress.percent === 0 && (!b.last || b.last.date !== progress.date)) {
         b.last = progress;
@@ -381,9 +419,526 @@ export function createManualRecovery(deps: Deps) {
     check(key);
     return load(key).queue.length ? unavailable : { enabled, hints };
   }
+  async function performTakeover(key: string, j: RecoveryJournal) {
+    const v = view();
+    const plan = await client.recovery(
+      {
+        requestId: id(),
+        command: { type: 'prepareTakeover', expectedEpoch: v.epoch!, lostOldDevice: false },
+      },
+      () => check(key),
+    );
+    check(key);
+    if (plan.commandType !== 'prepareTakeover') throw Error('请刷新小窝后重试');
+    const { membershipVersion, affectedNestsCount, pausedRowsCount } = plan.data.impactSummary;
+    const takeover: TakeoverCommand = {
+      type: 'takeover',
+      expectedEpoch: plan.epoch,
+      planId: plan.data.planId,
+      confirmedImpact: {
+        acknowledgedOldDeviceStop: true,
+        membershipVersion,
+        affectedNestsCount,
+        pausedRowsCount,
+      },
+    };
+    j.draft = {};
+    j.queue = [{ request: { requestId: id(), command: takeover } }];
+    j.notice = undefined;
+    save(key, j);
+    await drain(key, j);
+    await client.refreshOverview();
+    check(key);
+    const next = view();
+    if (next.deviceRole !== 'sync_owner') throw Error(message('OWNER_CHANGED'));
+    return next;
+  }
+  function automaticTemplate(g: Grant): SharedProjectTemplate | undefined {
+    const v = view();
+    const row = v.nests.find((nest) => nest.id === g.nestId)?.rows.find((item) => item.id === g.rowId);
+    if (row?.template) return row.template;
+    if (g.visibility === 'private') return undefined;
+    const target = Math.max(1, Math.round(g.lastProgress?.detail?.target ?? 1));
+    const unit = g.lastProgress?.detail?.unit ?? (g.kind === 'seconds' ? '分钟' : '次');
+    return {
+      name: g.name,
+      iconId: g.kind === 'seconds' ? 'study/book' : g.kind === 'amount' ? 'health/water-cup' : 'sport/sneaker',
+      colorId: 'sage',
+      unit,
+      rule:
+        g.kind === 'seconds'
+          ? { kind: 'daily', timesPerDay: Math.max(60, target * 60), measure: { mode: 'duration', precision: 0 } }
+          : g.kind === 'amount'
+            ? { kind: 'daily', timesPerDay: target, measure: { mode: 'amount', precision: 0 } }
+            : { kind: 'daily', timesPerDay: target },
+    };
+  }
+  async function registerCurrentBindings(key: string, grantIds?: readonly string[]) {
+    try {
+      check(key);
+      const v = view();
+      if (v.deviceRole !== 'sync_owner') return;
+      const j = load(key);
+      const matches = await index(key);
+      check(key);
+      if (view() !== v) return;
+      for (const g of v.grants) {
+        if (grantIds && !grantIds.includes(g.grantId)) continue;
+        const b = j.bindings[g.grantId];
+        const match = b ? matches.proofs.get(b.local) : undefined;
+        if (!b || !match || b.epoch !== v.epoch || b.version !== g.grantVersion || g.syncState !== 'active') continue;
+        await client
+          .recovery(
+            {
+              requestId: id(),
+              command: {
+                type: 'registerMatch',
+                grantId: g.grantId,
+                grantVersion: g.grantVersion,
+                epoch: b.epoch,
+                match,
+              },
+            },
+            () => check(key),
+          )
+          .catch(() => undefined);
+      }
+    } catch {
+      // Match registration only improves a future login. Current synchronization must continue if it is unavailable.
+    }
+  }
+  async function autoSync(key: string): Promise<{ selected: number; created: number; unresolved: number }> {
+    check(key);
+    if (busy) return { selected: 0, created: 0, unresolved: 0 };
+    let j = load(key);
+    if (j.queue.length) return { selected: 0, created: 0, unresolved: 0 };
+    const v = view();
+    const bindingValid = (g: Grant) => {
+      const b = j.bindings[g.grantId];
+      return Boolean(
+        b &&
+        v.deviceRole === 'sync_owner' &&
+        g.syncState === 'active' &&
+        b.version === g.grantVersion &&
+        b.epoch === v.epoch &&
+        g.acceptedEpoch === v.epoch &&
+        choices().some((p) => p.id === b.local && !p.unavailable && p.progress),
+      );
+    };
+    const targets = v.grants.filter(
+      (g) => g.audienceScope === 'nest' && (v.deviceRole !== 'sync_owner' || !bindingValid(g)),
+    );
+    if (!targets.length) return { selected: 0, created: 0, unresolved: 0 };
+
+    const matches = await index(key);
+    check(key);
+    if (view() !== v || busy) return { selected: 0, created: 0, unresolved: targets.length };
+    j = load(key);
+    if (j.queue.length) return { selected: 0, created: 0, unresolved: targets.length };
+    j.draft = {};
+    const groups = new Map<string, Grant[]>();
+    for (const g of targets) groups.set(g.projectKey, [...(groups.get(g.projectKey) ?? []), g]);
+    let created = 0;
+    let unresolved = 0;
+    for (const [projectKey, grants] of groups) {
+      const template = grants.map(automaticTemplate).find(Boolean);
+      const hinted = new Set(
+        grants.map((g) => matches.hints[g.grantId]?.local).filter((value): value is string => Boolean(value)),
+      );
+      const remembered = Object.entries(j.projectKeys ?? {}).find(
+        ([, keyForProject]) => keyForProject === projectKey,
+      )?.[0];
+      const local = hinted.size === 1 ? [...hinted][0] : remembered;
+      let createdProject = false;
+      let project = local ? choices().find((p) => p.id === local && !p.unavailable && p.progress) : undefined;
+      if (!project && template) {
+        const candidates = choices().filter((p) => !p.unavailable && p.progress && sameTemplate(p.template, template));
+        if (candidates.length === 1) project = candidates[0];
+      }
+      if (!project && template && createProject) {
+        const today = getToday ? getToday() : (v.serverDate as LocalDate);
+        if (today === v.serverDate) {
+          const result = createProject(templateToProjectDraft(template, today));
+          if (result.ok) {
+            project = choices().find((p) => p.id === result.id && !p.unavailable && p.progress);
+            created += Number(Boolean(project));
+            createdProject = Boolean(project);
+          }
+        }
+      }
+      if (!project || grants.some((g) => incompatible(g, project!)) || project.progress?.date !== v.serverDate) {
+        unresolved += grants.length;
+        continue;
+      }
+      (j.projectKeys ??= {})[project.id] = projectKey;
+      for (const g of grants) {
+        j.draft[g.grantId] = {
+          local: project.id,
+          version: g.grantVersion,
+          wait: true,
+          ...(createdProject && g.lastProgress ? { baseline: g.lastProgress } : {}),
+        };
+      }
+    }
+    save(key, j);
+    const selected = Object.keys(j.draft).length;
+    if (selected) {
+      await confirm(key, async () => true);
+      await registerCurrentBindings(key);
+    }
+    return { selected, created, unresolved };
+  }
+  async function confirm(
+    key: string,
+    approve: (total: number, paused: number, old?: string, matching?: boolean) => Promise<boolean>,
+    pauseAll = false,
+  ) {
+    return exclusive(key, async () => {
+      const j = load(key);
+      if (j.queue.length) throw Error('请先核对上次操作结果');
+      const v = view(),
+        matches = pauseAll ? emptyMatches() : await index(key);
+      check(key);
+      if (view() !== v) throw Error('请重新核对小窝');
+      const jobs = pauseAll ? [] : prepare(j, matches);
+      const switching = pauseAll || v.deviceRole !== 'sync_owner';
+      let takeover: TakeoverCommand | undefined;
+      if (switching) {
+        const plan = await client.recovery({
+          requestId: id(),
+          command: { type: 'prepareTakeover', expectedEpoch: v.epoch!, lostOldDevice: false },
+        });
+        check(key);
+        if (plan.commandType !== 'prepareTakeover' || JSON.stringify(plan.data.grants) !== JSON.stringify(v.grants))
+          throw Error('进度已变化，请刷新后重新核对');
+        const { membershipVersion, affectedNestsCount, pausedRowsCount } = plan.data.impactSummary;
+        takeover = {
+          type: 'takeover',
+          expectedEpoch: plan.epoch,
+          planId: plan.data.planId,
+          confirmedImpact: {
+            acknowledgedOldDeviceStop: true,
+            membershipVersion,
+            affectedNestsCount,
+            pausedRowsCount,
+          },
+        };
+      }
+      const count = pauseAll ? 0 : Object.keys(j.draft).length;
+      if (!(await approve(count, switching ? v.grants.length - count : 0, v.syncOwnerDevice?.label, matches.enabled)))
+        return;
+      check(key);
+      if (view() !== v) throw Error('小窝已更新，请重新核对');
+      if (!pauseAll) {
+        const signature = (items: Job[]) => JSON.stringify(items.map((x) => [x.request.command, x.selected]));
+        if (signature(jobs) !== signature(prepare(j, matches))) throw Error('本机数据已变化，请重新确认');
+      } else j.draft = {};
+      if (takeover) jobs.unshift({ request: { requestId: id(), command: takeover } });
+      j.queue = jobs;
+      j.notice = undefined;
+      save(key, j);
+      await flush(key, j);
+    });
+  }
   return {
+    share(key: string, nestId: string, items: LocalShare[], change = false) {
+      return exclusive(key, async () => {
+        const j = load(key);
+        let v = view();
+        if (j.queue.length) throw Error('请稍候，正在完成上次同步');
+        if (v.deviceRole !== 'sync_owner' && (v.epoch !== 0 || v.grants.length)) {
+          v = await performTakeover(key, j);
+        }
+        const nest = v.nests.find((n) => n.id === nestId);
+        if (!nest || !items.length || items.length > 50 || new Set(items.map((x) => x.projectId)).size !== items.length)
+          throw Error('请重新选择分享项目');
+        const members = nest.members.map((m) => m.id).sort();
+        const projects = choices();
+        const prepared = items.map(({ projectId, rowId, visibility, audienceScope }) => {
+          const p = projects.find((x) => x.id === projectId);
+          if (!p?.progress || p.unavailable) throw Error(p?.unavailable || '项目已不可分享');
+          if (p.progress.date !== v.serverDate) throw Error(message('DATE_MISMATCH'));
+          const previous = v.grants.find((g) => g.nestId === nestId && g.rowId === rowId);
+          const current = j.bindings[previous?.grantId ?? ''];
+          const upgrading = change && audienceScope === 'nest' && visibility === 'detail';
+          if (
+            change &&
+            !upgrading &&
+            (!previous ||
+              current?.local !== projectId ||
+              current.version !== previous.grantVersion ||
+              current.epoch !== v.epoch ||
+              current.shape !== shapeOf(p))
+          )
+            throw Error('请重新核对授权');
+          if (upgrading && !previous) throw Error('请刷新小窝后重试');
+          if (rowId && !change) {
+            const publicItem = nest.rows
+              .find((r) => r.id === rowId)
+              ?.participants.find((a) => a.visibility !== 'private');
+            if (!publicItem || publicItem.kind !== p.kind) throw Error('请选择相同记录方式的项目');
+          }
+          // Persist only the opaque per-project key. A key by itself is never permission to upload.
+          const existing = v.grants.find((g) => j.bindings[g.grantId]?.local === projectId);
+          const keys = (j.projectKeys ??= {});
+          const projectKey = previous?.projectKey ?? existing?.projectKey ?? keys[projectId] ?? id();
+          keys[projectId] = projectKey;
+          const info: ShareInfo =
+            visibility === 'private' ? { visibility } : { visibility, name: p.name, kind: p.kind };
+          const progress = stripSnapshotForVisibility(p.progress, visibility);
+          if (visibility === 'detail' && !progress.detail) throw Error('项目暂时无法提供明细');
+          const effectiveScope = audienceScope ?? (visibility === 'detail' && !change ? 'nest' : undefined);
+          return {
+            p,
+            previous,
+            item: {
+              key: projectKey,
+              rowId,
+              info,
+              progress,
+              ...(!rowId && !change && visibility !== 'private' && p.template ? { template: p.template } : {}),
+              ...(effectiveScope ? { audienceScope: effectiveScope } : {}),
+            },
+          };
+        });
+        const first = prepared[0]!;
+        const isOpenPublish = !change && prepared.every((x) => x.item.audienceScope === 'nest');
+        const isUpgradeToOpen =
+          change && first.item.audienceScope === 'nest' && first.item.info.visibility === 'detail';
+        const command: AccountNestRequest['command'] = change
+          ? {
+              type: 'visibility',
+              nestId,
+              rowId: first.previous!.rowId,
+              info: first.item.info,
+              ...(first.item.audienceScope ? { audienceScope: first.item.audienceScope } : {}),
+            }
+          : { type: 'publish', nestId, items: prepared.map((x) => x.item) };
+        const guard = () => {
+          check(key);
+          const current = choices();
+          for (const { p, item } of prepared) {
+            const fresh = current.find((x) => x.id === p.id);
+            if (
+              !fresh?.progress ||
+              fresh.unavailable ||
+              fresh.name !== p.name ||
+              shapeOf(fresh) !== shapeOf(p) ||
+              !isSameSnapshot(item.progress, stripSnapshotForVisibility(fresh.progress, item.info.visibility))
+            )
+              throw Error('本机项目已变化，请重新确认');
+          }
+        };
+        save(key, j);
+        await client.nest(
+          {
+            requestId: id(),
+            epoch: v.epoch!,
+            command,
+            ...(!isOpenPublish && !isUpgradeToOpen ? { members } : {}),
+            ...(change ? { grantId: first.previous!.grantId, grantVersion: first.previous!.grantVersion } : {}),
+          },
+          guard,
+        );
+        check(key);
+        await client.refreshOverview();
+        check(key);
+        const next = view();
+        if (next.deviceRole !== 'sync_owner' || next.epoch !== (v.epoch || 1)) throw Error(message('OWNER_CHANGED'));
+        for (const { p, previous, item } of prepared) {
+          const g = next.grants.find((x) => x.nestId === nestId && x.projectKey === item.key);
+          if (
+            !g ||
+            g.syncState !== 'active' ||
+            g.acceptedEpoch !== next.epoch ||
+            g.visibility !== item.info.visibility ||
+            (item.rowId && g.rowId !== item.rowId) ||
+            g.grantVersion !== (previous ? previous.grantVersion + 1 : 1)
+          )
+            throw Error('分享状态已变化，请刷新后重试');
+          j.bindings[g.grantId] = {
+            local: p.id,
+            version: g.grantVersion,
+            epoch: next.epoch!,
+            revision: g.revision,
+            kind: p.kind,
+            shape: shapeOf(p),
+            wait: false,
+            last: g.lastProgress ?? null,
+          };
+          delete j.draft[g.grantId];
+        }
+        save(key, j);
+        await flush(key, j);
+        await registerCurrentBindings(
+          key,
+          prepared
+            .map(({ item }) => next.grants.find((g) => g.nestId === nestId && g.projectKey === item.key)?.grantId)
+            .filter((grantId): grantId is string => Boolean(grantId)),
+        );
+      });
+    },
+    joinRow(key: string, nestId: string, rowId: string) {
+      return exclusive(key, async (): Promise<{ projectId: string }> => {
+        if (!createProject) throw Error('当前环境不支持一键创建同款项目');
+        const j = load(key);
+        let v = view();
+        if (j.queue.length) throw Error('请稍候，正在完成上次同步');
+        if (v.deviceRole !== 'sync_owner' && (v.epoch !== 0 || v.grants.length)) {
+          v = await performTakeover(key, j);
+        }
+        const nest = v.nests.find((n) => n.id === nestId);
+        const row = nest?.rows.find((r) => r.id === rowId);
+        if (!nest || !row) throw Error('该项目已停止分享');
+        const rowKey = `${nestId}::${rowId}`;
+        if (row.participants.some((p) => p.memberId === nest.me)) {
+          if (j.pendingJoins?.[rowKey]) {
+            delete j.pendingJoins[rowKey];
+            save(key, j);
+          }
+          const existingGrant = v.grants.find((g) => g.nestId === nestId && g.rowId === rowId);
+          const boundLocal = existingGrant ? j.bindings[existingGrant.grantId]?.local : undefined;
+          if (boundLocal) return { projectId: boundLocal };
+          throw Error('你已加入该项目');
+        }
+
+        const firstPublic = row.participants.find(
+          (p): p is Extract<typeof p, { visibility: 'percent' | 'detail' }> =>
+            p.syncState !== 'paused' && p.visibility !== 'private',
+        );
+        if (!firstPublic) throw Error('该项目暂不支持加入');
+
+        let template: SharedProjectTemplate | undefined = row.template;
+        if (!template) {
+          const detail = firstPublic.progress?.detail;
+          const target = detail?.target ?? 1;
+          const unit = detail?.unit ?? (firstPublic.kind === 'seconds' ? '分钟' : '次');
+          const isDuration = firstPublic.kind === 'seconds';
+          const isAmount = firstPublic.kind === 'amount';
+          template = {
+            name: firstPublic.name,
+            iconId: isDuration ? 'study/book' : isAmount ? 'health/water-cup' : 'sport/sneaker',
+            colorId: 'sage',
+            unit,
+            rule: isDuration
+              ? {
+                  kind: 'daily',
+                  timesPerDay: Math.max(60, Math.round(target * 60)),
+                  measure: { mode: 'duration', precision: 0 },
+                }
+              : isAmount
+                ? {
+                    kind: 'daily',
+                    timesPerDay: Math.max(1, Math.round(target)),
+                    measure: { mode: 'amount', precision: 0 },
+                  }
+                : { kind: 'daily', timesPerDay: Math.max(1, Math.round(target)) },
+          };
+        }
+
+        const today = getToday ? getToday() : (v.serverDate as LocalDate);
+        if (today !== v.serverDate) throw Error(message('DATE_MISMATCH'));
+
+        const pendingMap = (j.pendingJoins ??= {});
+        let pending = pendingMap[rowKey];
+        let localChoice = pending ? choices().find((c) => c.id === pending!.projectId) : undefined;
+
+        if (!pending || !localChoice) {
+          const created = createProject(templateToProjectDraft(template, today));
+          if (!created.ok) throw Error('无法创建同款项目，请稍后重试');
+          const keys = (j.projectKeys ??= {});
+          const projectKey = id();
+          keys[created.id] = projectKey;
+          pending = {
+            projectId: created.id,
+            requestId: id(),
+            projectKey,
+          };
+          pendingMap[rowKey] = pending;
+          save(key, j);
+          localChoice = choices().find((c) => c.id === pending!.projectId);
+        }
+
+        if (!localChoice?.progress || localChoice.unavailable) {
+          throw Error(localChoice?.unavailable || '新项目暂时无法分享');
+        }
+        const progress = stripSnapshotForVisibility(localChoice.progress, 'detail');
+        if (!progress.detail) throw Error('项目暂时无法提供明细');
+
+        try {
+          await client.nest(
+            {
+              requestId: pending.requestId,
+              epoch: v.epoch!,
+              command: {
+                type: 'publish',
+                nestId,
+                items: [
+                  {
+                    key: pending.projectKey,
+                    rowId,
+                    info: { visibility: 'detail', name: localChoice.name, kind: localChoice.kind },
+                    progress,
+                    audienceScope: 'nest',
+                  },
+                ],
+              },
+            },
+            () => check(key),
+          );
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          if (status === 404) {
+            delete pendingMap[rowKey];
+            save(key, j);
+            await client.refreshOverview().catch(() => {});
+            throw Error('该项目已停止分享');
+          }
+          if (status === 409) {
+            delete pendingMap[rowKey];
+            save(key, j);
+            await client.refreshOverview().catch(() => {});
+            return { projectId: pending.projectId };
+          }
+          throw err;
+        }
+
+        check(key);
+        delete pendingMap[rowKey];
+        await client.refreshOverview();
+        check(key);
+        const next = view();
+        const g = next.grants.find(
+          (x) => x.nestId === nestId && x.rowId === rowId && x.projectKey === pending!.projectKey,
+        );
+        if (g && g.syncState === 'active' && g.acceptedEpoch === next.epoch) {
+          j.bindings[g.grantId] = {
+            local: pending.projectId,
+            version: g.grantVersion,
+            epoch: next.epoch!,
+            revision: g.revision,
+            kind: localChoice.kind,
+            shape: shapeOf(localChoice),
+            wait: false,
+            last: g.lastProgress ?? null,
+          };
+        }
+        save(key, j);
+        if (g) await registerCurrentBindings(key, [g.grantId]);
+        return { projectId: pending.projectId };
+      });
+    },
+    pendingJoinFor(nestId: string, rowId: string): boolean {
+      try {
+        const j = load(scope());
+        return Boolean(j.pendingJoins?.[`${nestId}::${rowId}`]);
+      } catch {
+        return false;
+      }
+    },
     busy: () => busy,
     scan,
+    autoSync,
     async suggestions(key: string) {
       return (await scan(key)).hints;
     },
@@ -436,58 +991,7 @@ export function createManualRecovery(deps: Deps) {
       j.draft = {};
       save(key, j);
     },
-    async confirm(
-      key: string,
-      approve: (total: number, paused: number, old?: string, matching?: boolean) => Promise<boolean>,
-      pauseAll = false,
-    ) {
-      return exclusive(key, async () => {
-        const j = load(key);
-        if (j.queue.length) throw Error('请先核对上次操作结果');
-        const v = view(),
-          matches = pauseAll ? emptyMatches() : await index(key);
-        check(key);
-        if (view() !== v) throw Error('请重新核对小窝');
-        const jobs = pauseAll ? [] : prepare(j, matches);
-        const switching = pauseAll || v.deviceRole !== 'sync_owner';
-        let takeover: TakeoverCommand | undefined;
-        if (switching) {
-          const plan = await client.recovery({
-            requestId: id(),
-            command: { type: 'prepareTakeover', expectedEpoch: v.epoch!, lostOldDevice: false },
-          });
-          check(key);
-          if (plan.commandType !== 'prepareTakeover' || JSON.stringify(plan.data.grants) !== JSON.stringify(v.grants))
-            throw Error('进度已变化，请刷新后重新核对');
-          const { membershipVersion, affectedNestsCount, pausedRowsCount } = plan.data.impactSummary;
-          takeover = {
-            type: 'takeover',
-            expectedEpoch: plan.epoch,
-            planId: plan.data.planId,
-            confirmedImpact: {
-              acknowledgedOldDeviceStop: true,
-              membershipVersion,
-              affectedNestsCount,
-              pausedRowsCount,
-            },
-          };
-        }
-        const count = pauseAll ? 0 : Object.keys(j.draft).length;
-        if (!(await approve(count, switching ? v.grants.length - count : 0, v.syncOwnerDevice?.label, matches.enabled)))
-          return;
-        check(key);
-        if (view() !== v) throw Error('小窝已更新，请重新核对');
-        if (!pauseAll) {
-          const signature = (items: Job[]) => JSON.stringify(items.map((x) => [x.request.command, x.selected]));
-          if (signature(jobs) !== signature(prepare(j, matches))) throw Error('本机数据已变化，请重新确认');
-        } else j.draft = {};
-        if (takeover) jobs.unshift({ request: { requestId: id(), command: takeover } });
-        j.queue = jobs;
-        j.notice = undefined;
-        save(key, j);
-        await flush(key, j);
-      });
-    },
+    confirm,
     retry(key: string) {
       return exclusive(key, async () => {
         const j = load(key);

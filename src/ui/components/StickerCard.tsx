@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, radius } from '@/ui/tokens';
+import { inset } from '@/ui/tokens';
 
 export interface StickerCardProps {
   children: ReactNode;
@@ -37,7 +37,7 @@ export function StickerCard({
   accessibilityLabel,
   accessibilityHint,
 }: StickerCardProps) {
-  const { colors, surfaces } = useTheme();
+  const { colors } = useTheme();
   const interactive = onPress !== undefined || onLongPress !== undefined;
 
   const body = (
@@ -45,10 +45,9 @@ export function StickerCard({
       style={[
         styles.card,
         {
-          backgroundColor: background ?? colors.card,
-          borderColor: edgeColor ?? colors.cardEdge,
-          padding,
-          backgroundImage: background ? surfaces.highlight : surfaces.glass,
+          backgroundColor: background ?? colors.background,
+          borderColor: edgeColor ?? colors.hairline,
+          paddingVertical: padding,
         },
       ]}
     >
@@ -56,7 +55,7 @@ export function StickerCard({
     </View>
   );
 
-  const shell = [style, { borderRadius: radius.card, boxShadow: surfaces.raised }];
+  const shell = style;
   if (!interactive) return <View style={shell}>{body}</View>;
 
   return (
@@ -116,8 +115,7 @@ function InteractiveCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.card,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
 });

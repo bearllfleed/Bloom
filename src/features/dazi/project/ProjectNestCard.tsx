@@ -1,8 +1,9 @@
 /**
- * 项目详情页的「和搭子一起」区块：展示当前项目的已关联小窝与分享入口。
+ * 项目详情页的「和搭子一起」区块：展示已分享的小窝与一键分享入口。
  */
 import { StyleSheet, View } from 'react-native';
 
+import { useNestState } from '@/features/dazi/nest/useNestClient';
 import { waterBinding } from '@/services/healthWaterService';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -12,9 +13,8 @@ import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space } from '@/ui/tokens';
 
-import { useNestState } from '@/features/dazi/nest/useNestClient';
 import { NestPetAvatar } from './NestPetAvatar';
-import { activeBindingsForProject, findNestById, visibilityLabel } from './nestProjectHelpers';
+import { activeBindingsForProject, findNestById } from './nestProjectHelpers';
 import { openNestProjects } from './NestProjects';
 
 export interface ProjectNestCardProps {
@@ -38,15 +38,12 @@ export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
           {linked.map((binding, index) => {
             const nest = findNestById(state.nests, binding.nestId);
             if (!nest) return null;
-            const hintText = `可见范围：${visibilityLabel(binding.visibility)}${binding.pending ? ' · 待联网同步' : ''}`;
             return (
               <ListRow
                 key={`${binding.nestId}:${binding.rowId}`}
                 label={nest.name}
-                value="已关联"
+                value={binding.pending ? '待同步' : '已分享'}
                 valueTone="link"
-                hint={hintText}
-                hintTone="secondary"
                 showDivider={index > 0}
                 right={
                   <View style={styles.rowRight}>
@@ -65,12 +62,12 @@ export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
         isHealthLinked ? (
           <StickerCard>
             <AppText variant="caption" tone="muted">
-              已关联健康数据的项目暂不支持分享给搭子，个人记录正常保留在本机。
+              已关联健康数据的项目暂不支持分享给搭子，个人记录保存在本机。
             </AppText>
           </StickerCard>
         ) : (
           <CandyButton
-            label={linked.length > 0 ? '分享给更多小窝' : '和搭子一起'}
+            label={linked.length > 0 ? '分享到其他小窝' : '和搭子一起'}
             variant="secondary"
             icon={<Icon name="share" size={18} color={colors.text} />}
             onPress={() => openNestProjects({ mode: 'share', projectId })}

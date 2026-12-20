@@ -4,7 +4,9 @@ import { createRoot } from 'test-renderer';
 import type { Nest, NestClient, NestState } from '@/domain/dazi/nest';
 import type { ProjectEntity } from '@/domain/types';
 import TodayScreen from '@/app/(tabs)/index';
+import NestTabScreen from '@/app/(tabs)/nest';
 import { markMessagesSeen, resetSeenMessages } from '@/features/dazi/nest/localDraft';
+import { NestTabView } from '@/features/dazi/nest/NestTabView';
 import {
   buildLinkedNestsMap,
   formatNestMessageText,
@@ -21,6 +23,7 @@ import { useOverlayStore } from '@/stores/overlayQueue';
 import { useTodayStore } from '@/stores/todayStore';
 
 const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 let mockDevToolsEnabled = true;
 let mockParams: Record<string, string | undefined> = {};
 
@@ -86,13 +89,9 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock(
-  '@/features/dazi/nest/NestHome',
-  () => ({
-    NestHome: 'NestHome',
-  }),
-  { virtual: true },
-);
+jest.mock('@/features/dazi/nest/NestHome', () => ({
+  NestHome: 'NestHome',
+}));
 
 jest.mock('@/platform/appVariant', () => ({
   get isDevToolsEnabled() {
@@ -108,9 +107,43 @@ jest.mock('@/platform/clock', () => ({
   },
 }));
 
-jest.mock('@/platform/haptics', () => ({ haptics: { warning: jest.fn(), selection: jest.fn() } }));
-jest.mock('@/platform/sound', () => ({ playSound: jest.fn() }));
-jest.mock('@/services/focusService', () => ({ useFocusSession: () => null }));
+const mockKvStore = new Map<string, string>();
+jest.mock('@/platform/kv', () => ({
+  kv: {
+    getString: (k: string) => mockKvStore.get(k),
+    set: (k: string, v: string) => mockKvStore.set(k, String(v)),
+    getJSON: <T,>(k: string): T | undefined => {
+      const raw = mockKvStore.get(k);
+      return raw ? (JSON.parse(raw) as T) : undefined;
+    },
+    setJSON: (k: string, v: unknown) => mockKvStore.set(k, JSON.stringify(v)),
+    delete: (k: string) => mockKvStore.delete(k),
+  },
+}));
+jest.mock('@/platform/haptics', () => ({
+  haptics: { warning: jest.fn(), selection: jest.fn(), light: jest.fn(), soft: jest.fn() },
+}));
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
+  __esModule: true,
+  default: ({ children }: { children: unknown }) => children,
+}));
+jest.mock('@/platform/sound', () => ({
+  playSound: jest.fn(),
+  stopSounds: jest.fn(),
+  releaseSounds: jest.fn(),
+  setSoundFocusRunning: jest.fn(),
+}));
+jest.mock('@/services/focusService', () => ({
+  useFocusSession: (selector?: (s: Record<string, unknown>) => unknown) => {
+    const state = { session: null, error: null, lastCompleted: null };
+    return selector ? selector(state) : state;
+  },
+  focusService: { clearCompleted: jest.fn() },
+}));
+jest.mock('@/stores/tabNavigation', () => ({
+  useTabNavigation: (selector: (s: { scrollTopToken: Record<string, number> }) => unknown) =>
+    selector({ scrollTopToken: { today: 0, nest: 0, stats: 0, achievements: 0 } }),
+}));
 jest.mock('@/services/healthWaterService', () => ({
   healthWaterService: { day: () => null },
   waterBinding: () => null,
@@ -178,8 +211,10 @@ jest.mock('@/stores/prefsStore', () => ({
 }));
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useFocusEffect: () => {},
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
   useLocalSearchParams: () => mockParams,
+  Redirect: 'Redirect',
 }));
 
 const mockCreateElement = createElement;
@@ -193,43 +228,69 @@ jest.mock('react-native', () => ({
   }: {
     ListHeaderComponent?: React.ReactNode;
     data?: DayItem[];
-    renderItem?: (info: { item: DayItem }) => React.ReactNode;
+    renderItem?: (info: { item: DayItem; index: number }) => React.ReactNode;
   }) =>
     mockCreateElement(
       mockFragment,
       null,
       ListHeaderComponent,
-      (data ?? []).map((item) => mockCreateElement('View', { key: item.project.id }, renderItem?.({ item }))),
+      (data ?? []).map((item, index) =>
+        mockCreateElement('View', { key: item.project.id }, renderItem?.({ item, index })),
+      ),
     ),
   Pressable: 'Pressable',
+  Image: 'Image',
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: jest.fn() },
+  useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+  Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default },
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFill: {} },
 }));
 
-let lastPanConfig: {
-  onDeactivate?: (e: { canceled: boolean; translationX: number; translationY: number }) => void;
-} | null = null;
 jest.mock('react-native-gesture-handler', () => ({
   GestureDetector: 'GestureDetector',
-  usePanGesture: (config: {
-    onDeactivate?: (e: { canceled: boolean; translationX: number; translationY: number }) => void;
-  }) => {
-    lastPanConfig = config;
-    return config;
-  },
+  usePanGesture: (config: unknown) => config,
 }));
 
-jest.mock('react-native-reanimated', () => ({
-  __esModule: true,
-  default: { View: 'AnimatedView' },
-  ZoomIn: { duration: () => undefined },
-  FadeInUp: { duration: () => undefined },
-  FadeOutUp: { duration: () => undefined },
-  useAnimatedStyle: () => ({}),
-  useSharedValue: (v: number) => ({ value: v }),
-  withSequence: jest.fn(),
-  withTiming: jest.fn(),
+jest.mock('react-native-reanimated', () => {
+  const AnimatedFlatList = ({
+    ListHeaderComponent,
+    data,
+    renderItem,
+  }: {
+    ListHeaderComponent?: React.ReactNode;
+    data?: DayItem[];
+    renderItem?: (info: { item: DayItem; index: number }) => React.ReactNode;
+  }) =>
+    mockCreateElement(
+      mockFragment,
+      null,
+      ListHeaderComponent,
+      (data ?? []).map((item, index) =>
+        mockCreateElement('View', { key: item.project.id }, renderItem?.({ item, index })),
+      ),
+    );
+  return {
+    __esModule: true,
+    default: { View: 'AnimatedView', FlatList: AnimatedFlatList, ScrollView: 'ScrollView' },
+    Extrapolation: { CLAMP: 'clamp' },
+    ZoomIn: { duration: () => undefined },
+    FadeInUp: { duration: () => undefined },
+    FadeOutUp: { duration: () => undefined },
+    interpolate: (v: number, input: number[], output: number[]) =>
+      v <= input[0]! ? output[0]! : output[output.length - 1]!,
+    interpolateColor: (p: number, _input: number[], output: string[]) =>
+      p >= 1 ? output[output.length - 1]! : output[0]!,
+    useAnimatedScrollHandler: () => jest.fn(),
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (v: unknown) => ({ value: v }),
+    withSequence: jest.fn(),
+    withTiming: jest.fn(),
+  };
+});
+
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -296,6 +357,15 @@ jest.mock('@/ui/components/ProjectBadge', () => ({
   projectColorOf: () => ({ base: '#5CB89A', deep: '#2F6F5E', tint: '#E7F4EE' }),
 }));
 jest.mock('@/ui/icons/Icon', () => ({ Icon: 'Icon' }));
+jest.mock('@/ui/windowJournal/NavIcons', () => ({ JournalIcon: 'JournalIcon' }));
+jest.mock('@/ui/windowJournal/PoppyMark', () => ({ PoppyMark: 'PoppyMark' }));
+jest.mock('@/ui/windowJournal/SproutMark', () => ({ SproutMark: 'SproutMark' }));
+jest.mock('@/ui/windowJournal/SpotIllustration', () => ({ SpotIllustration: 'SpotIllustration' }));
+jest.mock('@/ui/windowJournal/WindowScene', () => ({ WindowScene: 'WindowScene' }));
+jest.mock('@/ui/windowJournal/GlassSurface', () => ({
+  GlassSurface: 'GlassSurface',
+  GlassGroup: 'GlassGroup',
+}));
 jest.mock('@/features/today/Calendar', () => ({ Calendar: 'Calendar' }));
 jest.mock('@/features/today/PerfectDay', () => ({
   PerfectDayLayer: 'PerfectDayLayer',
@@ -358,7 +428,6 @@ beforeEach(() => {
   mockDevToolsEnabled = true;
   mockParams = {};
   mockDayCompleted = false;
-  lastPanConfig = null;
   resetSeenMessages();
   useOverlayStore.setState({ sheets: [], toast: null, menu: null, dialog: null });
   useTodayStore.setState({
@@ -386,124 +455,99 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-test('开发门控关闭时不渲染搭子分段切换与顶栏铃铛', async () => {
+test('开发门控关闭时今日顶栏仅保留新建与我的入口，搭子页签重定向回首页', async () => {
   mockDevToolsEnabled = false;
   await act(async () => root.render(<TodayScreen />));
   expect(root.container.queryAll((n) => n.type === 'SegmentedControl')).toHaveLength(0);
   expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
-  const headerButtons = root.container.queryAll((n) => n.type === 'RoundIconButton').map((n) => n.props.icon);
-  expect(headerButtons).toEqual(['history', 'plus']);
+  const labels = root.container
+    .queryAll((n) => n.type === 'Pressable')
+    .map((n) => n.props.accessibilityLabel)
+    .filter(Boolean);
+  expect(labels).toContain('新建项目');
+  expect(labels).toContain('我的');
+
+  await act(async () => root.render(<NestTabScreen />));
+  expect(root.container.queryAll((n) => n.type === 'Redirect')[0]?.props.href).toBe('/');
 });
 
-test('今日顶栏与 NestHome 遵循 C/D 对接约定：初始 action 为空，未连接也能点击递增 actionKey', async () => {
+test('搭子一级页签与 NestHome 遵循对接约定：传递未读态、递增 actionKey 且回跳个人项目', async () => {
   setNestState({ ...nestState, connected: false, nests: [], bindings: [] });
-  await act(async () => root.render(<TodayScreen />));
-
-  // 分段切换到「搭子」
-  const seg = root.container.queryAll((n) => n.type === 'SegmentedControl')[0];
-  expect(seg.props.value).toBe('personal');
-  await act(async () => seg.props.onChange('nest'));
-
-  const nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
-  expect(nestHome.props.action).toBeUndefined();
+  await act(async () => root.render(<NestTabView />));
+  let nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
+  expect(nestHome.props.inTabBar).toBe(true);
+  expect(nestHome.props.showInlineHeader).toBe(true);
+  expect(nestHome.props.hasUnreadMessages).toBe(false);
   expect(nestHome.props.actionKey).toBe(0);
 
-  const bell = root.container.queryAll((n) => n.type === 'RoundIconButton' && n.props.icon === 'bell')[0];
-  const plus = root.container.queryAll((n) => n.type === 'RoundIconButton' && n.props.icon === 'plus')[0];
-  await act(async () => bell.props.onPress());
-  expect(root.container.queryAll((n) => n.type === 'NestHome')[0].props).toMatchObject({
-    action: 'inbox',
-    actionKey: 1,
-  });
-  await act(async () => plus.props.onPress());
-  expect(root.container.queryAll((n) => n.type === 'NestHome')[0].props).toMatchObject({
-    action: 'menu',
-    actionKey: 2,
-  });
+  // 连接并有小窝后反映未读消息，并支持打开消息/更多菜单
+  await act(async () => setNestState({ ...nestState, connected: true, nests: [makeNest()] }));
+  nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
+  expect(nestHome.props.hasUnreadMessages).toBe(true);
 
-  // 切回「我的」后再切回「搭子」，旧 action 已被清除，不重放旧菜单
-  await act(async () => root.container.queryAll((n) => n.type === 'SegmentedControl')[0].props.onChange('personal'));
-  await act(async () => root.container.queryAll((n) => n.type === 'SegmentedControl')[0].props.onChange('nest'));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')[0].props.action).toBeUndefined();
-});
+  await act(async () => nestHome.props.onPressInbox());
+  nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
+  expect(nestHome.props).toMatchObject({ action: 'inbox', actionKey: 1, hasUnreadMessages: false });
 
-test('支持左右滑动切换我的/搭子，日历手势不误触切换，通知定位优先回到我的', async () => {
-  await act(async () => root.render(<TodayScreen />));
-  expect(lastPanConfig).not.toBeNull();
+  await act(async () => nestHome.props.onPressMenu());
+  nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
+  expect(nestHome.props).toMatchObject({ action: 'menu', actionKey: 2 });
 
-  // 日历内滑动时屏蔽切换
-  const calParent = root.container.queryAll((n) => typeof n.props.onTouchStart === 'function')[0];
-  await act(async () => calParent.props.onTouchStart());
-  await act(async () => lastPanConfig?.onDeactivate?.({ canceled: false, translationX: -120, translationY: 0 }));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
-
-  // 普通区域左滑进入搭子
-  await act(async () => lastPanConfig?.onDeactivate?.({ canceled: false, translationX: -120, translationY: 4 }));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(1);
-
-  // 通知定位优先回到我的
-  await act(async () => useTodayStore.getState().focusOn('p-water'));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
-
-  // 再次切到搭子，右滑回到我的，且 onGoToProject 也会切回我的并定位
-  await act(async () => lastPanConfig?.onDeactivate?.({ canceled: false, translationX: -120, translationY: 0 }));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(1);
-  await act(async () => lastPanConfig?.onDeactivate?.({ canceled: false, translationX: 120, translationY: 0 }));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
-
-  await act(async () => lastPanConfig?.onDeactivate?.({ canceled: false, translationX: -120, translationY: 0 }));
-  const nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
+  // 从搭子项目点回今日，聚焦对应个人项目并跳转首页
   await act(async () => nestHome.props.onGoToProject('p-water'));
-  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
   expect(useTodayStore.getState().focusProjectId).toBe('p-water');
+  expect(mockNavigate).toHaveBeenCalledWith('/');
 });
 
-test('TodayHeader 在搭子模式显示未读红点，共享 localDraft 已读状态并清除红点', async () => {
+test('TodayHeader 在常规与收起态正确切换品牌标题与短日期标题', async () => {
+  await act(async () => root.render(<TodayHeader today="2026-12-13" selectedDate="2026-12-13" />));
+  expect(root.container.queryAll((n) => n.props.accessibilityLabel === '日芽')).toHaveLength(1);
+
+  await act(async () => root.render(<TodayHeader today="2026-12-13" selectedDate="2026-12-13" compact />));
+  expect(root.container.queryAll((n) => n.props.accessibilityLabel === '日芽')).toHaveLength(0);
+  expect(root.container.queryAll((n) => n.props.accessibilityRole === 'header')).toHaveLength(1);
+});
+
+test('今日页动态条共享 localDraft 已读状态，点开后跳转搭子收件箱', async () => {
   const seenIds = new Set<string>();
   const isSeen = (id: string) => seenIds.has(id);
   expect(hasUnseenNestMessages(nestState, '2026-12-13', isSeen)).toBe(true);
-  expect(pickLatestTodayActivity(nestState, '2026-12-13', isSeen)?.text).toBe('小雨 送给你一朵小花');
+  expect(pickLatestTodayActivity(nestState, '2026-12-13', isSeen)?.text).toBe('小雨送给你一朵小花');
   expect(
     formatNestMessageText(
       { id: 'm2', from: 'm2', rowId: 'row-water', reaction: 'encourage', phrase: 2, date: '2026-12-13' },
       makeNest(),
     ),
-  ).toBe('小雨 送来鼓励「一起加油呀！」');
-
-  await act(async () =>
-    root.render(
-      <TodayHeader today="2026-12-13" mode="nest" hasUnreadMessages onPressInbox={jest.fn()} onPressMenu={jest.fn()} />,
+  ).toBe('小雨送来鼓励「一起加油呀！」');
+  expect(
+    formatNestMessageText(
+      { id: 'm3', from: 'm2', rowId: 'row-water', reaction: 'encourage', text: '下班一起散步吗？', date: '2026-12-13' },
+      makeNest(),
     ),
-  );
-  expect(root.container.queryAll((n) => n.props.accessibilityLabel === '有新的搭子消息')).toHaveLength(1);
+  ).toBe('小雨：「下班一起散步吗？」');
 
-  // 模拟独立小窝页面已标记 msg-1 已读：今日页动态条应立即消失、红点清除
+  // 模拟独立小窝页面已标记 msg-1 已读：今日页动态条应立即消失
   await act(async () => root.render(<TodayScreen />));
   expect(
     root.container
       .queryAll((n) => n.type === 'Pressable')
-      .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨 送给你一朵小花')),
+      .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨送给你一朵小花')),
   ).toBeDefined();
   await act(async () => markMessagesSeen(['msg-1']));
   expect(
     root.container
       .queryAll((n) => n.type === 'Pressable')
-      .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨 送给你一朵小花')),
+      .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨送给你一朵小花')),
   ).toBeUndefined();
 
-  // 重置已读后再次点击动态条，可跳转搭子并打开 inbox
+  // 重置已读后再次点击动态条，跳转至搭子收件箱
   await act(async () => resetSeenMessages());
   const activityBtn = root.container
     .queryAll((n) => n.type === 'Pressable')
-    .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨 送给你一朵小花'));
+    .find((n) => String(n.props.accessibilityLabel ?? '').includes('小雨送给你一朵小花'));
   expect(activityBtn).toBeDefined();
   await act(async () => activityBtn?.props.onPress());
-  await act(async () => jest.advanceTimersByTime(50));
-
-  const nestHome = root.container.queryAll((n) => n.type === 'NestHome')[0];
-  expect(nestHome).toBeDefined();
-  expect(nestHome.props.initialNestId).toBe('nest-1');
-  expect(nestHome.props.action).toBe('inbox');
+  expect(mockNavigate).toHaveBeenCalledWith({ pathname: '/dazi', params: { inbox: '1', nestId: 'nest-1' } });
 });
 
 test('我的卡片已分享小头像拥有独立热区，点击不触发打卡', async () => {

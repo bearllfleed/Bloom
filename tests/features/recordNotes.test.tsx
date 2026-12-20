@@ -13,8 +13,10 @@ const mockPress = jest.fn();
 const mockDay = jest.fn();
 const mockClose = jest.fn();
 jest.mock('react-native', () => ({
-  StyleSheet: { create: (styles: unknown) => styles },
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   View: ({ children }: { children: ReactNode }) => children,
+  ScrollView: ({ children }: { children: ReactNode }) => children,
+  useWindowDimensions: () => ({ width: 393, height: 852 }),
   Pressable: ({ children, onPress }: { children: ReactNode; onPress: () => void }) => {
     mockPress(onPress);
     return children;
@@ -23,9 +25,11 @@ jest.mock('react-native', () => ({
 jest.mock('@/features/common/useLiveQuery', () => ({ useLiveQuery: () => mockDay() }));
 jest.mock('@/features/history/recordActions', () => ({
   recordTimeLabel: () => '10:00',
+  recordSummary: () => '1 次 · 手动',
   deleteRecordWithUndo: jest.fn(),
 }));
 jest.mock('@/features/today/checkInFlow', () => ({}));
+jest.mock('@/features/today/AmountSheet', () => ({ openAmount: jest.fn() }));
 jest.mock('@/features/today/NoteSheet', () => ({ openNoteSheet: jest.fn() }));
 jest.mock('@/services/checkinService', () => ({}));
 jest.mock('@/services/healthWaterService', () => ({ healthWaterService: { day: () => null } }));
@@ -45,6 +49,15 @@ jest.mock('@/ui/components/TextField', () => ({
 }));
 jest.mock('@/ui/components/SheetTitle', () => ({ SheetTitle: () => null }));
 jest.mock('@/ui/components/ProjectBadge', () => ({ ProjectBadge: () => null }));
+jest.mock('@/ui/icons/Icon', () => ({ Icon: () => null }));
+jest.mock('@/ui/windowJournal/SketchPrimitives', () => ({
+  SketchBox: ({ children }: { children: ReactNode }) => children,
+  SketchButton: ({ label }: { label: string }) => label,
+  SketchChevron: () => null,
+  SketchChip: ({ label }: { label: string }) => label,
+  SketchUnderline: () => null,
+  useSketchPalette: () => ({ cardFill: '#FFFBF2', ink: '#ccc', inkSoft: '#ddd' }),
+}));
 
 function renderSheets(noteEnabled: boolean, note: string | null) {
   jest.clearAllMocks();
@@ -68,7 +81,7 @@ function renderSheets(noteEnabled: boolean, note: string | null) {
   return jest.mocked(overlay.openSheet).mock.calls.map(([render]) => renderToStaticMarkup(render(mockClose)));
 }
 
-it.each([null, '跑了五公里'])('关闭成绩开关时日历和历史都只展示已有记录：%s', (note) => {
+it.each([null, '跑了五公里'])('日历和历史记录只读展示已有备注且不展示成绩编辑入口：%s', (note) => {
   const [day, detail] = renderSheets(false, note);
   expect(day).toContain('10:00');
   expect(mockPress).not.toHaveBeenCalled();
@@ -80,12 +93,14 @@ it.each([null, '跑了五公里'])('关闭成绩开关时日历和历史都只�
   }
 });
 
-it('开启成绩开关时保留日历和历史的编辑入口', () => {
-  const [day, detail] = renderSheets(true, null);
-  expect(day).toContain(historyCopy.notePlaceholder);
-  expect(mockPress).toHaveBeenCalledTimes(1);
-  expect(detail).toContain(historyCopy.notePlaceholder);
-  expect(detail).toContain(historyCopy.saveNote);
+it('老项目即使历史库中 noteEnabled=true，也只读展示旧备注而不提供新建/编辑成绩入口', () => {
+  const [day, detail] = renderSheets(true, '旧的打卡备注');
+  expect(day).toContain('旧的打卡备注');
+  expect(day).not.toContain(historyCopy.notePlaceholder);
+  expect(mockPress).not.toHaveBeenCalled();
+  expect(detail).toContain('旧的打卡备注');
+  expect(detail).not.toContain(historyCopy.notePlaceholder);
+  expect(detail).not.toContain(historyCopy.saveNote);
 });
 
 it.each([false, true])('详情删除等待确认后才关闭面板并删除对应记录：确认=%s', async (confirmed) => {

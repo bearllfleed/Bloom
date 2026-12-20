@@ -5,9 +5,13 @@ import { isDaziEnabled } from '@/features/dazi/gate';
 import { NestHomeScreen } from '@/features/dazi/nest/NestHomeScreen';
 
 export default function DaziNestRoute() {
-  const { id, projectId } = useLocalSearchParams<{ id?: string; projectId?: string }>();
+  const { id, projectId, welcome } = useLocalSearchParams<{ id?: string; projectId?: string; welcome?: string }>();
   if (!isDaziEnabled() || !id) return <Redirect href="/" />;
   return (
-    <NestHomeScreen initialNestId={id} pendingShareProjectId={typeof projectId === 'string' ? projectId : undefined} />
+    <NestHomeScreen
+      initialNestId={id}
+      welcome={welcome === '1'}
+      pendingShareProjectId={typeof projectId === 'string' ? projectId : undefined}
+    />
   );
 }

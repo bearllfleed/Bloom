@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>日芽 · 窗边日记 | 交互提案</title>
+  <style>
+    :root {
+      --paper: #fffaf0;
+      --ink: #352d26;
+      --muted: #756857;
+      --hair: #e9e0cd;
+      --leaf: #405b3f;
+      --mist: #e7eddc;
+      --orange: #ac471c;
+      --serif: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      background: #eae5d7;
+      color: var(--ink);
+      font:
+        15px/1.5 'Avenir Next',
+        'PingFang SC',
+        'Microsoft YaHei',
+        sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(50px, 9vw, 168px);
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      border: none;
+      background: none;
+      padding: 0;
+    }
+    button {
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 44px;
+    }
+    button:active {
+      opacity: 0.68;
+    }
+    button:focus-visible {
+      outline: 2px solid #c77238;
+      outline-offset: -2px;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    p,
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+    }
+    h1,
+    h2,
+    .display {
+      font-family: var(--serif);
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    h1 {
+      font-size: 29px;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    small,
+    .minor {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    b,
+    strong,
+    h3 {
+      font-weight: 650;
+    }
+    aside {
+      width: 256px;
+    }
+    aside h1 {
+      font-size: 40px;
+      margin: 18px 0 28px;
+    }
+    aside p {
+      line-height: 1.85;
+      color: var(--muted);
+      margin: 25px 0;
+      font-size: 14px;
+    }
+    aside button {
+      width: 100%;
+      justify-content: flex-start;
+      border-bottom: 1px solid #d5cdb9;
+      font-weight: 550;
+      gap: 18px;
+    }
+    aside button span {
+      font: italic 16px Georgia;
+    }
+    aside button svg {
+      margin-left: auto;
+      width: 16px;
+    }
+    aside button.sel {
+      color: var(--orange);
+      font-weight: 700;
+    }
+    #phone {
+      background: var(--paper);
+      position: relative;
+      width: 402px;
+      height: min(874px, 95dvh);
+      overflow: hidden;
+      border-radius: 36px;
+      display: flex;
+      flex-direction: column;
+      box-shadow:
+        0 26px 60px #42331c2b,
+        0 0 0 6px #fffaf0;
+    }
+    main {
+      flex: 1;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      padding: 0 20px 24px;
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    header,
+    .line,
+    .spread,
+    .action,
+    .row,
+    .head,
+    nav,
+    .badge,
+    .shelf {
+      display: flex;
+      align-items: center;
+    }
+    .spread,
+    header,
+    .head {
+      justify-content: space-between;
+    }
+    header {
+      min-height: 68px;
+      padding-top: 6px;
+    }
+    header button,
+    .square {
+      min-width: 44px;
+    }
+    .tools {
+      display: flex;
+      margin-right: -9px;
+    }
+    .tools svg {
+      width: 23px;
+      height: 23px;
+    }
+    .brand {
+      font: 900 28px var(--serif);
+      letter-spacing: 2px;
+      gap: 6px;
+      color: var(--leaf);
+      display: inline-flex;
+      align-items: center;
+    }
+    .brand svg {
+      width: 29px;
+      height: 29px;
+      color: #d96127;
+      transform: rotate(-12deg);
+    }
+    .scene {
+      display: block;
+      background: url(scenes.webp) center top/100% 301% no-repeat;
+      aspect-ratio: 2/1;
+      position: relative;
+      width: calc(100% + 40px);
+      margin: 0 -20px;
+      text-align: left;
+    }
+    .scene.nest {
+      background-position: center;
+    }
+    .scene.lamp {
+      background-position: bottom;
+    }
+    .date {
+      position: absolute;
+      top: 50%;
+      left: 6%;
+      transform: translateY(-50%);
+      color: #492f20;
+      line-height: 1.22;
+    }
+    .date b {
+      font: 700 40px Georgia;
+      letter-spacing: -2px;
+    }
+    .date strong {
+      font: 900 18px var(--serif);
+      margin: 0 4px;
+    }
+    .date span {
+      font-size: 14px;
+      font-weight: 600;
+      display: block;
+      margin: 5px 0 0 2px;
+      letter-spacing: 0.14em;
+    }
+    .week {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      margin: 11px -6px 0;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--hair);
+    }
+    .week button {
+      flex-direction: column;
+      gap: 1px;
+      color: var(--muted);
+      font-size: 12px;
+      position: relative;
+      padding: 2px 0;
+    }
+    .week strong {
+      font:
+        600 17px 'Avenir Next',
+        sans-serif;
+      color: var(--ink);
+      line-height: 32px;
+      min-width: 32px;
+      border-radius: 50%;
+    }
+    .week .on strong {
+      background: var(--leaf);
+      color: var(--paper);
+    }
+    .week i {
+      height: 5px;
+      width: 5px;
+      border-radius: 50%;
+      background: #df803c;
+    }
+    .head {
+      margin: 8px 0 0;
+      gap: 8px;
+      min-height: 42px;
+    }
+    .head h2 {
+      flex: 1;
+    }
+    .head button {
+      color: var(--leaf);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .head small {
+      margin-left: 6px;
+      letter-spacing: 0;
+      font:
+        500 14px 'Avenir Next',
+        sans-serif;
+    }
+    .row {
+      width: 100%;
+      min-height: 74px;
+      gap: 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--hair);
+      justify-content: flex-start;
+    }
+    .maintext {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .maintext small {
+      display: block;
+      margin-top: 3px;
+    }
+    .spot {
+      display: block;
+      flex: none;
+      width: 49px;
+      height: 49px;
+      background: url(objects.webp) 0 0/300% 300%;
+      mix-blend-mode: multiply;
+    }
+    .pill,
+    .check {
+      background: var(--mist);
+      color: var(--leaf);
+      min-width: 72px;
+      border-radius: 25px;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 650;
+      gap: 4px;
+    }
+    .pill svg {
+      width: 17px;
+    }
+    .check {
+      background: none;
+      gap: 4px;
+      font-size: 13px;
+    }
+    .check svg {
+      color: #d96325;
+      width: 19px;
+    }
+    .track {
+      height: 5px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--hair);
+      display: block;
+      max-width: 155px;
+      margin-top: 7px;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      background: var(--leaf);
+      border-radius: 4px;
+      transition: width 0.3s;
+    }
+    .journal {
+      background: #f7eedb;
+      display: flex;
+      gap: 10px;
+      padding: 9px 13px;
+      width: 100%;
+      border-radius: 14px;
+      margin: 12px 0 0;
+      text-align: left;
+      font-size: 14px;
+      font-weight: 550;
+    }
+    .journal .spot {
+      width: 33px;
+      height: 33px;
+    }
+    nav {
+      padding: 7px 8px max(12px, env(safe-area-inset-bottom));
+      justify-content: space-around;
+      border-top: 1px solid var(--hair);
+    }
+    nav button {
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--muted);
+      font-size: 12px;
+      min-height: 49px;
+    }
+    nav svg {
+      width: 24px;
+      height: 24px;
+    }
+    nav .sel {
+      color: var(--orange);
+      font-weight: 700;
+    }
+    nav .sel svg {
+      fill: #fbe0bd;
+    }
+    #shade {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      background: #211c1759;
+      z-index: 3;
+    }
+    #shade[hidden],
+    nav[hidden],
+    #toast[hidden] {
+      display: none;
+    }
+    #sheet {
+      background: var(--paper);
+      border-radius: 24px 24px 0 0;
+      padding: 13px 21px max(24px, env(safe-area-inset-bottom));
+      width: 100%;
+      max-height: 91%;
+      overflow: auto;
+      animation: rise 0.23s ease-out;
+    }
+    #sheet .spread:first-child {
+      margin-bottom: 14px;
+    }
+    #sheet p {
+      color: var(--muted);
+      margin: 8px 0;
+      overflow-wrap: anywhere;
+    }
+    #sheet .row {
+      min-height: 60px;
+    }
+    #toast {
+      position: absolute;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 16px;
+      border-radius: 16px;
+      background: #332c25;
+      color: white;
+      min-height: 44px;
+      box-shadow: 0 5px 18px #0002;
+      width: max-content;
+      max-width: 90%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 4;
+      font-size: 14px;
+    }
+    #toast button {
+      color: #ffce89;
+      min-height: 44px;
+    }
+    .cta {
+      width: 100%;
+      border-radius: 15px;
+      background: var(--leaf);
+      color: var(--paper);
+      min-height: 50px;
+      font-weight: 600;
+      font-size: 16px;
+      margin-top: 15px;
+    }
+    .cta.soft {
+      background: var(--mist);
+      color: var(--leaf);
+    }
+    input:not([type='checkbox']),
+    textarea {
+      background: #f3ecdd;
+      padding: 13px;
+      border-radius: 12px;
+      font-size: 16px;
+      display: block;
+      width: 100%;
+      margin: 12px 0;
+      resize: none;
+    }
+    input[type='checkbox'] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--leaf);
+    }
+    @keyframes rise {
+      from {
+        transform: translateY(30px);
+        opacity: 0;
+      }
+    }
+    @keyframes drift {
+      to {
+        transform: translateY(-58px) rotate(20deg);
+        opacity: 0;
+      }
+    }
+    .petal {
+      position: absolute;
+      color: #db632b;
+      left: 55%;
+      top: 44%;
+      pointer-events: none;
+      animation: drift 1s forwards;
+    }
+    .petal svg {
+      width: 34px;
+      height: 34px;
+    }
+    .petline {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--hair);
+      color: var(--leaf);
+      width: 100%;
+      font-weight: 600;
+    }
+    .group {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hair);
+    }
+    .group .spot {
+      width: 34px;
+      height: 34px;
+      margin-right: 8px;
+    }
+    .friend {
+      gap: 8px;
+      margin: 3px 0;
+    }
+    .friend > button:first-child {
+      justify-content: flex-start;
+      flex: 1;
+      text-align: left;
+      gap: 10px;
+      font-size: 14px;
+    }
+    .friend small {
+      margin-left: auto;
+      color: var(--ink);
+    }
+    .avatar {
+      border-radius: 50%;
+      background: #f8debe;
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+    }
+    .avatar.me {
+      background: var(--mist);
+    }
+    .gift {
+      color: var(--orange);
+      min-width: 57px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .gift svg {
+      width: 19px;
+    }
+    .night {
+      background: #112a30 !important;
+      color: #fff2d5;
+      --muted: #c6cab6;
+      --hair: #395056;
+    }
+    .night main {
+      display: flex;
+      flex-direction: column;
+      text-align: center;
+      padding-bottom: 26px;
+    }
+    .night header {
+      flex-shrink: 0;
+    }
+    .night .lamp {
+      flex-shrink: 0;
+      mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
+      width: calc(100% + 40px);
+      margin: 0 -20px;
+    }
+    .time {
+      font:
+        500 clamp(62px, 10.6dvh, 86px) 'Avenir Next',
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.045em;
+      margin: 4px 0 10px;
+    }
+    .night .cta {
+      background: #f6cf87;
+      color: #392e1e;
+      border-radius: 40px;
+      width: 75%;
+      margin: 0 auto 8px;
+    }
+    .night .sub {
+      color: #f8d690;
+    }
+    .night #sheet {
+      background: #19363b;
+    }
+    .night #sheet button {
+      color: inherit;
+    }
+    .night #sheet .cta {
+      color: #392e1e;
+      width: 100%;
+      margin-top: 15px;
+    }
+    .center {
+      text-align: center;
+    }
+    .stats {
+      background: #e9edda;
+      border-radius: 18px;
+      padding: 18px;
+      margin: 18px 0;
+    }
+    .statno {
+      font: normal 54px Georgia;
+      letter-spacing: -2px;
+      color: var(--leaf);
+      padding-right: 6px;
+    }
+    .bars {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 15px;
+    }
+    .bars button {
+      flex: 1;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .bars i {
+      width: 14px;
+      border-radius: 12px 12px 4px 4px;
+      background: #64805c;
+    }
+    .bars .today i {
+      background: #cc5b26;
+    }
+    .switch {
+      display: flex;
+      gap: 22px;
+      border-bottom: 1px solid var(--hair);
+    }
+    .switch button {
+      color: var(--muted);
+      font-weight: 550;
+      min-width: 46px;
+    }
+    .switch .sel {
+      color: var(--leaf);
+      border-bottom: 3px solid;
+      font-weight: 700;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 22px 14px;
+      margin-top: 18px;
+    }
+    .grid button {
+      flex-direction: column;
+      align-items: start;
+      text-align: left;
+      gap: 2px;
+    }
+    .print {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      background: url(album.webp) 0 0/201% 201%;
+      border-radius: 6px;
+    }
+    .grid .print {
+      margin-bottom: 6px;
+      box-shadow: 0 3px 5px #46311f14;
+    }
+    .locked {
+      filter: grayscale(0.84);
+      opacity: 0.63;
+    }
+    .shelf {
+      gap: 12px;
+      justify-content: center;
+      margin-top: 14px;
+    }
+    .shelf button {
+      width: 50px;
+      border: 2px solid transparent;
+      border-radius: 8px;
+    }
+    .shelf .sel {
+      border-color: var(--leaf);
+    }
+    @media (max-width: 760px) {
+      aside {
+        display: none;
+      }
+      #phone {
+        height: 100dvh;
+        width: 100%;
+        max-width: 480px;
+        border-radius: 0;
+        box-shadow: none;
+        padding-top: env(safe-area-inset-top);
+      }
+    }
+    @media (max-height: 740px), (max-width: 360px) {
+      header {
+        min-height: 52px;
+      }
+      .row {
+        min-height: 66px;
+      }
+      .week {
+        margin-top: 6px;
+        padding-bottom: 5px;
+      }
+      .head {
+        margin-top: 4px;
+      }
+      .date b {
+        font-size: 31px;
+      }
+      .date strong {
+        font-size: 15px;
+      }
+      .spot {
+        width: 40px;
+        height: 40px;
+      }
+      .night .lamp {
+        width: calc(100% + 40px);
+        margin: 0 -20px;
+      }
+      .time {
+        font-size: 60px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+      .petal {
+        display: none;
+      }
+    }
+    button.pill {
+      min-height: 44px;
+    }
+    .friend > button {
+      min-width: 0;
+    }
+    .friend small {
+      text-align: right;
+    }
+    #heading {
+      overflow-wrap: anywhere;
+    }
+    .group h3 {
+      overflow-wrap: anywhere;
+    }
+    .night #sheet .soft {
+      background: var(--mist);
+    }
+    .night main {
+      overflow-x: hidden;
+    }
+    .night .time {
+      line-height: 1.2;
+    }
+    .week button:nth-child(n + 6) {
+      opacity: 0.65;
+    }
+    @media (max-height: 700px) {
+      .week {
+        padding-bottom: 3px;
+      }
+      .row {
+        min-height: 62px;
+      }
+      .night .time {
+        font-size: 56px;
+      }
+    }
+  </style>
+  <aside>
+    <div id="logo"></div>
+    <h1>窗边日记</h1>
+    <div id="chapters"></div>
+    <p>点按右侧原型，试试记一杯水、开始阅读，或和搭子一起散步。</p>
+    <small>交互提案　/　示例数据，刷新后重置</small>
+  </aside>
+  <div id="phone">
+    <main></main>
+    <nav aria-label="主导航"></nav>
+    <div hidden id="shade">
+      <section role="dialog" aria-modal="true" aria-labelledby="heading" id="sheet"></section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+  </div>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      main = $('main'),
+      shade = $('#shade'),
+      sheet = $('#sheet'),
+      toast = $('#toast');
+    const paths = {
+      today:
+        'M4 5 Q4 4 6 4 H18 Q20 4 20 6 V19 Q20 21 18 21 H6 Q4 21 4 19 Z M8 2 V6 M16 2 V6 M4 9 H20 M9 15 L11 17 15 13',
+      nest: 'M3 12 L2 4 Q2 2 8 7 Q12 6 16 7 Q22 2 22 4 L21 12 Q24 21 12 21 Q0 21 3 12 Z M8 13 V14 M16 13 V14 M11 16 Q12 18 13 16',
+      review: 'M3 19 L3 6 Q6 4 12 7 Q18 4 21 6 V19 Q17 17 12 20 Q7 17 3 19 Z M12 7 V20 M6 10 L9 11 M6 13 L9 14',
+      album: 'M5 4 L19 2 L21 19 L7 21 Z M3 8 L2 22 L14 22 M10 10 L12 13 L16 8',
+      plus: 'M12 4 V20 M4 12 H20',
+      me: 'M16 7 A4 4 0 1 1 8 7 A4 4 0 1 1 16 7 M4 21 Q4 14 12 14 Q20 14 20 21 Z',
+      right: 'M9 6 L15 12 L9 18',
+      play: 'M7 4 L19 12 L7 20 Z',
+      close: 'M5 5 L19 19 M5 19 L19 5',
+      down: 'M5 9 L12 16 L19 9',
+      mail: 'M3 5 H21 V19 H3 Z M3 6 L12 13 L21 6',
+      more: 'M4 12 H5 M11 12 H12 M18 12 H19',
+      check: 'M4 13 L9 18 L20 6',
+      sound: 'M3 9 V15 H7 L12 19 V5 L7 9 Z M16 8 Q20 12 16 16 M19 5 Q25 12 19 19',
+      paw: 'M6 17 C6 15 9 11 12 11 C15 11 18 15 18 17 Q18 21 12 19 Q6 21 6 17 Z M4 9 v2 M9 5 v2 M15 5 v2 M20 9 v2',
+    };
+    const icon = (n) =>
+      `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${n === 'more' || n === 'paw' ? 3 : 1.75}">${n === 'flower' ? Array.from({ length: 6 }, (_, i) => `<ellipse cx="12" cy="6.6" rx="3.65" ry="5.7" fill="currentColor" stroke="none" transform="rotate(${i * 60} 12 12)"/>`).join('') + '<circle cx="12" cy="12" r="3" fill="#ffde82" stroke="none"/>' : `<path d="${paths[n]}"/>`}</svg>`;
+    const spot = (i) =>
+      `<span class="spot" style="background-position:${(i % 3) * 50}% ${Math.floor(i / 3) * 50}%"></span>`;
+    const print = (i) =>
+      `<span class="print ${i === 2 ? 'locked' : ''}" style="background-position:${(i % 2) * 100}% ${Math.floor(i / 2) * 100}%"></span>`;
+    const brand = `<span class="brand">${icon('flower')}日芽</span>`;
+    const btn = (doit, label, cl = '', alt = '') =>
+      `<button class="${cl}" data-do="${doit}" ${alt ? 'aria-label="' + alt + '"' : ''}>${label}</button>`;
+    const ib = (act, img, alt) => btn(act, icon(img), 'square', alt);
+    const head = (title, tools = '') => `<header>${title}<div class="tools">${tools}</div></header>`;
+    const track = (a, b) => `<span class="track"><i style="width:${Math.min(100, (100 * a) / b)}%"></i></span>`;
+    const text = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const names = ['今日', '搭子', '回顾', '图鉴', '专注'],
+      navIcons = ['today', 'nest', 'review', 'album'];
+    const days = '一二三四五六日';
+    let page = 0,
+      reviewTab = 0,
+      filter = 0,
+      joined = false,
+      shared = [0],
+      mood = '',
+      face = '',
+      draft = '',
+      sent = [],
+      newShare = false;
+    const items = [
+      { n: '喝水', i: 0, v: 1250, g: 2000, u: 'ml' },
+      { n: '阅读', i: 1, v: 0, g: 25, u: '分钟' },
+      { n: '晨间拉伸', i: 3, v: 1, g: 1 },
+      { n: '吃水果', i: 7, v: 1, g: 1 },
+    ];
+    const walk = { n: '饭后散步', i: 2, v: 0, g: 1 };
+    const count = () => items.filter((x) => x.v >= x.g).length;
+    const totals = () => [3, 4, 2, 3, count()];
+    const detail = (x) =>
+      x.u ? `${x.v.toLocaleString('en-US')} / ${x.g.toLocaleString('en-US')} ${x.u}` : '每天 1 次';
+    const full = (x) => x.v >= x.g;
+    function today() {
+      return (
+        head(brand, ib('new', 'plus', '新建项目') + ib('me', 'me', '我的')) +
+        `<button class="scene" data-do="pet" aria-label="12 月 18 日，星期五，摸摸小猫"><span class="date"><b>12</b><strong>月</strong><b>18</b><strong>日</strong><span>星期五</span></span></button>
+<div class="week">${[...days].map((d, i) => btn('date:' + i, `${d}<strong>${i + 14}</strong><i style="opacity:${i < 4 ? 1 : 0}"></i>`, i === 4 ? 'on' : '', '12月' + (14 + i) + '日')).join('')}</div>
+<div class="head"><h2>今天的事 <small>${count()} / ${items.length}</small></h2>${btn('list', '全部项目' + icon('right'))}</div>` +
+        items
+          .map((x, i) =>
+            btn(
+              'log:' + i,
+              spot(x.i) +
+                `<span class="maintext"><b style="font-size:17px">${text(x.n)}</b><small>${detail(x)}</small>${x.u && x.v ? track(x.v, x.g) : ''}</span>` +
+                (full(x)
+                  ? `<span class="check">${icon('flower')}达标</span>`
+                  : `<span class="pill">${i === 0 ? '+ 250' : i === 1 ? icon('play') + (started || seconds ? '继续' : '专注') : '打卡'}</span>`),
+              'row',
+            ),
+          )
+          .join('') +
+        btn(
+          'mood',
+          spot(6) +
+            `<span class="maintext">${face || mood ? '今天的心情' + (face ? ' · ' + face : '') : '记下今天的心情'}</span>${icon('right')}`,
+          'journal',
+        )
+      );
+    }
+    function nest() {
+      const group = (
+        x,
+      ) => `<div class="group"><div class="spread"><h3 class="line">${spot(x.i)}${text(x.n)}</h3>${x === walk && !joined ? btn('join', '＋ 加入', 'pill', '加入同款项目并分享我的进度') : ''}</div>
+${x === walk && !joined ? '<small style="display:block;text-align:right;margin:3px 0 5px">加入后同步你的进度</small>' : ''}
+${x !== walk || joined ? `<div class="line friend">${btn('item:' + items.indexOf(x), `<span class="avatar me">满</span>我 <small>${x.u ? detail(x) : x.v ? '今日已完成' : '今天还没打卡'}</small>${icon('right')}`)}</div>` : ''}
+${x === walk || x === items[0] ? `<div class="line friend">${btn('say', `<span class="avatar">雨</span>小雨<small>${x === walk ? '今日已完成' : '2,000 / 2,000 ml'}</small>`)}${btn('flower', icon('flower') + '送花', 'gift')}</div>` : ''}
+</div>`;
+      return (
+        head('<h1>橘子小窝</h1>', ib('mail', 'mail', '消息') + ib('members', 'more', '更多')) +
+        `<button class="scene nest" data-do="pet" aria-label="摸摸饭团"></button>` +
+        btn(
+          'memory',
+          '<span>饭团 · 相伴 18 天</span><span class="line">' + icon('paw') + ' 共同回忆 ' + icon('right') + '</span>',
+          'spread petline',
+        ) +
+        `<div class="head"><h2>一起坚持</h2>${ib('share', 'plus', '分享项目')}</div>` +
+        shared.map((i) => group(items[i])).join('') +
+        group(walk)
+      );
+    }
+    const historyRows = [
+      '喝水、阅读、晨间拉伸',
+      '喝水、阅读、晨间拉伸、吃水果',
+      '晨间拉伸、吃水果',
+      '阅读、晨间拉伸、吃水果',
+    ];
+    function review() {
+      let a = totals();
+      return (
+        head('<h1>回顾</h1>', btn('year', '年度回顾' + icon('right'), 'minor')) +
+        '<div class="switch">' +
+        ['本周', '心情', '记录'].map((n, i) => btn('tab:' + i, n, i === reviewTab ? 'sel' : '')).join('') +
+        '</div>' +
+        (reviewTab === 0
+          ? `<div class="stats"><div class="spread"><b>12 月 14 日 — 20 日</b>${icon('today')}</div><div><span class="statno">${a.reduce((s, v) => s + v)}</span>次达标</div>
+<div class="bars">${[...days].map((d, i) => btn('date:' + i, `${a[i] ?? '–'}<i style="height:${(a[i] || 0) * 23 + 3}px"></i>周${d}`, i === 4 ? 'today' : '')).join('')}</div></div>
+<div class="head"><h2>各项目达标天数</h2><small>截至今天</small></div>${items
+              .map((x, i) => {
+                let v = (i < 4 ? [2, 3, 4, 3][i] : 0) + Number(full(x));
+                return btn(
+                  'item:' + i,
+                  spot(x.i) +
+                    `<span class="maintext"><b>${text(x.n)}</b>${track(v, i < 4 ? 5 : 1)}</span>${v} 天${icon('right')}`,
+                  'row',
+                );
+              })
+              .join('')}`
+          : reviewTab === 1
+            ? btn(
+                'mood',
+                spot(6) +
+                  `<span class="maintext">今天 · ${face || '心情'}<small>${text(mood) || '写下一句话'}</small></span>${icon('right')}`,
+                'row',
+              ) +
+              '<div class="row">' +
+              spot(1) +
+              '<div><b>12 月 17 日 · 平静</b><p>下班路上读完了最后一章。</p></div></div>'
+            : a
+                .map((v, i) =>
+                  btn('date:' + i, `<b class="maintext">12 月 ${14 + i} 日</b>${v} 项达标${icon('right')}`, 'row'),
+                )
+                .reverse()
+                .join(''))
+      );
+    }
+    const cards = [
+      ['首次完成', '完成第一次打卡', '12 月 1 日'],
+      ['写给自己', '第一次记录心情', '12 月 3 日'],
+      ['满月徽章', '任一项目连续 30 天完成', '还在收集'],
+      ['迈出起点', '创建第一个项目', '12 月 1 日'],
+    ];
+    function album() {
+      return (
+        head('<h1>成就图鉴</h1>', '<small>本辑已收集 3 / 4</small>') +
+        '<div class="switch">' +
+        ['全部', '已收集', '待收集'].map((n, i) => btn('filter:' + i, n, i === filter ? 'sel' : '')).join('') +
+        '</div><div class="grid">' +
+        [1, 0, 3, 2]
+          .filter((i) => !filter || (filter === 2) === (i === 2))
+          .map((i) =>
+            btn('art:' + i, print(i) + `<b>${cards[i][0]}</b><small>${i === 2 ? cards[i][1] : cards[i][2]}</small>`),
+          )
+          .join('') +
+        '</div>'
+      );
+    }
+    let started = 0,
+      seconds = 0,
+      minutes = 25;
+    const elapsed = () => seconds + (started ? (Date.now() - started) / 1000 : 0);
+    const clock = () => {
+      const n = Math.max(0, Math.ceil(minutes * 60 - elapsed()));
+      return [Math.floor(n / 60), n % 60].map((x) => String(x).padStart(2, '0')).join(':');
+    };
+    function focus() {
+      return (
+        head(ib('go:0', 'down', '收起') + '<h3>阅读</h3>', ib('sound', 'sound', '环境音提案')) +
+        `<div style="margin:auto 0;padding:20px 0"><small>${started ? '专注中' : seconds ? '已暂停' : '倒计时'}</small><div class="time">${clock()}</div>${started || seconds ? '<small>饭团在陪你读书</small>' : btn('duration', '调整时长 ' + icon('down'), 'sub')}</div><div class="scene lamp"></div>
+<div style="margin:auto 0;padding-top:28px">${btn('start', started ? '暂停' : seconds ? '继续阅读' : '开始专注', 'cta')}<br>${btn(started || seconds ? 'end' : 'go:0', started || seconds ? '结束专注' : '返回今日')}</div>`
+      );
+    }
+    function render(next = page) {
+      if (page !== next) {
+        main.scrollTop = 0;
+        toast.hidden = true;
+      }
+      page = next;
+      $('#phone').classList.toggle('night', page === 4);
+      main.innerHTML = [today, nest, review, album, focus][page]();
+      $('nav').hidden = page === 4;
+      $('nav').innerHTML = navIcons.map((x, i) => btn('go:' + i, icon(x) + names[i], i === page ? 'sel' : '')).join('');
+      $('#chapters').innerHTML = ['今日打卡', '搭子小窝', '一周回顾', '成就图鉴', '阅读专注']
+        .map((n, i) => btn('go:' + i, '<span>0' + (i + 1) + '</span>' + n + icon('right'), i === page ? 'sel' : ''))
+        .join('');
+    }
+    $('#logo').innerHTML = brand;
+    let delay,
+      undo = null;
+    function note(s, fn) {
+      clearTimeout(delay);
+      undo = fn;
+      toast.hidden = false;
+      toast.innerHTML = text(s) + (fn ? btn('undo', '撤销') : '');
+      delay = setTimeout(() => (toast.hidden = true), fn ? 5000 : 2400);
+    }
+    function hide() {
+      shade.hidden = true;
+      sheet.innerHTML = '';
+      main.inert = $('nav').inert = false;
+    }
+    function openSheet(title, content) {
+      toast.hidden = true;
+      shade.hidden = false;
+      main.inert = $('nav').inert = true;
+      sheet.innerHTML = `<div class="spread"><h2 id="heading">${text(title)}</h2>${ib('hide', 'close', '关闭')}</div>${content}`;
+      sheet.scrollTop = 0;
+      sheet.querySelector('button').focus({ preventScroll: true });
+    }
+    const cta = (act, label) => btn(act, label, 'cta');
+    function save(i, amount) {
+      const x = items[i],
+        old = x.v;
+      x.v = amount;
+      hide();
+      render();
+      note(x.n + (!x.u && !x.v ? ' · 已撤销' : old >= x.g || !full(x) ? ' · ' + detail(x) : '达标了'), () => {
+        x.v = old;
+        render();
+      });
+    }
+    function interact(action) {
+      const [act, k] = action.split(':'),
+        i = Number(k),
+        x = items[i];
+      switch (act) {
+        case 'hide':
+          hide();
+          break;
+        case 'undo':
+          toast.hidden = true;
+          undo?.();
+          undo = null;
+          break;
+        case 'go':
+          hide();
+          render(i);
+          main.scrollTop = 0;
+          break;
+        case 'pet': {
+          const a = document.createElement('span');
+          a.className = 'petal';
+          a.innerHTML = icon('flower');
+          $('.scene').append(a);
+          setTimeout(() => a.remove(), 1000);
+          note(page ? '饭团蹭了蹭你的手' : '碰个爪！');
+          break;
+        }
+        case 'log':
+          if (full(x)) interact('item:' + i);
+          else if (i === 1) render(4);
+          else save(i, x.v + (i === 0 ? 250 : 1));
+          break;
+        case 'date':
+          openSheet(
+            '12 月 ' + (14 + i) + ' 日 · 周' + days[i],
+            i === 4
+              ? items
+                  .map((m, j) =>
+                    btn(
+                      'item:' + j,
+                      spot(m.i) +
+                        `<span class="maintext">${text(m.n)}</span><small>${m.u ? detail(m) : m.v ? '今日已完成' : '未完成'}</small>`,
+                      'row',
+                    ),
+                  )
+                  .join('')
+              : i < 4
+                ? `<p>已达标 ${totals()[i]} 项</p><p>${historyRows[i]}</p>`
+                : '<p>计划预览 · 当天可打卡</p><p>' + items.map((m) => text(m.n)).join('、') + '</p>',
+          );
+          break;
+        case 'me':
+          openSheet(
+            '小满',
+            '<p>个人记录保存在本机</p><div class="row">偏好设置　·　提醒与外观</div><div class="row">备份与恢复　·　导入数据</div><div class="row">搭子账号　·　设备管理</div><small>本页为设置分组示意</small>',
+          );
+          break;
+        case 'new':
+          newShare = false;
+          openSheet(
+            '新建项目',
+            '<label>每天一次<input id="title" placeholder="例如，浇花" maxlength="20"></label>' +
+              cta('create', '创建项目'),
+          );
+          break;
+        case 'create': {
+          let title = $('#title').value.trim();
+          if (!title) return note('写下项目名称');
+          items.push({ n: title, i: 5, g: 1, v: 0 });
+          hide();
+          render();
+          if (newShare) {
+            newShare = false;
+            interact('share');
+            sheet.querySelector('input').checked = true;
+          } else {
+            main.scrollTop = main.scrollHeight;
+            note('已添加到今日');
+          }
+          break;
+        }
+        case 'list':
+          openSheet(
+            '全部项目',
+            items
+              .map((m, j) =>
+                btn('item:' + j, spot(m.i) + `<b class="maintext">${text(m.n)}</b>${icon('right')}`, 'row'),
+              )
+              .join('') + cta('new', '新建项目'),
+          );
+          break;
+        case 'item':
+          openSheet(
+            x.n,
+            `<div class="row">${spot(x.i)}<span class="maintext">今天 · ${x.u ? detail(x) : x.v ? '已完成' : '未完成'}${track(x.v, x.g)}</span></div>` +
+              (i === 0
+                ? '<label>再记一杯（ml）<input id="amount" inputmode="numeric" value="250"></label>' +
+                  cta('water', '记入今天')
+                : i === 1
+                  ? cta('go:4', '去专注')
+                  : cta('flip:' + i, x.v ? '撤销今天的打卡' : '今天打卡')),
+          );
+          break;
+        case 'water': {
+          let n = Number($('#amount').value);
+          if (!Number.isInteger(n) || n < 1 || n > 9999) return note('请输入 1 至 9999 的整数');
+          save(0, items[0].v + n);
+          break;
+        }
+        case 'flip':
+          save(i, 1 - x.v);
+          break;
+        case 'mood':
+          openSheet(
+            '今天心情怎么样？',
+            `<div class="spread">${['开心', '愉快', '平静', '疲惫', '难过'].map((n, j) => btn('face:' + j, n, 'square' + (face === n ? ' pill' : ''))).join('')}</div><textarea aria-label="心情记录" maxlength="500" rows="4" placeholder="写下一句话…">${text(mood)}</textarea>${cta('keep', '保存心情')}`,
+          );
+          draft = face;
+          break;
+        case 'face':
+          draft = ['开心', '愉快', '平静', '疲惫', '难过'][i];
+          sheet.querySelectorAll('[data-do^="face"]').forEach((b, j) => b.classList.toggle('pill', i === j));
+          break;
+        case 'keep':
+          if (!draft && !$('textarea').value.trim()) return note('选择心情或写下一句话');
+          face = draft;
+          mood = $('textarea').value.trim();
+          hide();
+          render();
+          note('已收进心情手账');
+          break;
+        case 'memory':
+          openSheet(
+            '共同回忆',
+            '<div class="scene nest"></div><div class="row">12 月 17 日　一起完成喝水</div><div class="row">12 月 1 日　小雨加入了小窝</div>',
+          );
+          break;
+        case 'members':
+          openSheet(
+            '小窝成员',
+            '<div class="row">我　·　创建者</div><div class="row">小雨</div>' + cta('invite', '邀请朋友'),
+          );
+          break;
+        case 'invite':
+          openSheet(
+            '邀请预览',
+            '<p>来「日芽」和我一起养饭团吧！</p><p>邀请码　RY8K3M</p><small>原型示例，不会发出邀请</small>',
+          );
+          break;
+        case 'join':
+          if (!joined) {
+            joined = true;
+            items.push(walk);
+            render();
+            note('已加入并分享进度，可在今日打卡');
+          }
+          break;
+        case 'share': {
+          let options = items
+            .map((m, j) =>
+              shared.includes(j) || m === walk
+                ? ''
+                : `<label class="row">${spot(m.i)}<span class="maintext">${text(m.n)}<small>${m.u ? detail(m) : m.v ? '今日已完成' : '未完成'}</small></span><input type="checkbox" value="${j}"></label>`,
+            )
+            .join('');
+          if (!options) {
+            interact('new');
+            newShare = true;
+            break;
+          }
+          openSheet('分享项目', options + cta('shared', '分享到橘子小窝'));
+          break;
+        }
+        case 'shared': {
+          let selected = [...sheet.querySelectorAll(':checked')].map((b) => Number(b.value));
+          if (!selected.length) return note('先选择项目');
+          shared.push(...selected);
+          hide();
+          render();
+          note('已分享给小窝成员');
+          break;
+        }
+        case 'say':
+          openSheet(
+            '写给小雨',
+            '<textarea maxlength="80" rows="3" aria-label="写给小雨">今天也很棒！</textarea>' + cta('send', '发送'),
+          );
+          break;
+        case 'flower':
+        case 'send': {
+          let msg = act === 'send' ? $('textarea').value.trim() : '送了一朵花';
+          if (!msg) return note('写点什么吧');
+          sent.unshift(msg);
+          hide();
+          note('已送给小雨');
+          break;
+        }
+        case 'mail':
+          openSheet(
+            '小窝消息',
+            sent
+              .map((s) => '<div class="row"><span class="maintext">我给小雨 · ' + text(s) + '</span></div>')
+              .join('') + '<div class="row">小雨送来一朵花</div>',
+          );
+          break;
+        case 'year':
+          openSheet(
+            '2026 年的花园',
+            '<div class="scene nest"></div><p>12 月，和小雨住进了橘子小窝。</p><p>今年在这里收集了 3 幅纪念画。</p>' +
+              cta('go:3', '翻开图鉴'),
+          );
+          break;
+        case 'tab':
+          reviewTab = i;
+          render();
+          break;
+        case 'filter':
+          filter = i;
+          render();
+          break;
+        case 'art':
+          openSheet(
+            cards[i][0],
+            print(i) +
+              `<p>${cards[i][1]} · ${cards[i][2]}</p><div class="shelf">${cards.map((c, j) => btn('art:' + j, print(j), j === i ? 'sel' : '', c[0])).join('')}</div>`,
+          );
+          break;
+        case 'sound':
+          openSheet(
+            '环境音',
+            '<p>可选扩展 · 这版原型保持静音</p><div class="row">猫咪呼噜声</div><div class="row">窗外小雨</div>',
+          );
+          break;
+        case 'duration':
+          openSheet(
+            '阅读时长',
+            [1, 15, 25, 45].map((n) => btn('min:' + n, n + ' 分钟' + (n === minutes ? ' ✓' : ''), 'row')).join(''),
+          );
+          break;
+        case 'min':
+          minutes = i;
+          hide();
+          render();
+          break;
+        case 'start':
+          if (started) {
+            seconds = elapsed();
+            started = 0;
+          } else started = Date.now();
+          render();
+          break;
+        case 'end':
+          seconds = elapsed();
+          started = 0;
+          render();
+          openSheet(
+            '结束这次阅读？',
+            '<p>已读 ' +
+              Math.floor(seconds / 60) +
+              ' 分 ' +
+              Math.floor(seconds % 60) +
+              ' 秒</p>' +
+              (seconds >= 60 ? cta('finish', '保存整分钟') : '<small>演示按整分钟记入</small>') +
+              btn('drop', '放弃本次', 'cta soft'),
+          );
+          break;
+        case 'drop':
+        case 'finish': {
+          let n = Math.floor(elapsed() / 60);
+          seconds = 0;
+          started = 0;
+          hide();
+          render(0);
+          if (act === 'finish') save(1, items[1].v + n);
+          break;
+        }
+      }
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-do]');
+      if (b) interact(b.dataset.do);
+      else if (e.target === shade) hide();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hide();
+    });
+    setInterval(() => {
+      if (!started) return;
+      if (elapsed() >= minutes * 60) {
+        items[1].v += minutes;
+        started = seconds = 0;
+        if (page === 4) {
+          hide();
+          render(0);
+        } else render();
+        note('已记入阅读 ' + minutes + ' 分钟');
+      } else if (page === 4) $('.time').textContent = clock();
+    }, 250);
+    render();
+  </script>
+</html>

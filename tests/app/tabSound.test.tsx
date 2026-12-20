@@ -5,42 +5,59 @@ import TabsLayout from '@/app/(tabs)/_layout';
 import { playSound } from '@/platform/sound';
 
 let mockIndex = 0;
-jest.mock('expo-router', () => ({ Navigator: { useContext: () => ({ state: { index: mockIndex } }) } }));
+let mockDazi = true;
+const mockNavigate = jest.fn();
+
+jest.mock('expo-router', () => ({
+  Navigator: {
+    useContext: () => ({
+      state: {
+        index: mockIndex,
+        routes: mockDazi
+          ? [{ name: 'index' }, { name: 'nest' }, { name: 'stats' }, { name: 'achievements' }]
+          : [{ name: 'index' }, { name: 'stats' }, { name: 'achievements' }],
+      },
+      navigation: { navigate: mockNavigate },
+    }),
+  },
+}));
 jest.mock('expo-router/ui', () => ({ Tabs: 'Tabs', TabList: 'TabList', TabSlot: 'TabSlot', TabTrigger: 'TabTrigger' }));
-jest.mock('react-native', () => ({ StyleSheet: { create: (styles: unknown) => styles } }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
-jest.mock('@/platform/sound', () => ({ playSound: jest.fn() }));
+jest.mock('react-native', () => ({ View: 'View', StyleSheet: { create: (styles: unknown) => styles } }));
+jest.mock('@/features/dazi/gate', () => ({ isDaziEnabled: () => mockDazi }));
+jest.mock('@/platform/sound', () => ({ playSound: jest.fn(), stopSounds: jest.fn() }));
+jest.mock('@/platform/feedback', () => ({
+  feedback: { cancelPending: jest.fn(), tabSwitch: jest.fn() },
+}));
 jest.mock('@/services/tabWarmup', () => ({ scheduleTabWarmup: jest.fn() }));
 jest.mock('@/stores/dataVersion', () => ({ useDataVersion: () => '0' }));
-jest.mock('@/stores/prefsStore', () => ({ usePrefs: () => true }));
-jest.mock('@/ui/components/TabBar', () => ({ TAB_BAR_HEIGHT: 64, TabButton: 'TabButton' }));
+jest.mock('@/stores/prefsStore', () => ({ usePrefs: () => '1:0' }));
+jest.mock('@/stores/tabNavigation', () => ({ useTabNavigation: () => jest.fn() }));
+jest.mock('@/ui/components/TabBar', () => ({ FloatingTabBar: 'FloatingTabBar' }));
 jest.mock('@/ui/motion/ContentTransition', () => ({ ContentTransition: 'ContentTransition' }));
-jest.mock('@/ui/motion/idle', () => ({ useAppActive: () => true, useScreenActive: () => true }));
-jest.mock('@/ui/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {}, surfaces: {} }) }));
+jest.mock('@/ui/motion/idle', () => ({
+  focusGateLayout: jest.fn(),
+  useAppActive: () => true,
+  useScreenActive: () => true,
+}));
 
-it('仅在标签实际切换时响一次，首次进入和当前页重渲染不响', async () => {
+it('窗边日记主导航按搭子开关排 4 栏或 3 栏，且切页全程不播放音效', async () => {
   const root = createRoot();
-  async function show(index: number) {
-    mockIndex = index;
-    await act(async () => root.render(<TabsLayout />));
-  }
-  await show(3);
-  await show(3);
+  mockDazi = true;
+  mockIndex = 0;
+  await act(async () => root.render(<TabsLayout />));
+  const bar4 = root.container.queryAll((n) => n.type === 'FloatingTabBar')[0];
+  expect(bar4.props.tabs.map((t: { key: string }) => t.key)).toEqual(['today', 'nest', 'stats', 'achievements']);
+
+  mockIndex = 2;
+  await act(async () => root.render(<TabsLayout />));
+  mockIndex = 3;
+  await act(async () => root.render(<TabsLayout />));
   expect(playSound).not.toHaveBeenCalled();
-  await show(2);
-  await show(2);
-  expect(playSound).toHaveBeenCalledTimes(1);
-  expect(playSound).toHaveBeenCalledWith('tabStats');
-  await show(3);
-  await show(0);
-  await show(1);
-  await show(4);
-  expect(jest.mocked(playSound).mock.calls.flat()).toEqual([
-    'tabStats',
-    'tabAchievements',
-    'tabToday',
-    'tabProjects',
-    'tabMe',
-  ]);
+
+  mockDazi = false;
+  mockIndex = 0;
+  await act(async () => root.render(<TabsLayout />));
+  const bar3 = root.container.queryAll((n) => n.type === 'FloatingTabBar')[0];
+  expect(bar3.props.tabs.map((t: { key: string }) => t.key)).toEqual(['today', 'stats', 'achievements']);
   await act(async () => root.unmount());
 });

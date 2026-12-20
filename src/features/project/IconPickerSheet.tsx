@@ -5,7 +5,7 @@
  * - 搜索匹配中文名和关键词，无结果时朵朵疑惑 + "没找到，换个词试试"。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useAnimatedStyle,
@@ -19,15 +19,15 @@ import { iconPickerCopy } from '@/copy/project';
 import { haptics } from '@/platform/haptics';
 import { kv } from '@/platform/kv';
 import { AppText } from '@/ui/components/AppText';
-import { Chip } from '@/ui/components/Chip';
+import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { keyboardScrollProps } from '@/ui/components/KeyboardForm';
-import { TextField } from '@/ui/components/TextField';
-import { ProjectIcon } from '@/ui/icons/ProjectIcon';
+
 import { projectIconCategories, projectIconRegistry } from '@/ui/icons/generated/projectIcons';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
+import { SketchChip, SketchInputBox } from '@/ui/windowJournal/SketchPrimitives';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { springs } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, type } from '@/ui/tokens';
 
 const RECENT_KEY = 'recentIcons';
 const RECENT_MAX = 10;
@@ -66,7 +66,7 @@ function IconCell({ id, selected, onPress }: { id: string; selected: boolean; on
       style={styles.cell}
     >
       <Animated.View style={[styles.cellInner, { borderColor: selected ? colors.accent : 'transparent' }, style]}>
-        <ProjectIcon id={id} size={52} />
+        <SpotIllustration iconId={id} size={52} />
       </Animated.View>
     </Pressable>
   );
@@ -81,7 +81,9 @@ interface Section {
 export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id: string) => void }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { colors, scheme } = useTheme();
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [picked, setPicked] = useState(value);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const chipsScroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -193,20 +195,26 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
 
   return (
     <View style={{ height: height - insets.top - 96, flexShrink: 1 }}>
-      <TextField
-        value={query}
-        onChangeText={setQuery}
-        maxLength={10}
-        placeholder={iconPickerCopy.search}
-        returnKeyType="search"
-      />
+      <SketchInputBox focused={searchFocused} seed={75}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          maxLength={10}
+          placeholder={iconPickerCopy.search}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.accent}
+          returnKeyType="search"
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          style={[type.callout, styles.searchInput, { color: colors.text }]}
+        />
+      </SketchInputBox>
       {!query ? (
-        <ScrollView
+        <FadingHorizontalScroll
           ref={chipsScroll}
-          horizontal
+          fadeColor={scheme === 'dark' ? colors.card : colors.background}
           keyboardShouldPersistTaps="handled"
           style={styles.chipsScroll}
-          showsHorizontalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={styles.chips}
           onLayout={(e) => {
@@ -223,12 +231,21 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
                 };
               }}
             >
-              <Chip label={c.name} selected={active === c.id} onPress={() => handleChipPress(c.id)} />
+              <SketchChip
+                size="md"
+                label={c.name}
+                active={active === c.id}
+                onPress={() => {
+                  haptics.selection();
+                  handleChipPress(c.id);
+                }}
+              />
             </View>
           ))}
-        </ScrollView>
+        </FadingHorizontalScroll>
       ) : null}
       <ScrollView
+        showsVerticalScrollIndicator={false}
         ref={scroll}
         style={styles.flex}
         contentContainerStyle={styles.body}
@@ -267,7 +284,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
         ))}
         {query && sections[0]?.icons.length === 0 ? (
           <View style={styles.empty}>
-            <Duoduo size={110} mood="puzzled" />
+            <SpotIllustration spot="diary" size={110} />
             <AppText variant="body" tone="secondary">
               {iconPickerCopy.empty}
             </AppText>
@@ -280,6 +297,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  searchInput: { flex: 1, padding: 0, margin: 0 },
   chipsScroll: { flexGrow: 0 },
   chips: { gap: space.sm, paddingVertical: space.md },
   body: { paddingBottom: 120 },

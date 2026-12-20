@@ -1,51 +1,74 @@
 /**
- * 统计页：总览、月、年。没有记录时请人先去打卡。
+ * 回顾页（docs/window-journal/collection.jpg 左图 & interaction.md 6）：
+ * - 顶栏：宋体「回顾」 + 右上「年度回顾 ›」；
+ * - 三栏下划线切换：「本周」（支持切换本月/全年）、「心情」、「记录」；
+ * - 本周概览：暖青灰汇总卡（本周 N 次达标 + 七根同尺度日柱，橙色标今天，未来显示 –，支持点按与横向拖选）+ 各项目达标天数列表。
  */
 import { useRouter } from 'expo-router';
-import { memo, useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { addMonths, formatMonthDay, formatYearMonth, parseLocalDate, startOfMonth, weekdayChar } from '@/domain/date';
+import {
+  addMonths,
+  formatMonthDay,
+  formatYearMonth,
+  parseLocalDate,
+  startOfMonth,
+  weekdayChar,
+  weekdayLabel,
+} from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { statsCopy } from '@/copy/phase2';
-import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
+import { historyCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
-import { haptics } from '@/platform/haptics';
-import {
-  daysInYearSoFar,
-  getStatsMonth,
-  getStatsOverview,
-  getStatsYear,
-  statsBounds,
-  type HeatCell,
-  type WeekPoint,
-} from '@/services/statsQuery';
+import { RecordDay, RecordFilters } from '@/features/history/RecordList';
+import { MoodEntry } from '@/features/mood/MoodEntry';
+import { readMoodPath, writeMoodPath } from '@/features/mood/links';
+import { clock } from '@/platform/clock';
+import { feedback } from '@/platform/feedback';
+import { moodService } from '@/services/moodService';
+import { getHistoryMonth, getHistoryMonths, listProjects } from '@/services/queries';
+import { getStatsCurrentWeek, getStatsMonth, getStatsYear, statsBounds, type HeatCell } from '@/services/statsQuery';
 import { usePrefs } from '@/stores/prefsStore';
+import { useTabNavigation } from '@/stores/tabNavigation';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
-import { EmptyState } from '@/ui/components/EmptyState';
+import { CountUpText } from '@/ui/components/CountUpText';
+import { GrowthBar } from '@/ui/components/GrowthBar';
+import {
+  COLLAPSIBLE_TABS_HEIGHT,
+  COLLAPSIBLE_TITLE_EXPANDED,
+  CollapsibleGlassHeader,
+} from '@/ui/components/CollapsibleGlassHeader';
+import { DotPaper } from '@/ui/components/DotPaper';
 import { FlowerMark } from '@/ui/components/FlowerMark';
 import { HeatGrid } from '@/ui/components/HeatGrid';
-import { projectColorOf } from '@/ui/components/ProjectBadge';
-import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StatTile } from '@/ui/components/StatTile';
 import { StickerCard } from '@/ui/components/StickerCard';
-import { ProjectIcon } from '@/ui/icons/ProjectIcon';
+import { closeActiveSwipeToDelete } from '@/ui/components/SwipeToDelete';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
 import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
-import { ContentTransition } from '@/ui/motion/ContentTransition';
-import { ActiveRegion } from '@/ui/motion/idle';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { duration, inset, radius, space, tabHeaderHeight } from '@/ui/tokens';
+import { FLOATING_TAB_BAR_CLEARANCE, inset, space } from '@/ui/tokens';
+import { JournalIcon } from '@/ui/windowJournal/NavIcons';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 import { openDay } from './DayList';
 
-type Tab = 'overview' | 'month' | 'year';
+type ReviewTab = 'week' | 'mood' | 'records';
+type OverviewRange = 'week' | 'month' | 'year';
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+function formatRangeLabel(start: LocalDate, end: LocalDate): string {
+  const s = parseLocalDate(start);
+  const e = parseLocalDate(end);
+  if (s.month === e.month) return `${s.month} 月 ${s.day} 日 — ${e.day} 日`;
+  return `${s.month} 月 ${s.day} 日 — ${e.month} 月 ${e.day} 日`;
+}
 
 function percent(rate: number | null): string {
   return rate === null ? '—' : `${Math.round(rate * 100)}%`;
@@ -54,241 +77,508 @@ function percent(rate: number | null): string {
 export function StatsView() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>('overview');
-  const [mounted, setMounted] = useState<Record<Tab, boolean>>({ overview: true, month: false, year: false });
+  const { width } = useWindowDimensions();
+  const { colors } = useTheme();
+  const reduced = useMotionReduced();
+  const sidePad = width < 360 ? inset.compactPage : inset.page;
+
+  const [tab, setTab] = useState<ReviewTab>('week');
+  const [range, setRange] = useState<OverviewRange>('week');
   const weekStart = usePrefs((s) => s.weekStart);
   const bounds = useLiveQuery(statsBounds, [weekStart], ['projects', 'checkins', 'clock']);
   const startStatsTrace = useCommitPerfTrace('interaction.stats', tab);
+  const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const scrollTopToken = useTabNavigation((s) => s.scrollTopToken.stats);
+  const scrollY = useSharedValue(0);
+  const handleScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
 
-  const handleTabChange = useCallback(
-    (next: Tab) => {
+  const mountedScrollTop = useRef(scrollTopToken);
+  useEffect(() => {
+    if (mountedScrollTop.current === scrollTopToken) return;
+    mountedScrollTop.current = scrollTopToken;
+    scrollRef.current?.scrollTo({ y: 0, animated: !reduced });
+  }, [reduced, scrollTopToken]);
+
+  const selectTab = useCallback(
+    (next: ReviewTab) => {
+      if (next === tab) return;
+      feedback.select();
       startStatsTrace();
-      setMounted((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      scrollY.value = 0;
       setTab(next);
     },
-    [startStatsTrace],
+    [scrollY, startStatsTrace, tab],
   );
 
+  const tabs: { value: ReviewTab; label: string }[] = [
+    { value: 'week', label: '概览' },
+    { value: 'mood', label: '心情' },
+    { value: 'records', label: '记录' },
+  ];
+
+  const bottomPad = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
+  const headerExpandedHeight = insets.top + COLLAPSIBLE_TITLE_EXPANDED + COLLAPSIBLE_TABS_HEIGHT;
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <AppText variant="title1" accessibilityRole="header">
-          {statsCopy.title}
-        </AppText>
-        <View style={styles.headerActions}>
-          <Pressable accessibilityRole="button" hitSlop={4} onPress={() => router.push('/annual-review')}>
-            <AppText variant="callout" tone="link">
+    <DotPaper>
+      <CollapsibleGlassHeader
+        title="回顾"
+        scrollY={scrollY}
+        sidePadding={sidePad}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="年度回顾"
+            hitSlop={8}
+            onPress={() => router.push('/annual-review')}
+            style={({ pressed }) => [styles.yearBtn, pressed && styles.pressed]}
+          >
+            <AppText variant="caption" tone="secondary">
               年度回顾
             </AppText>
+            <JournalIcon name="right" size={16} color={colors.textSecondary} />
           </Pressable>
-          <Pressable accessibilityRole="button" hitSlop={4} onPress={() => router.push('/history')}>
-            <AppText variant="callout" tone="link">
-              {statsCopy.records}
-            </AppText>
-          </Pressable>
+        }
+        bottom={<UnderlineTabs options={tabs} value={tab} onChange={selectTab} style={{ marginHorizontal: sidePad }} />}
+      />
+
+      <Animated.ScrollView
+        ref={scrollRef}
+        onScroll={handleScroll}
+        onScrollBeginDrag={closeActiveSwipeToDelete}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: sidePad,
+          paddingBottom: bottomPad,
+          paddingTop: headerExpandedHeight + space.md,
+        }}
+      >
+        {tab === 'week' ? (
+          <OverviewSection
+            range={range}
+            onChangeRange={(next) => {
+              if (next !== range) {
+                feedback.select();
+                setRange(next);
+              }
+            }}
+            bounds={bounds}
+          />
+        ) : tab === 'mood' ? (
+          <MoodTabSection />
+        ) : (
+          <RecordsTabSection />
+        )}
+      </Animated.ScrollView>
+    </DotPaper>
+  );
+}
+
+function OverviewSection({
+  range,
+  onChangeRange,
+  bounds,
+}: {
+  range: OverviewRange;
+  onChangeRange: (r: OverviewRange) => void;
+  bounds: ReturnType<typeof statsBounds>;
+}) {
+  const router = useRouter();
+  const { colors, scheme } = useTheme();
+  const weekStart = usePrefs((s) => s.weekStart);
+  const week = useLiveQuery(getStatsCurrentWeek, [weekStart], ['projects', 'checkins', 'clock']);
+  const [selectedDate, setSelectedDate] = useState<LocalDate | null>(null);
+  const barsWidth = useRef(0);
+  const startScrub = useRef<LocalDate | null>(null);
+  const lastScrub = useRef<LocalDate | null>(null);
+
+  const activeDay = week.days.find((d) => d.date === selectedDate) ?? week.days.find((d) => d.isToday) ?? week.days[0]!;
+  const maxBar = Math.max(1, ...week.days.map((d) => (d.isFuture ? 0 : d.completed)));
+
+  const selectBar = (date: LocalDate, isFuture: boolean) => {
+    if (isFuture) return;
+    if (selectedDate !== date) {
+      feedback.select();
+      setSelectedDate(date);
+    }
+  };
+
+  const scrub = (x: number) => {
+    if (barsWidth.current <= 0) return;
+    const idx = Math.max(0, Math.min(6, Math.floor((x / barsWidth.current) * 7)));
+    const day = week.days[idx];
+    if (!day || day.isFuture || lastScrub.current === day.date) return;
+    lastScrub.current = day.date;
+    setSelectedDate(day.date);
+  };
+
+  const pan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-10, 10],
+    onActivate: (e) => {
+      startScrub.current = activeDay.date;
+      scrub(e.x);
+    },
+    onUpdate: (e) => scrub(e.x),
+    onDeactivate: () => {
+      if (lastScrub.current) {
+        if (lastScrub.current !== startScrub.current) feedback.select();
+        lastScrub.current = null;
+      }
+    },
+  });
+
+  if (!bounds.hasRecords) {
+    return (
+      <View style={styles.emptyBox}>
+        <View style={styles.cardTopRow}>
+          <AppText variant="title3">{formatRangeLabel(week.start, week.end)}</AppText>
+          <AppText tone="link">本周</AppText>
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: 18 }}>
+          {week.days.map((day) => (
+            <View key={day.date} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+              <AppText tone="secondary">{day.isFuture ? '–' : '○'}</AppText>
+              <AppText color={day.isToday ? colors.emphasis : colors.text} variant={day.isToday ? 'title3' : 'body'}>
+                {Number(day.date.slice(-2))}
+              </AppText>
+            </View>
+          ))}
+        </View>
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <SpotIllustration spot="diary" size={215} />
+          <AppText variant="title2">这一周，等你写下第一笔</AppText>
+          <CandyButton label="去今日  ›" variant="text" onPress={() => router.navigate('/')} />
         </View>
       </View>
-      {!bounds.hasRecords ? (
-        <EmptyState
-          message={statsCopy.empty}
-          mood="expectant"
-          pose="seed"
-          actionLabel={statsCopy.emptyAction}
-          onAction={() => router.push('/')}
-        />
+    );
+  }
+
+  if (range === 'month') {
+    return (
+      <View style={styles.stack}>
+        <RangeBar range={range} onChangeRange={onChangeRange} />
+        <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} />
+      </View>
+    );
+  }
+
+  if (range === 'year') {
+    return (
+      <View style={styles.stack}>
+        <RangeBar range={range} onChangeRange={onChangeRange} />
+        <YearPanel today={bounds.today} min={bounds.min} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.stack}>
+      <RangeBar range={range} onChangeRange={onChangeRange} />
+      <View style={[styles.summaryCard, { backgroundColor: scheme === 'dark' ? '#20383D' : '#E9EDDA' }]}>
+        <View style={styles.cardTopRow}>
+          <AppText variant="callout" color={colors.text} style={styles.boldText}>
+            {formatRangeLabel(week.start, week.end)}
+          </AppText>
+        </View>
+
+        <View style={styles.heroMetricRow}>
+          {week.totalCompleted > 0 ? (
+            <>
+              <CountUpText
+                value={week.totalCompleted}
+                playKey="stats-week-hero"
+                style={[styles.heroNumber, { color: colors.primary }]}
+              />
+              <AppText variant="callout" color={colors.text} style={styles.heroUnit}>
+                次达标
+              </AppText>
+            </>
+          ) : (
+            <AppText variant="title2" color={colors.primary}>
+              {week.recordedDays > 0 ? `本周记录了 ${week.recordedDays} 天` : '本周还没有达标记录'}
+            </AppText>
+          )}
+        </View>
+
+        <GestureDetector gesture={pan}>
+          <View
+            style={styles.barsRow}
+            onLayout={(e) => {
+              barsWidth.current = e.nativeEvent.layout.width;
+            }}
+          >
+            {week.days.map((day, dayIndex) => {
+              const isSelected = activeDay?.date === day.date && !day.isFuture;
+              const barHeight = day.isFuture
+                ? 3
+                : day.completed > 0
+                  ? Math.max(12, Math.round((day.completed / maxBar) * 92))
+                  : 4;
+              const barColor = day.isFuture
+                ? colors.hairline
+                : day.isToday
+                  ? colors.emphasis
+                  : isSelected
+                    ? colors.primary
+                    : colors.chartBar;
+              return (
+                <Pressable
+                  key={day.date}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${formatMonthDay(day.date)}，${day.isFuture ? '未来日期' : `${day.completed} 次达标`}`}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => selectBar(day.date, day.isFuture)}
+                  style={styles.barCol}
+                >
+                  <AppText
+                    variant="micro"
+                    color={day.isToday ? colors.emphasis : isSelected ? colors.primary : colors.textSecondary}
+                    style={styles.barValue}
+                  >
+                    {day.isFuture ? '–' : String(day.completed)}
+                  </AppText>
+                  <View style={styles.barTrack}>
+                    <GrowthBar
+                      axis="y"
+                      index={dayIndex}
+                      playKey="stats-week-bars"
+                      style={[
+                        styles.barFill,
+                        {
+                          height: barHeight,
+                          backgroundColor: barColor,
+                          opacity: day.isFuture ? 0.45 : isSelected || day.isToday ? 1 : 0.85,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <AppText
+                    variant="micro"
+                    color={day.isToday ? colors.emphasis : isSelected ? colors.primary : colors.textSecondary}
+                    style={isSelected || day.isToday ? styles.boldText : undefined}
+                  >
+                    {`周${weekdayChar(day.weekday)}`}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </GestureDetector>
+
+        {activeDay && !activeDay.isFuture ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`查看 ${formatMonthDay(activeDay.date)} 的打卡记录`}
+            onPress={() => openDay(activeDay.date)}
+            style={[styles.dayDrillRow, { borderTopColor: colors.hairline }]}
+          >
+            <AppText variant="caption" color={colors.textSecondary}>
+              {`${formatMonthDay(activeDay.date)} ${weekdayLabel(activeDay.date)} · ${
+                activeDay.planned === 0 ? '没有计划' : `达标 ${activeDay.completed} / ${activeDay.planned} 项`
+              }`}
+            </AppText>
+            <View style={styles.drillLink}>
+              <AppText variant="caption" color={colors.primary} style={styles.boldText}>
+                查看记录
+              </AppText>
+              <JournalIcon name="right" size={14} color={colors.primary} />
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* 各项目达标天数 */}
+      <View style={styles.sectionHead}>
+        <AppText variant="title2">各项目达标天数</AppText>
+        <AppText variant="caption" tone="secondary">
+          截至今天
+        </AppText>
+      </View>
+
+      {week.projects.length === 0 ? (
+        <AppText variant="callout" tone="secondary">
+          本周还没有项目计划
+        </AppText>
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
-          <SegmentedControl
-            options={[
-              { value: 'overview', label: statsCopy.overview },
-              { value: 'month', label: statsCopy.month },
-              { value: 'year', label: statsCopy.year },
-            ]}
-            value={tab}
-            onChange={handleTabChange}
-          />
-          <ContentTransition value={tab}>
-            <ActiveRegion active={tab === 'overview'}>
-              <Overview />
-            </ActiveRegion>
-            {mounted.month ? (
-              <ActiveRegion active={tab === 'month'}>
-                <MonthPanel min={bounds.min} max={bounds.max} today={bounds.today} />
-              </ActiveRegion>
-            ) : null}
-            {mounted.year ? (
-              <ActiveRegion active={tab === 'year'}>
-                <YearPanel today={bounds.today} min={bounds.min} />
-              </ActiveRegion>
-            ) : null}
-          </ContentTransition>
-        </ScrollView>
+        <View>
+          {week.projects.map((item, itemIndex) => {
+            const pct = Math.min(100, Math.round((item.doneDays / Math.max(1, item.plannedDays)) * 100));
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.name}，本周达标 ${item.doneDays} 天`}
+                onPress={() => router.push(`/project/${item.id}`)}
+                style={({ pressed }) => [
+                  styles.projectRow,
+                  { borderBottomColor: colors.hairline },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <SpotIllustration iconId={item.iconId} name={item.name} size={42} />
+                <View style={styles.projectMid}>
+                  <AppText variant="title3" numberOfLines={1} style={styles.boldText}>
+                    {item.name}
+                  </AppText>
+                  <View style={[styles.projectTrack, { backgroundColor: colors.hairline }]}>
+                    <GrowthBar
+                      axis="x"
+                      index={itemIndex}
+                      delayMs={120}
+                      playKey="stats-week-projects"
+                      style={[styles.projectFill, { width: `${pct}%`, backgroundColor: colors.primary }]}
+                    />
+                  </View>
+                </View>
+                <AppText variant="callout" color={colors.text} style={styles.daysText}>
+                  {`${item.doneDays} 天`}
+                </AppText>
+                <JournalIcon name="right" size={16} color={colors.textSecondary} />
+              </Pressable>
+            );
+          })}
+        </View>
       )}
     </View>
   );
 }
 
-function WeekChart({ weeks }: { weeks: WeekPoint[] }) {
+function RangeBar({ range, onChangeRange }: { range: OverviewRange; onChangeRange: (r: OverviewRange) => void }) {
   const { colors } = useTheme();
-  const reduced = useMotionReduced();
-  const width = useRef(0);
-  const [picked, setPicked] = useState<string | null>(null);
-  const lastScrub = useRef<string | null>(null);
-  const current = weeks.find((point) => point.start === picked) ?? weeks[weeks.length - 1];
-  const maxWeek = Math.max(1, ...weeks.map((point) => point.count));
-  const select = (point: WeekPoint) => {
-    if (point.start === current.start) return;
-    setPicked(point.start);
-    haptics.selection();
-  };
-  const scrub = (position: number) => {
-    if (width.current <= 0) return;
-    const index = Math.floor((position / width.current) * weeks.length);
-    const point = weeks[Math.max(0, Math.min(index, weeks.length - 1))];
-    if (lastScrub.current === point.start) return;
-    lastScrub.current = point.start;
-    select(point);
-  };
-  const pan = usePanGesture({
-    runOnJS: true,
-    activeOffsetX: [-8, 8],
-    failOffsetY: [-10, 10],
-    onActivate: (event) => scrub(event.x),
-    onUpdate: (event) => scrub(event.x),
-    onDeactivate: () => {
-      lastScrub.current = null;
-    },
-  });
   return (
-    <StickerCard>
-      <View style={styles.switcher}>
-        <AppText variant="title3">{statsCopy.weeks}</AppText>
-        <Animated.View key={current.start} entering={reduced ? undefined : FadeIn.duration(duration.fast)}>
-          <AppText variant="callout" tone="link">
-            {statsCopy.weekPoint(current.week, current.count)}
-          </AppText>
-        </Animated.View>
-      </View>
-      <GestureDetector gesture={pan}>
-        <View
-          style={styles.weekBars}
-          onLayout={(event) => {
-            width.current = event.nativeEvent.layout.width;
-          }}
-        >
-          {weeks.map((point) => {
-            const selected = point.start === current.start;
-            return (
-              <Pressable
-                key={point.start}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={statsCopy.weekPoint(point.week, point.count)}
-                style={styles.barCol}
-                onPress={() => select(point)}
-              >
-                <Animated.View
-                  style={[
-                    styles.bar,
-                    {
-                      height: point.count ? 8 + (point.count / maxWeek) * 72 : 5,
-                      width: point.count ? (selected ? 13 : 9) : 5,
-                      backgroundColor: selected ? colors.accent : point.count ? colors.chartBar : colors.cardEdge,
-                      transitionProperty: ['width', 'backgroundColor'],
-                      transitionDuration: reduced ? 0 : duration.fast,
-                    },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
-      </GestureDetector>
-      <View style={styles.switcher}>
-        <AppText variant="caption" tone="muted">
-          {formatMonthDay(weeks[0].start)}
-        </AppText>
-        <AppText variant="caption" tone="muted">
-          本周
-        </AppText>
-      </View>
-    </StickerCard>
+    <View style={styles.rangeRow}>
+      {(
+        [
+          { value: 'week', label: '本周' },
+          { value: 'month', label: '本月' },
+          { value: 'year', label: '全年' },
+        ] as const
+      ).map((item) => {
+        const selected = item.value === range;
+        return (
+          <Pressable
+            key={item.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => onChangeRange(item.value)}
+            style={[
+              styles.rangeChip,
+              {
+                backgroundColor: selected ? colors.primary : colors.accentSoft,
+              },
+            ]}
+          >
+            <AppText variant="caption" color={selected ? colors.onPrimary : colors.primary} style={styles.boldText}>
+              {item.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
-const Overview = memo(function Overview() {
+function MoodTabSection() {
+  const router = useRouter();
   const { colors } = useTheme();
-  const weekStart = usePrefs((s) => s.weekStart);
-  const data = useLiveQuery(getStatsOverview, [weekStart], ['projects', 'checkins', 'clock']);
-  const { year } = parseLocalDate(data.today);
-  const place = daysInYearSoFar(data.today);
-  const showHeat = data.heat.filter((row) => row.some((cell) => cell?.planned)).length >= 3;
+  const today = useLiveQuery(() => clock.today(), [], ['clock']);
+  const { todayMood, recent } = useLiveQuery(() => moodService.recent(today), [today], ['moods', 'projects']);
+
+  return (
+    <View>
+      <MoodEntry
+        today
+        mood={todayMood}
+        onPress={() => router.push(todayMood ? readMoodPath(todayMood.id) : writeMoodPath(today))}
+      />
+      <View style={styles.moodHeader}>
+        <AppText variant="title2">最近心情</AppText>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/mood', params: { tab: 'review' } })}
+          style={styles.yearBtn}
+        >
+          <AppText variant="callout" tone="link">
+            心情分析
+          </AppText>
+          <JournalIcon name="right" size={15} color={colors.primary} />
+        </Pressable>
+      </View>
+      {recent.map((mood) => (
+        <MoodEntry key={mood.id} mood={mood} onPress={() => router.push(readMoodPath(mood.id))} />
+      ))}
+      {recent.length === 0 ? (
+        <View style={styles.emptySubBox}>
+          <SpotIllustration spot="diary" size={134} />
+          <AppText variant="callout" tone="secondary">
+            过去的心情会按日期收在这里
+          </AppText>
+        </View>
+      ) : null}
+      <CandyButton
+        variant="text"
+        size="md"
+        label="全部心情"
+        onPress={() => router.push('/mood')}
+        style={{ marginTop: 12 }}
+      />
+    </View>
+  );
+}
+
+function RecordsTabSection() {
+  const router = useRouter();
+  const [filter, setFilter] = useState<string | null>(null);
+  const projects = useLiveQuery(listProjects, [], ['projects']);
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const months = useLiveQuery(() => getHistoryMonths(filter), [filter], ['projects', 'checkins']);
+  const recentDays = useMemo(() => {
+    const out = [];
+    for (const m of months.slice(0, 2)) {
+      out.push(...getHistoryMonth(m.month, filter));
+    }
+    return out.slice(0, 30);
+  }, [filter, months]);
 
   return (
     <View style={styles.stack}>
-      <StickerCard>
-        <View style={styles.tiles}>
-          <StatTile label={statsCopy.active} value={data.active} unit={statsCopy.unitCount} size="M" />
-          <StatTile label={statsCopy.recordDays} value={data.recordDays} unit={statsCopy.unitDay} size="M" />
-          <StatTile label={statsCopy.total} value={data.total} unit={statsCopy.unitTimes} size="M" />
-          <StatTile label={statsCopy.best} value={data.best} unit={statsCopy.unitDay} size="M" />
-        </View>
-      </StickerCard>
-      <AppText variant="caption" tone="secondary">
-        {year} · 第 {place.week} 周 · 第 {place.day} 天 · 还剩 {place.left} 天
-      </AppText>
-      <WeekChart weeks={data.weeks} />
-      {showHeat ? (
-        <StickerCard>
-          <AppText variant="title3">{statsCopy.garden}</AppText>
-          <YearHeat rows={data.heat} />
-        </StickerCard>
-      ) : null}
-      <StickerCard>
-        <AppText variant="title3">{statsCopy.habit}</AppText>
-        {data.habit ? (
-          <>
-            <AppText variant="callout">{statsCopy.busiestDay(WEEKDAYS[data.habit.peakWeekday - 1])}</AppText>
-            <View style={styles.bars}>
-              {data.habit.weekdayCounts.map((count, index) => {
-                const max = Math.max(1, ...data.habit!.weekdayCounts);
-                const peak = index + 1 === data.habit!.peakWeekday;
-                return (
-                  <View key={WEEKDAYS[index]} style={styles.barCol}>
-                    <View
-                      style={[
-                        styles.habitBar,
-                        {
-                          height: 8 + (count / max) * 56,
-                          backgroundColor: peak ? colors.accent : count ? colors.chartBar : colors.cardEdge,
-                        },
-                      ]}
-                    />
-                    <AppText variant="micro" tone="muted">
-                      {WEEKDAYS[index]}
-                    </AppText>
-                  </View>
-                );
-              })}
-            </View>
-            <AppText variant="callout" tone="secondary">
-              最常在{data.habit.peakHourLabel}打卡
-            </AppText>
-          </>
-        ) : (
-          <AppText variant="callout" tone="muted">
-            {statsCopy.habitEmpty}
+      <RecordFilters projects={projects} filter={filter} onChange={setFilter} />
+      {recentDays.length === 0 ? (
+        <View style={styles.emptySubBox}>
+          <SpotIllustration spot="diary" size={152} />
+          <AppText variant="callout" tone="secondary" align="center">
+            {filter === null ? historyCopy.empty : historyCopy.emptyFiltered}
           </AppText>
-        )}
-      </StickerCard>
+          {filter !== null ? (
+            <CandyButton label="清除筛选" variant="secondary" size="sm" onPress={() => setFilter(null)} />
+          ) : null}
+        </View>
+      ) : (
+        recentDays.map((day) => <RecordDay key={day.date} day={day} projects={projectMap} />)
+      )}
+      {recentDays.length ? (
+        <CandyButton
+          label="全部记录"
+          variant="text"
+          size="md"
+          onPress={() => router.push(filter ? { pathname: '/history', params: { projectId: filter } } : '/history')}
+        />
+      ) : null}
     </View>
   );
-});
+}
 
 const HEAT_GAP_X = 1;
 const HEAT_GAP_Y = 2;
 
-/** 单张 SVG 绘制全年 12×31 热力图，并用点击坐标反算对应日期（将 365+ 原生节点降为 1 个 SVG） */
 const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] }) {
   const { heat: palette, colors: themeColors } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
@@ -301,14 +591,11 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
     const month = Math.floor(positionY / stepY);
     const day = Math.floor(positionX / stepX);
     const item = rows[month]?.[day];
-    if (item?.planned && selected !== item) setSelection({ month, day });
+    if (item?.planned && selected !== item) {
+      feedback.select();
+      setSelection({ month, day });
+    }
   };
-  const pan = usePanGesture({
-    runOnJS: true,
-    activateAfterLongPress: 280,
-    onActivate: (event) => pick(event.x, event.y),
-    onUpdate: (event) => pick(event.x, event.y),
-  });
 
   return (
     <>
@@ -322,66 +609,33 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
             </View>
           ))}
         </View>
-        <GestureDetector gesture={pan}>
-          <Pressable
-            style={styles.heatGrid}
-            onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
-            onPress={({ nativeEvent }) => pick(nativeEvent.locationX, nativeEvent.locationY)}
-          >
-            {gridWidth > 0 && (
-              <HeatGrid
-                rows={rows}
-                palette={palette}
-                centerColor={themeColors.onPrimary}
-                cell={cell}
-                gapX={HEAT_GAP_X}
-                gapY={stepY - cell}
-              />
-            )}
-            {selection && selected?.planned ? (
-              <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  left: selection.day * stepX - 1,
-                  top: selection.month * stepY + (stepY - cell) / 2 - 1,
-                  width: cell + 2,
-                  height: cell + 2,
-                  borderWidth: 1.5,
-                  borderColor: themeColors.text,
-                  borderRadius: 3,
-                }}
-              />
-            ) : null}
-          </Pressable>
-        </GestureDetector>
+        <Pressable
+          style={styles.heatGrid}
+          onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+          onPress={({ nativeEvent }) => pick(nativeEvent.locationX, nativeEvent.locationY)}
+        >
+          {gridWidth > 0 ? (
+            <HeatGrid
+              rows={rows}
+              palette={palette}
+              centerColor={themeColors.onPrimary}
+              cell={cell}
+              gapX={HEAT_GAP_X}
+              gapY={stepY - cell}
+            />
+          ) : null}
+        </Pressable>
       </View>
       <View style={styles.heatFooter}>
         <AppText variant="caption" tone={selected ? 'link' : 'secondary'}>
           {selected
             ? statsCopy.heatCaption(formatMonthDay(selected.date), selected.completed, selected.planned)
-            : '长按滑动查看日期'}
+            : '点按方格查看当天记录'}
         </AppText>
-        <View style={styles.legend}>
-          <AppText variant="micro" tone="muted">
-            少
-          </AppText>
-          {[0, 1, 2, 3, 4].map((level) => (
-            <LegendDot key={level} level={level} />
-          ))}
-          <AppText variant="micro" tone="muted">
-            多
-          </AppText>
-        </View>
       </View>
     </>
   );
 });
-
-function LegendDot({ level }: { level: number }) {
-  const { heat } = useTheme();
-  return <View style={[styles.legendDot, { backgroundColor: heat[level] }]} />;
-}
 
 const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today: LocalDate }) {
   const [month, setMonth] = useState(startOfMonth(today));
@@ -393,18 +647,32 @@ const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDat
   );
   const canPrev = month > min;
   const canNext = month < max;
-  const delta =
-    stats.rate !== null && stats.previousRate !== null
-      ? Math.round(stats.rate * 100) - Math.round(stats.previousRate * 100)
-      : null;
   const header = weekStart === 1 ? [1, 2, 3, 4, 5, 6, 7] : [7, 1, 2, 3, 4, 5, 6];
 
   return (
     <View style={styles.stack}>
       <View style={styles.switcher}>
-        <Arrow enabled={canPrev} name="chevron-left" label="上个月" onPress={() => setMonth(addMonths(month, -1))} />
+        <Pressable
+          disabled={!canPrev}
+          onPress={() => {
+            feedback.select();
+            setMonth(addMonths(month, -1));
+          }}
+          style={{ opacity: canPrev ? 1 : 0.3 }}
+        >
+          <Icon name="chevron-left" size={22} />
+        </Pressable>
         <AppText variant="title3">{formatYearMonth(month)}</AppText>
-        <Arrow enabled={canNext} name="chevron-right" label="下个月" onPress={() => setMonth(addMonths(month, 1))} />
+        <Pressable
+          disabled={!canNext}
+          onPress={() => {
+            feedback.select();
+            setMonth(addMonths(month, 1));
+          }}
+          style={{ opacity: canNext ? 1 : 0.3 }}
+        >
+          <Icon name="chevron-right" size={22} />
+        </Pressable>
       </View>
       <StickerCard>
         <View style={styles.weekHead}>
@@ -442,38 +710,28 @@ const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDat
       </StickerCard>
       <StickerCard>
         <View style={styles.tiles}>
-          <StatTile label={statsCopy.monthCheckins} value={stats.checkinDays} unit={statsCopy.unitDay} size="M" />
-          <StatTile label={statsCopy.perfect} value={stats.perfectDays} unit={statsCopy.unitDay} size="M" />
+          <StatTile
+            label={statsCopy.monthCheckins}
+            value={stats.checkinDays}
+            unit={statsCopy.unitDay}
+            size="M"
+            countUpKey="stats-month-checkin"
+          />
+          <StatTile
+            label={statsCopy.perfect}
+            value={stats.perfectDays}
+            unit={statsCopy.unitDay}
+            size="M"
+            countUpKey="stats-month-perfect"
+          />
           <View style={styles.rateTile}>
             <AppText variant="caption" tone="secondary">
               {statsCopy.rate}
             </AppText>
             <AppText variant="numberM">{percent(stats.rate)}</AppText>
-            {delta !== null && delta !== 0 ? (
-              <AppText variant="micro" tone={delta > 0 ? 'success' : 'warning'}>
-                {statsCopy.vsLast(delta)}
-              </AppText>
-            ) : null}
           </View>
         </View>
       </StickerCard>
-      <Ranking items={stats.ranking} />
-      {stats.streak || stats.busiest ? (
-        <StickerCard>
-          <AppText variant="title3">{statsCopy.highlight}</AppText>
-          {stats.streak ? (
-            <AppText variant="callout">
-              最长连续 {stats.streak.length} 天 · {stats.streak.name}（{formatMonthDay(stats.streak.from)}–
-              {formatMonthDay(stats.streak.to)}）
-            </AppText>
-          ) : null}
-          {stats.busiest ? (
-            <AppText variant="callout" tone="secondary">
-              最勤快的一天 · {formatMonthDay(stats.busiest.date)}，完成 {stats.busiest.count} 次
-            </AppText>
-          ) : null}
-        </StickerCard>
-      ) : null}
     </View>
   );
 });
@@ -495,9 +753,27 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
   return (
     <View style={styles.stack}>
       <View style={styles.switcher}>
-        <Arrow enabled={year > minYear} name="chevron-left" label="上一年" onPress={() => setYear(year - 1)} />
+        <Pressable
+          disabled={year <= minYear}
+          onPress={() => {
+            feedback.select();
+            setYear(year - 1);
+          }}
+          style={{ opacity: year > minYear ? 1 : 0.3 }}
+        >
+          <Icon name="chevron-left" size={22} />
+        </Pressable>
         <AppText variant="title3">{year}</AppText>
-        <Arrow enabled={year < maxYear} name="chevron-right" label="下一年" onPress={() => setYear(year + 1)} />
+        <Pressable
+          disabled={year >= maxYear}
+          onPress={() => {
+            feedback.select();
+            setYear(year + 1);
+          }}
+          style={{ opacity: year < maxYear ? 1 : 0.3 }}
+        >
+          <Icon name="chevron-right" size={22} />
+        </Pressable>
       </View>
       <CandyButton
         variant="secondary"
@@ -506,16 +782,16 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
         onPress={() => router.push({ pathname: '/annual-review', params: { year: String(year) } })}
       />
       <StickerCard>
-        <View style={styles.bars}>
+        <View style={styles.yearBars}>
           {stats.months.map((item) => (
             <View key={item.month} style={styles.barCol}>
               <View
                 style={[
                   styles.yearBar,
-                  { height: 8 + (item.days / maxDays) * 80 },
+                  { height: 8 + (item.days / maxDays) * 76 },
                   item.month === parseLocalDate(today).month && year === maxYear
-                    ? { backgroundColor: colors.primary }
-                    : { backgroundColor: item.days ? colors.chartBar : colors.cardEdge },
+                    ? { backgroundColor: colors.emphasis }
+                    : { backgroundColor: item.days ? colors.chartBar : colors.hairline },
                 ]}
               />
               <AppText variant="micro" tone="muted">
@@ -527,16 +803,29 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
       </StickerCard>
       <StickerCard>
         <View style={styles.tiles}>
-          <StatTile label={statsCopy.recordDays} value={stats.recordDays} unit={statsCopy.unitDay} size="M" />
-          <StatTile label={statsCopy.total} value={stats.total} unit={statsCopy.unitTimes} size="M" />
-          <StatTile label={statsCopy.perfect} value={stats.perfect} unit={statsCopy.unitDay} size="M" />
-          <StatTile label={statsCopy.graduated} value={stats.graduated} unit={statsCopy.unitCount} size="M" />
+          <StatTile
+            label={statsCopy.recordDays}
+            value={stats.recordDays}
+            unit={statsCopy.unitDay}
+            size="M"
+            countUpKey="stats-year-record"
+          />
+          <StatTile
+            label={statsCopy.total}
+            value={stats.total}
+            unit={statsCopy.unitTimes}
+            size="M"
+            countUpKey="stats-year-total"
+          />
+          <StatTile
+            label={statsCopy.perfect}
+            value={stats.perfect}
+            unit={statsCopy.unitDay}
+            size="M"
+            countUpKey="stats-year-perfect"
+          />
         </View>
       </StickerCard>
-      <StickerCard>
-        <StatTile label="获得徽章" value={stats.achievements} unit="枚" size="M" />
-      </StickerCard>
-      <Ranking items={stats.ranking} />
       <StickerCard>
         <AppText variant="title3">{year} 年度热力</AppText>
         <YearHeat key={year} rows={heat} />
@@ -545,100 +834,159 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
   );
 });
 
-function Ranking({ items }: { items: { id: string; name: string; iconId: string; colorId: string; rate: number }[] }) {
-  const { colors } = useTheme();
-  if (items.length === 0) return null;
-  return (
-    <StickerCard>
-      <AppText variant="title3">{statsCopy.ranking}</AppText>
-      {items.map((item) => {
-        const color = projectColorOf(item.colorId);
-        return (
-          <View key={item.id} style={styles.rank}>
-            <ProjectIcon id={item.iconId} size={28} sticker />
-            <View style={styles.rankBody}>
-              <AppText variant="callout" numberOfLines={1}>
-                {item.name}
-              </AppText>
-              <View style={[styles.track, { backgroundColor: colors.weak }]}>
-                <View
-                  style={[styles.fill, { width: `${Math.round(item.rate * 100)}%`, backgroundColor: color.deep }]}
-                />
-              </View>
-            </View>
-            <AppText variant="callout">{percent(item.rate)}</AppText>
-          </View>
-        );
-      })}
-    </StickerCard>
-  );
-}
-
-function Arrow({
-  enabled,
-  name,
-  label,
-  onPress,
-}: {
-  enabled: boolean;
-  name: 'chevron-left' | 'chevron-right';
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={!enabled}
-      onPress={onPress}
-      style={{ opacity: enabled ? 1 : 0.3 }}
-    >
-      <Icon name={name} size={22} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  header: {
-    paddingHorizontal: inset.page,
-    minHeight: tabHeaderHeight,
+  yearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 44,
+    paddingLeft: 8,
+  },
+  stack: {
+    gap: space.md,
+  },
+  summaryCard: {
+    borderRadius: 18,
+    padding: 18,
+    gap: 8,
+  },
+  cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerActions: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
-  content: { paddingHorizontal: inset.page, gap: space.lg, paddingBottom: space.giant },
-  stack: { gap: space.lg },
-  tiles: { flexDirection: 'row', gap: space.sm },
-  heatWrap: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.sm },
-  heatGrid: { flex: 1 },
-  heatFooter: {
+  rangeSwitchIcon: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-    marginTop: space.sm,
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingLeft: 8,
+  },
+  heroMetricRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 2,
+  },
+  heroNumber: {
+    fontSize: 52,
+    lineHeight: 56,
+    fontFamily: 'Georgia',
+    letterSpacing: -2,
+  },
+  heroUnit: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    minHeight: 136,
+  },
+  barCol: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  barValue: {
+    fontVariant: ['tabular-nums'],
+  },
+  barTrack: {
+    height: 96,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  barFill: {
+    width: 14,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  dayDrillRow: {
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
-  monthLabels: { width: 28 },
-  monthLabelBox: { justifyContent: 'center' },
-  monthLabel: { width: 28, fontSize: 10, lineHeight: 12 },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  legendDot: { width: 8, height: 8, borderRadius: 2 },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 100, marginTop: space.sm },
-  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
-  weekBars: { flexDirection: 'row', height: 100, paddingBottom: space.sm },
-  bar: { borderRadius: 7 },
-  habitBar: { width: 8, borderRadius: 4 },
-  yearBar: { width: 10, borderRadius: 4 },
+  drillLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  projectRow: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  projectMid: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
+  },
+  projectTrack: {
+    height: 5,
+    borderRadius: 4,
+    overflow: 'hidden',
+    maxWidth: 160,
+  },
+  projectFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  daysText: {
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  rangeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  rangeChip: {
+    paddingHorizontal: 14,
+    minHeight: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moodHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20 },
+  emptyBox: {
+    gap: space.lg,
+  },
+  emptySubBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    gap: space.md,
+  },
+  boldText: { fontWeight: '600' },
+  pressed: { opacity: 0.68 },
   switcher: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   weekHead: { flexDirection: 'row', flexWrap: 'wrap' },
   weekCell: { width: `${100 / 7}%`, textAlign: 'center' },
   monthCell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4, gap: 2 },
   markSpace: { height: 12 },
+  tiles: { flexDirection: 'row', gap: space.sm },
   rateTile: { flex: 1, gap: 2 },
-  rank: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
-  rankBody: { flex: 1, gap: 4 },
-  track: { height: 6, borderRadius: radius.small, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: radius.small },
+  yearBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 100, marginTop: space.sm },
+  yearBar: { width: 10, borderRadius: 4 },
+  heatWrap: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.sm },
+  heatGrid: { flex: 1 },
+  heatFooter: { marginTop: space.sm },
+  monthLabels: { width: 28 },
+  monthLabelBox: { justifyContent: 'center' },
+  monthLabel: { width: 28, fontSize: 10, lineHeight: 12 },
 });

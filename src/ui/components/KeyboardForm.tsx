@@ -44,6 +44,7 @@ export function KeyboardScrollView({ onLayout, ...props }: ScrollViewProps) {
 
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
       {...keyboardScrollProps}
       {...props}
       ref={scroll}

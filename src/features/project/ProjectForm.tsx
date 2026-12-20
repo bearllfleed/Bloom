@@ -1,12 +1,7 @@
-/**
- * 创建/编辑项目表单（第 1 期 1-3）：全屏模态，可下滑关闭；有改动时关闭先确认。
- * - 新建：模板芯片仅在名称为空时显示，点一下填好所有项；
- * - 选图标后，没手动选过颜色时颜色跟随图标分类的推荐色；
- * - 编辑：频率改动后提示"从今天起按新频率计算"；已毕业项目频率、日期、时长置灰。
- */
+/** 新建与编辑共用的项目表单。 */
 import { usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, {
   FadeInUp,
   FadeOutUp,
@@ -19,40 +14,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMonthDay } from '@/domain/date';
 import { describeRule, durationLabel, isSameRule, type DurationPreset } from '@/domain/project';
+import { formatValue } from '@/domain/quantity';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { randomEncouragement } from '@/copy/encouragement';
 import { reminderCopy } from '@/copy/phase2';
 import { confirmCopy, formCopy } from '@/copy/project';
 import { templates, type ProjectTemplate } from '@/copy/templates';
+import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import { notifications, type PermissionState } from '@/platform/notifications';
 import type { ProjectDraft, SaveError } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { CandySwitch } from '@/ui/components/CandySwitch';
 import { CandyButton } from '@/ui/components/CandyButton';
-import { Chip } from '@/ui/components/Chip';
+import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { ListRow } from '@/ui/components/ListRow';
-import { projectColorOf } from '@/ui/components/ProjectBadge';
-import { StickerCard } from '@/ui/components/StickerCard';
-import { TextField } from '@/ui/components/TextField';
-import { RoundIconButton } from '@/ui/components/TopBar';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
 import { Icon } from '@/ui/icons/Icon';
-import { ProjectIcon } from '@/ui/icons/ProjectIcon';
 import { useMotionReduced } from '@/ui/motion';
-import { useIdleMotion } from '@/ui/motion/idle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { PROJECT_COLOR_IDS, duration, inset, radius, space, spring } from '@/ui/tokens';
+import { inset, space, spring, type } from '@/ui/tokens';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
-import { MeasurementSheet } from './MeasurementSheet';
-import { PaletteSheet } from './PaletteSheet';
-import { formatValue } from '@/domain/quantity';
-import { projectSlots } from '@/domain/project/options';
-import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { applyTemplate, isDraftDirty } from './draft';
 import { FrequencySheet } from './FrequencySheet';
 import { IconPickerSheet, recommendedColorOf } from './IconPickerSheet';
+import { MeasurementSheet } from './MeasurementSheet';
 import { ReminderSheet } from './ReminderSheet';
 import { ScheduleSheet } from './ScheduleSheet';
 
@@ -74,110 +62,11 @@ export interface ProjectFormProps {
   onClose: () => void;
 }
 
-function ProjectPreview({
-  value,
-  icon,
-  onChange,
-  onOpen,
-}: {
-  value: string;
-  icon: string;
-  onChange: (id: string) => void;
-  onOpen: () => void;
-}) {
-  const { colors, scheme } = useTheme();
-  const animate = useIdleMotion();
-  const color = projectColorOf(value);
-  const tint = scheme === 'dark' ? `${color.base}33` : color.tint;
-  const [previous, setPrevious] = useState(tint);
-  const [width, setWidth] = useState(0);
-  const [origin, setOrigin] = useState<number | null>(null);
-  const reveal = useSharedValue(1);
-  const turn = useSharedValue(1);
-  const lastIcon = useRef(icon);
-  useEffect(() => {
-    if (lastIcon.current !== icon && animate) {
-      turn.value = 0;
-      turn.value = withSpring(1, spring.bouncy);
-    } else if (!animate) turn.value = 1;
-    lastIcon.current = icon;
-  }, [animate, icon, turn]);
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.7 + turn.value * 0.3 }, { rotate: `${(turn.value - 1) * 15}deg` }],
-  }));
-  const waveStyle = useAnimatedStyle(() => ({ transform: [{ scale: reveal.value }] }));
-  const reach = Math.hypot(width, 200);
-  const ripple = animate && origin !== null && PROJECT_COLOR_IDS[origin] === value && width > 0;
-  return (
-    <View style={styles.head} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: ripple ? previous : tint }]} />
-      {ripple ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              width: reach * 2,
-              height: reach * 2,
-              borderRadius: reach,
-              left: space.sm + (width - space.sm * 2) * (((origin % 6) + 0.5) / 6) - reach,
-              bottom: space.sm + (origin < 6 ? 66 : 22) - reach,
-              backgroundColor: colors.background,
-              overflow: 'hidden',
-            },
-            waveStyle,
-          ]}
-        >
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
-        </Animated.View>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formCopy.changeIcon}
-        onPress={onOpen}
-        style={styles.iconButton}
-      >
-        <Animated.View style={iconStyle}>
-          <ProjectIcon id={icon} size={52} sticker />
-        </Animated.View>
-        <AppText variant="callout" tone="link">
-          {formCopy.changeIcon}
-        </AppText>
-        <Icon name="chevron-right" size={16} color={colors.link} />
-      </Pressable>
-      <View style={styles.dots}>
-        {PROJECT_COLOR_IDS.map((id, index) => {
-          const c = projectColorOf(id);
-          const selected = id === value;
-          return (
-            <Pressable
-              key={id}
-              accessibilityRole="button"
-              accessibilityLabel={c.name}
-              accessibilityState={{ selected }}
-              onPress={() => {
-                if (!selected && animate) {
-                  setPrevious(tint);
-                  setOrigin(index);
-                  reveal.value = 0;
-                  reveal.value = withTiming(1, { duration: duration.slow });
-                }
-                onChange(id);
-              }}
-              style={styles.dotCell}
-            >
-              <View style={[styles.dotRing, { borderColor: selected ? colors.text : 'transparent' }]}>
-                <View style={[styles.dot, { backgroundColor: c.base }]}>
-                  {selected ? <Icon name="check" size={14} color={c.onBase} /> : null}
-                </View>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
+const MODE_HINTS: Record<'count' | 'amount' | 'duration', string> = {
+  count: '每次完成点一下，适合早睡、散步、背单词',
+  amount: '按数量累计，适合喝水、读书、跑步',
+  duration: '计时或手动补记，适合冥想、阅读、学习',
+};
 
 export function ProjectForm({
   mode,
@@ -195,17 +84,37 @@ export function ProjectForm({
 }: ProjectFormProps) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width <= 360;
+  const paddingHorizontal = compact ? inset.compactPage : inset.page;
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const [draft, setDraft] = useState(initial);
   const [shuffleCount, setShuffleCount] = useState(0);
-  const [colorTouched, setColorTouched] = useState(mode === 'edit');
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [nameFocused, setNameFocused] = useState(false);
+  const [mottoFocused, setMottoFocused] = useState(false);
   const [permission, setPermission] = useState<PermissionState>('undetermined');
+
   useEffect(() => {
     void notifications.permission().then(setPermission);
   }, [draft.reminders]);
+
   const dice = useSharedValue(0);
+  const iconPop = useSharedValue(1);
+  const prevIconRef = useRef(draft.iconId);
+  useEffect(() => {
+    if (prevIconRef.current !== draft.iconId && !reduced) {
+      iconPop.value = 0.76;
+      iconPop.value = withSpring(1, spring.bouncy);
+    }
+    prevIconRef.current = draft.iconId;
+  }, [draft.iconId, iconPop, reduced]);
+  const iconPopStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: iconPop.value }],
+  }));
+
   const dirty = isDraftDirty(draft, initial);
 
   const disablePrevention = usePreventRemove(dirty, ({ repeat }) => {
@@ -224,9 +133,8 @@ export function ProjectForm({
   const set = (patch: Partial<ProjectDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const pickTemplate = (t: ProjectTemplate) => {
-    haptics.selection();
-    setDraft((d) => applyTemplate(d, t));
-    setColorTouched(true);
+    feedback.select();
+    setDraft((d) => ({ ...applyTemplate(d, t), noteEnabled: false }));
     setNameError(null);
   };
 
@@ -243,6 +151,7 @@ export function ProjectForm({
         }}
       />
     ));
+
   const openFrequency = () => {
     if (graduated) return locked();
     overlay.openSheet((close) => (
@@ -319,7 +228,7 @@ export function ProjectForm({
         value={draft.iconId}
         onPick={(iconId) => {
           const recommended = recommendedColorOf(iconId);
-          setDraft((d) => ({ ...d, iconId, colorId: !colorTouched && recommended ? recommended : d.colorId }));
+          setDraft((d) => ({ ...d, iconId, colorId: recommended ?? d.colorId }));
           close();
         }}
       />
@@ -337,171 +246,231 @@ export function ProjectForm({
 
   const submit = () => {
     if (draft.name.trim() === '') {
+      feedback.error('empty-project');
       setNameError(formCopy.nameEmpty);
+      nameInput.current?.focus();
       return;
     }
-    const result = onSubmit(draft);
+    const cleanDraft: ProjectDraft = {
+      ...draft,
+      noteEnabled: false,
+      options: draft.options ? { ...draft.options, slot: undefined } : draft.options,
+    };
+    const result = onSubmit(cleanDraft);
     if (!result.ok) {
+      feedback.error('project-' + result.error);
       if (result.error === 'nameEmpty') setNameError(formCopy.nameEmpty);
       else if (result.error === 'startAfterRecords' && earliestRecord) {
         overlay.toast(formCopy.earliestRecord(formatMonthDay(earliestRecord)));
       }
       return;
     }
+    if (mode === 'edit') feedback.mutateSuccess();
     disablePrevention();
     onClose();
   };
 
+  const recordMode: 'count' | 'amount' | 'duration' = draft.rule.measure?.mode ?? 'count';
   const ruleChanged = mode === 'edit' && !isSameRule(draft.rule, initial.rule);
   const title = heading ?? (mode === 'create' ? formCopy.newTitle : formCopy.editTitle(originalName ?? draft.name));
+  const availableTemplates = lockedRecordMode
+    ? templates.filter((t) => (t.rule.measure?.mode ?? 'count') === lockedRecordMode)
+    : templates;
+  const nameLen = [...draft.name].length;
+  const mottoLen = [...draft.motto].length;
+
+  const handleModeChange = (kind: 'count' | 'amount' | 'duration') => {
+    if (kind === recordMode) return;
+    if (kind === 'count') {
+      set({
+        unit: '次',
+        rule: { kind: 'daily', timesPerDay: 1 },
+        options: { ...draft.options, presets: [] },
+      });
+      return;
+    }
+    overlay.openSheet((close) => (
+      <MeasurementSheet
+        draft={{
+          ...draft,
+          unit: kind === 'duration' ? '分钟' : '毫升',
+          rule: {
+            kind: 'daily',
+            timesPerDay: kind === 'duration' ? 1800 : 2000,
+            measure: { mode: kind, precision: 0, quick: kind === 'duration' ? undefined : 250 },
+          },
+          options: { ...draft.options, presets: [] },
+        }}
+        locked={false}
+        save={(patch) => {
+          set(patch);
+          close();
+        }}
+      />
+    ));
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.topBar} {...dismissOnBlank}>
-        <RoundIconButton icon="close" label={formCopy.close} onPress={onClose} />
-        <AppText variant="title2" numberOfLines={1} style={styles.title}>
+      <View style={[styles.topBar, { paddingHorizontal }]} {...dismissOnBlank}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={formCopy.close}
+          onPress={onClose}
+          style={({ pressed }) => [styles.topSide, pressed && styles.pressed]}
+        >
+          <Icon name="close" size={22} />
+        </Pressable>
+        <AppText variant="title2" numberOfLines={1} accessibilityRole="header" style={styles.title}>
           {title}
         </AppText>
-        <View style={styles.topSpacer} />
+        <View style={styles.topSide} />
       </View>
-      <KeyboardForm>
-        <KeyboardScrollView contentContainerStyle={styles.content}>
-          <TextField
-            value={draft.name}
-            onChangeText={(name) => {
-              set({ name });
-              if (nameError && name.trim()) setNameError(null);
-            }}
-            maxLength={formCopy.nameMax}
-            countFrom={15}
-            placeholder={formCopy.namePlaceholder}
-            large
-            textAlign="center"
-            error={nameError}
-          />
 
-          {mode === 'create' && draft.name === '' ? (
-            <ScrollView
-              horizontal
-              keyboardShouldPersistTaps="handled"
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.templates}
+      <KeyboardForm>
+        <KeyboardScrollView contentContainerStyle={[styles.content, { paddingHorizontal }]}>
+          <View style={styles.heroRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={formCopy.changeIcon}
+              onPress={openIcons}
+              style={({ pressed }) => pressed && styles.pressed}
             >
-              {templates.map((t) => (
-                <Chip key={t.id} label={t.name} onPress={() => pickTemplate(t)} />
-              ))}
-            </ScrollView>
+              <Animated.View style={iconPopStyle}>
+                <SpotIllustration iconId={draft.iconId} name={draft.name} size={compact ? 68 : 84} />
+              </Animated.View>
+              <View style={styles.editIcon}>
+                <Icon name="edit" size={15} color={colors.link} />
+              </View>
+            </Pressable>
+            <View style={styles.nameColumn}>
+              <View
+                style={[
+                  styles.nameInputRow,
+                  {
+                    borderBottomColor: nameError ? colors.danger : nameFocused ? colors.primary : colors.hairline,
+                  },
+                ]}
+              >
+                <TextInput
+                  ref={nameInput}
+                  accessibilityLabel="项目名称"
+                  maxFontSizeMultiplier={1.3}
+                  value={draft.name}
+                  onChangeText={(name) => {
+                    set({ name });
+                    if (nameError && name.trim()) setNameError(null);
+                  }}
+                  maxLength={formCopy.nameMax}
+                  placeholder={formCopy.namePlaceholder}
+                  placeholderTextColor={colors.textMuted}
+                  selectionColor={colors.accent}
+                  returnKeyType="done"
+                  onFocus={() => setNameFocused(true)}
+                  onBlur={() => setNameFocused(false)}
+                  style={[
+                    compact || fontScale > 1.1 ? type.title2 : type.title1,
+                    styles.nameInput,
+                    { color: colors.text },
+                  ]}
+                />
+                {nameLen >= 15 ? (
+                  <AppText variant="micro" tone={nameLen >= formCopy.nameMax - 2 ? 'warning' : 'muted'}>
+                    {nameLen}/{formCopy.nameMax}
+                  </AppText>
+                ) : null}
+              </View>
+              {nameError ? (
+                <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">
+                  {nameError}
+                </AppText>
+              ) : null}
+            </View>
+          </View>
+
+          {mode === 'create' && availableTemplates.length > 0 ? (
+            <View>
+              <AppText variant="label" tone="secondary">
+                常用模板
+              </AppText>
+              <FadingHorizontalScroll keyboardShouldPersistTaps="handled" contentContainerStyle={styles.templates}>
+                {availableTemplates.map((t) => {
+                  const active = draft.name.trim() === t.name && draft.iconId === t.iconId;
+                  return (
+                    <Pressable
+                      key={t.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`使用模板 ${t.name}`}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => pickTemplate(t)}
+                      style={({ pressed }) => [
+                        styles.template,
+                        active && { backgroundColor: colors.weak },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <SpotIllustration iconId={t.iconId} name={t.name} size={32} />
+                      <AppText variant="callout" color={active ? colors.primary : colors.text}>
+                        {t.name}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </FadingHorizontalScroll>
+            </View>
           ) : null}
 
-          <ProjectPreview
-            icon={draft.iconId}
-            value={draft.colorId}
-            onOpen={openIcons}
-            onChange={(colorId) => {
-              haptics.selection();
-              setColorTouched(true);
-              set({ colorId });
-            }}
-          />
-          <StickerCard padding={0}>
-            <ListRow
-              icon="edit"
-              label="更多项目色"
-              value={projectColorOf(draft.colorId).name}
-              onPress={() =>
-                overlay.openSheet((close) => (
-                  <PaletteSheet
-                    initial={projectColorOf(draft.colorId).base}
-                    save={(colorId) => {
-                      setColorTouched(true);
-                      set({ colorId });
-                      close();
-                    }}
-                  />
-                ))
-              }
+          <View>
+            <AppText variant="title3" accessibilityRole="header">
+              记录方式
+            </AppText>
+            <UnderlineTabs
+              layout="equal"
+              haptic
+              optimistic={false}
+              disabled={graduated || !!lockedRecordMode || mode === 'edit'}
+              value={recordMode}
+              options={[
+                { value: 'count', label: '次数' },
+                { value: 'amount', label: '按量' },
+                { value: 'duration', label: '时长' },
+              ]}
+              onChange={handleModeChange}
             />
+            <AppText variant="caption" tone="secondary" style={styles.modeHint}>
+              {lockedRecordMode ? '记录方式与搭子一致，目标可调整' : MODE_HINTS[recordMode]}
+            </AppText>
             <ListRow
               icon="repeat"
-              label="记录方式"
-              value={draft.rule.measure?.mode === 'duration' ? '时长' : draft.rule.measure ? '数值' : '次数'}
-              disabled={graduated || Boolean(lockedRecordMode)}
-              hint={lockedRecordMode ? '需与搭子项目记录方式一致，每日目标可自由调整' : undefined}
-              hintTone="secondary"
-              onPress={
-                graduated || lockedRecordMode
-                  ? undefined
-                  : () =>
-                      overlay.openSheet((close) => (
-                        <View style={{ gap: 12 }}>
-                          <AppText variant="title3">记录方式</AppText>
-                          <CandyButton
-                            label="次数 · 每次加一"
-                            variant="secondary"
-                            disabled={mode === 'edit' && !!initial.rule.measure}
-                            onPress={() => {
-                              if (draft.rule.measure) set({ unit: '次', rule: { kind: 'daily', timesPerDay: 1 } });
-                              close();
-                            }}
-                          />
-                          <CandyButton
-                            label="数值 · 按量累计"
-                            disabled={mode === 'edit' && !initial.rule.measure}
-                            onPress={() => {
-                              close();
-                              openMeasurement();
-                            }}
-                          />
-                          <CandyButton
-                            label="时长 · 按分钟或专注计时"
-                            disabled={mode === 'edit' && initial.rule.measure?.mode !== 'duration'}
-                            variant="secondary"
-                            onPress={() => {
-                              close();
-                              overlay.openSheet((closeDuration) => (
-                                <MeasurementSheet
-                                  draft={
-                                    draft.rule.measure?.mode === 'duration'
-                                      ? draft
-                                      : {
-                                          ...draft,
-                                          unit: '分钟',
-                                          rule: {
-                                            kind: 'daily',
-                                            timesPerDay: 1800,
-                                            measure: { mode: 'duration', precision: 0 },
-                                          },
-                                        }
-                                  }
-                                  locked={mode === 'edit'}
-                                  save={(patch) => {
-                                    set(patch);
-                                    closeDuration();
-                                  }}
-                                />
-                              ));
-                            }}
-                          />
-                        </View>
-                      ))
-              }
-            />
-            <ListRow
-              icon="repeat"
-              label={formCopy.frequency}
+              label={draft.rule.measure ? '计划与目标' : formCopy.frequency}
               value={describeRule(draft.rule, draft.unit)}
               onPress={draft.rule.measure ? openMeasurement : openFrequency}
               disabled={graduated}
-              hint={
-                draft.rule.measure
-                  ? (ruleChanged ? '明日起生效 · ' : '') +
-                    (draft.rule.measure.quick
-                      ? '轻点 +' + formatValue(draft.rule.measure.quick, draft.rule.measure) + draft.unit
-                      : '每次输入数量')
-                  : ruleChanged
-                    ? formCopy.ruleChangeHint
-                    : undefined
-              }
+              hint={ruleChanged ? (draft.rule.measure ? '明日起生效' : formCopy.ruleChangeHint) : undefined}
+            />
+            {draft.rule.measure?.mode === 'amount' ? (
+              <ListRow
+                icon="plus"
+                label="每次记录"
+                value={
+                  draft.rule.measure.quick
+                    ? `${formatValue(draft.rule.measure.quick, draft.rule.measure)} ${draft.unit}`
+                    : '手动输入'
+                }
+                onPress={openMeasurement}
+                disabled={graduated}
+                showDivider
+              />
+            ) : null}
+            <ListRow
+              icon="bell"
+              label={reminderCopy.row}
+              value={reminderLabel}
+              hint={permission === 'denied' && draft.reminders.length > 0 ? reminderCopy.permissionOff : undefined}
+              hintTone="warning"
+              onHintPress={() => router.push('/settings/reminders')}
+              onPress={openReminders}
+              showDivider
             />
             <ListRow
               icon="calendar"
@@ -523,30 +492,11 @@ export function ProjectForm({
               disabled={graduated}
               showDivider
             />
-            <ListRow
-              icon="bell"
-              label={reminderCopy.row}
-              value={reminderLabel}
-              hint={permission === 'denied' && draft.reminders.length > 0 ? reminderCopy.permissionOff : undefined}
-              hintTone="warning"
-              onHintPress={() => router.push('/settings/reminders')}
-              onPress={openReminders}
-              showDivider
-            />
-          </StickerCard>
+          </View>
 
-          <StickerCard>
-            <AppText variant="caption">今日展示时段 · 不限制打卡</AppText>
-            <SegmentedControl
-              options={projectSlots}
-              value={draft.options?.slot ?? 'any'}
-              onChange={(slot) => set({ options: { ...draft.options, slot } })}
-            />
-          </StickerCard>
-          <StickerCard>
+          <View style={[styles.motto, { backgroundColor: colors.journalBg }]}>
             <View style={styles.mottoHead}>
-              <Icon name="note" size={22} />
-              <AppText variant="body" style={styles.flex}>
+              <AppText variant="callout" style={[styles.flex, styles.bold]}>
                 {formCopy.motto}
               </AppText>
               <Pressable
@@ -554,12 +504,12 @@ export function ProjectForm({
                 accessibilityLabel={formCopy.shuffle}
                 onPress={shuffle}
                 hitSlop={8}
-                style={styles.shuffle}
+                style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
               >
                 <Animated.View style={diceStyle}>
-                  <Icon name="dice" size={20} color={colors.link} />
+                  <Icon name="dice" size={17} color={colors.link} />
                 </Animated.View>
-                <AppText variant="callout" tone="link">
+                <AppText variant="caption" tone="link" style={styles.bold}>
                   {formCopy.shuffle}
                 </AppText>
               </Pressable>
@@ -569,31 +519,46 @@ export function ProjectForm({
               entering={reduced ? undefined : FadeInUp.duration(200)}
               exiting={reduced ? undefined : FadeOutUp.duration(120)}
             >
-              <TextField
+              <TextInput
+                accessibilityLabel={formCopy.motto}
+                maxFontSizeMultiplier={1.3}
+                multiline
                 value={draft.motto}
                 onChangeText={(motto) => set({ motto })}
                 maxLength={formCopy.mottoMax}
-                countFrom={0}
+                placeholder="写一句温柔提醒自己的话…"
+                placeholderTextColor={colors.textMuted}
+                selectionColor={colors.accent}
+                onFocus={() => setMottoFocused(true)}
+                onBlur={() => setMottoFocused(false)}
+                style={[
+                  type.body,
+                  styles.mottoInput,
+                  { color: colors.text, borderBottomColor: mottoFocused ? colors.primary : 'transparent' },
+                ]}
               />
             </Animated.View>
-          </StickerCard>
+            {mottoFocused || mottoLen >= 30 ? (
+              <AppText variant="micro" tone="secondary" align="right" style={styles.counter}>
+                {mottoLen}/{formCopy.mottoMax}
+              </AppText>
+            ) : null}
+          </View>
 
-          <StickerCard padding={0}>
-            <ListRow
-              icon="edit"
-              label={formCopy.note}
-              right={
-                <CandySwitch
-                  value={draft.noteEnabled}
-                  onValueChange={(noteEnabled) => set({ noteEnabled })}
-                  accessibilityLabel={formCopy.note}
-                />
-              }
-            />
-          </StickerCard>
           {extraSettings}
         </KeyboardScrollView>
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, backgroundColor: colors.background }]}>
+
+        <View
+          style={[
+            styles.footer,
+            { paddingHorizontal, paddingBottom: insets.bottom + 12, backgroundColor: colors.background },
+          ]}
+        >
+          {mode === 'create' && draft.startDate !== today ? (
+            <AppText variant="caption" align="center" tone="secondary" style={styles.startHint}>
+              {formatMonthDay(draft.startDate)} 开始
+            </AppText>
+          ) : null}
           <CandyButton label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />
         </View>
       </KeyboardForm>
@@ -604,18 +569,45 @@ export function ProjectForm({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  topBar: { height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: inset.page },
+  topBar: { height: 56, flexDirection: 'row', alignItems: 'center' },
   title: { flex: 1, textAlign: 'center' },
-  topSpacer: { width: 40 },
-  content: { padding: inset.page, gap: space.lg, paddingBottom: space.xxl },
-  head: { borderRadius: radius.card, padding: space.sm, overflow: 'hidden', gap: space.xs },
-  iconButton: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: space.xs },
-  dots: { flexDirection: 'row', flexWrap: 'wrap' },
-  dotCell: { width: '16.6666%', height: 44, alignItems: 'center', justifyContent: 'center' },
-  dotRing: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  templates: { gap: space.sm },
-  mottoHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space.md },
-  shuffle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  footer: { paddingHorizontal: inset.page, paddingTop: 12 },
+  topSide: { width: 48, height: 48, justifyContent: 'center' },
+  content: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    paddingTop: space.sm,
+    gap: space.lg,
+    paddingBottom: space.xxl,
+  },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  nameColumn: { flex: 1, gap: space.xs },
+  nameInputRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderBottomWidth: 1 },
+  nameInput: { flex: 1, minHeight: 48, padding: 0, margin: 0 },
+  editIcon: { position: 'absolute', bottom: 0, right: 0 },
+  templates: { gap: 8, paddingTop: 4, paddingRight: space.md },
+  template: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  modeHint: { marginTop: space.sm, marginBottom: space.xs },
+  motto: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.xs, borderRadius: 14 },
+  mottoHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  shuffle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 48 },
+  mottoInput: {
+    padding: 0,
+    paddingBottom: space.sm,
+    minHeight: 44,
+    textAlignVertical: 'top',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  counter: { marginVertical: space.xs, fontVariant: ['tabular-nums'] },
+  footer: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: space.md, gap: 6 },
+  startHint: { marginBottom: 2 },
+  bold: { fontWeight: '600' },
+  pressed: { opacity: 0.65 },
 });

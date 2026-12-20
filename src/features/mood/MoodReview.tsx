@@ -22,6 +22,7 @@ import { getQuantityTrend, listProjects } from '@/services/queries';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
+import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { HeatGrid } from '@/ui/components/HeatGrid';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { StickerCard } from '@/ui/components/StickerCard';
@@ -97,7 +98,10 @@ export function MoodReview() {
     else if (day <= today) router.push(writeMoodPath(day));
   }
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}>
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }}
+    >
       <StickerCard>
         <View style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -253,7 +257,7 @@ export function MoodReview() {
         <StickerCard>
           <View style={{ gap: 10 }}>
             <AppText variant="title3">同日习惯观察</AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <FadingHorizontalScroll contentContainerStyle={{ gap: 6 }}>
               {daily.map((item) => (
                 <CandyButton
                   key={item.id}
@@ -263,7 +267,7 @@ export function MoodReview() {
                   onPress={() => setProjectId(item.id)}
                 />
               ))}
-            </ScrollView>
+            </FadingHorizontalScroll>
             {comparison ? (
               <AppText variant="caption" tone="secondary">
                 达标 {comparison.done.scored} 天 · 未达标 {comparison.missed.scored} 天。

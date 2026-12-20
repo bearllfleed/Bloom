@@ -39,7 +39,7 @@ export const reminderCopy = {
   testToast: '5 秒后会收到测试提醒，可先返回桌面查看',
   upcoming: '接下来的提醒',
   noneUpcoming: '暂无已排程的提醒',
-  crowded: '提醒数量较多，建议每两天打开一次 Bloom',
+  crowded: '提醒数量较多，建议每两天打开一次日芽',
   today: '今天',
   tomorrow: '明天',
 } as const;
@@ -161,10 +161,8 @@ export const prefsCopy = {
   appearance: '外观',
   appearanceSystem: '跟随系统',
   appearanceLight: '浅色',
-  appearanceDark: '暗色',
-  appearanceHint: '默认跟随系统的深浅色设置',
-  themeColor: '主题色',
-  themes: { sage: '松绿', ocean: '海蓝', iris: '鸢紫', rose: '莓果', amber: '琥珀', slate: '岩灰' },
+  appearanceDark: '深色',
+  appearanceHint: '日间暖纸松绿、夜间深青夜窗，默认跟随系统切换',
   weekStart: '每周起始日',
   monday: '周一',
   sunday: '周日',
@@ -176,8 +174,9 @@ export const prefsCopy = {
   month: '月',
   week: '周',
   haptics: '触感反馈',
-  sound: '音效',
-  soundHint: '轻点主按钮、切换标签、打卡或撤销、达成完美日和解锁徽章时播放音效。',
+  hapticsHint: '切换选项、记下一笔或完成目标时，轻轻振动。',
+  sound: '应用内音效',
+  soundHint: '达标、专注结束或送花时，播放短音。不影响系统提醒。',
   silentHint: '静音模式下不播放。',
 } as const;
 

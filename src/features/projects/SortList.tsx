@@ -16,7 +16,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ProjectEntity } from '@/domain/types';
-import { haptics } from '@/platform/haptics';
+import { feedback } from '@/platform/feedback';
 import { AppText } from '@/ui/components/AppText';
 import { ProjectBadge } from '@/ui/components/ProjectBadge';
 import { Icon } from '@/ui/icons/Icon';
@@ -62,7 +62,7 @@ function SortRow({
       'worklet';
       dragging.value = true;
       startTop.value = top.value;
-      scheduleOnRN(haptics.selection);
+      scheduleOnRN(feedback.dragGrab);
     },
     onUpdate: (e) => {
       'worklet';
@@ -76,7 +76,7 @@ function SortRow({
         }
         updated[id] = next;
         positions.value = updated;
-        scheduleOnRN(haptics.selection);
+        scheduleOnRN(feedback.dragSlot);
       }
     },
     onDeactivate: () => {
@@ -96,7 +96,7 @@ function SortRow({
 
   return (
     <Animated.View style={[styles.row, { backgroundColor: colors.card, shadowColor: colors.shadow }, style]}>
-      <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={40} />
+      <ProjectBadge iconId={project.iconId} name={project.name} colorId={project.colorId} size={40} />
       <AppText variant="title3" numberOfLines={1} style={styles.name}>
         {project.name}
       </AppText>

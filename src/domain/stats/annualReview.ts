@@ -85,5 +85,5 @@ export function annualReview<T extends ProjectSnapshot>(
 }
 
 export function annualShareText(year: number, days: number, perfect: number) {
-  return `${year} 年 · Bloom 年度回顾\n有打卡记录 ${days} 天\n完美日 ${perfect} 天`;
+  return `${year} 年 · 日芽年度回顾\n有打卡记录 ${days} 天\n完美日 ${perfect} 天`;
 }

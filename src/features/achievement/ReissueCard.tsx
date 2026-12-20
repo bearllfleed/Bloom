@@ -4,18 +4,16 @@
  * 去成就馆看看：把这一卡全部标为已看并跳转；收下啦：关闭并继续队列。
  */
 import { useEffect } from 'react';
-import { BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { achievementById } from '@/domain/achievement/catalog';
 import { achievementCopy } from '@/copy/phase3';
-import { haptics } from '@/platform/haptics';
-import { playSound } from '@/platform/sound';
-import { Badge } from '@/ui/badges';
+import { ALBUM_PRINTS } from '@/ui/windowJournal/assets';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, shadow, space, spring } from '@/ui/tokens';
@@ -35,11 +33,6 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
   const preview = ids.slice(0, PREVIEW_COUNT);
   const extra = ids.length - preview.length;
   const badgeSize = Math.min(56, Math.floor((Math.min(width, 340) - 80) / PREVIEW_COUNT));
-
-  useEffect(() => {
-    haptics.success();
-    void playSound('badge');
-  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -68,7 +61,7 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
         style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow }]}
       >
         <DotPaper style={StyleSheet.absoluteFill} />
-        <Duoduo size={104} mood="cheer" pose="seed" />
+        <SpotIllustration spot="landscape" size={104} />
         <AppText variant="title2" align="center">
           {achievementCopy.reissueTitle}
         </AppText>
@@ -93,7 +86,10 @@ export function ReissueCard({ ids, onAccept, onVisitMuseum }: ReissueCardProps) 
                 }
                 accessibilityLabel={def.name}
               >
-                <Badge id={id} size={badgeSize} mode="static" rays={false} />
+                <Image
+                  source={ALBUM_PRINTS[id]?.source}
+                  style={{ width: badgeSize, height: badgeSize, borderRadius: 8 }}
+                />
               </Animated.View>
             );
           })}

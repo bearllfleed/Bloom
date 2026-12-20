@@ -261,9 +261,9 @@ export function executeRecovery(
     const g = find(c, c.grantVersion);
     if (g.syncState !== 'active' || g.acceptedEpoch !== epoch) reject('ROW_PAUSED');
     const part = db
-      .prepare('SELECT expected_unit,confirmed_members FROM nest_participants WHERE grant_id=?')
+      .prepare('SELECT expected_unit,confirmed_members,audience_scope FROM nest_participants WHERE grant_id=?')
       .get(g.grantId);
-    if (part?.confirmed_members !== members(g.nestId)) reject('GRANT_CHANGED');
+    if (part?.audience_scope !== 'nest' && part?.confirmed_members !== members(g.nestId)) reject('GRANT_CHANGED');
     if (g.revision !== c.baseRevision) reject('STALE_PROGRESS');
     if (c.progress.date !== common.serverDate) reject('DATE_MISMATCH');
     const detail = c.progress.detail;

@@ -2,19 +2,24 @@
  * 单条记录的删除（5 秒撤销）与补卡时间写法。
  */
 import { formatClock, formatMonthDay, localDateFromTimestamp } from '@/domain/date';
-import type { CheckinRecord } from '@/domain/types';
+import { ruleOn } from '@/domain/rule';
+import { formatValue } from '@/domain/quantity';
+import type { CheckinRecord, ProjectEntity } from '@/domain/types';
 import { toastCopy } from '@/copy/today';
-import { haptics } from '@/platform/haptics';
+import { feedback } from '@/platform/feedback';
 import { checkinService } from '@/services/checkinService';
 import { overlay } from '@/stores/overlayQueue';
 
 export function deleteRecordWithUndo(recordId: string): void {
   const removed = checkinService.deleteRecord(recordId);
   if (!removed) return;
-  haptics.warning();
+  feedback.softState();
   overlay.toast(toastCopy.deletedRecord, {
     actionLabel: toastCopy.undo,
-    onAction: () => checkinService.restoreRecord(removed),
+    onAction: () => {
+      checkinService.restoreRecord(removed);
+      feedback.mutateSuccess();
+    },
     durationMs: 5000,
   });
 }
@@ -25,4 +30,18 @@ export function recordTimeLabel(record: CheckinRecord): string {
   return actual === record.date
     ? formatClock(record.checkedAt)
     : `${formatMonthDay(actual)} ${formatClock(record.checkedAt)}`;
+}
+
+/** 按记录归属日的规则还原计量，专注记录比写入入口更具体。 */
+export function recordSummary(record: CheckinRecord, project: ProjectEntity): string {
+  const measure = ruleOn(project.ruleVersions, record.date)?.measure;
+  const source = record.sessionId
+    ? '专注'
+    : record.source === 'widget'
+      ? '小组件'
+      : record.source === 'notification'
+        ? '通知'
+        : '手动';
+  const amount = record.valueMinor ?? 1;
+  return (measure ? formatValue(amount, measure) : String(amount)) + ' ' + project.unit + ' · ' + source;
 }

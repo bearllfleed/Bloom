@@ -165,7 +165,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
     if (!inviteToken) return;
     try {
       await Share.share({
-        message: `我在 Bloom 搭子（封闭验证）建了个小队，想和你一起养「${pet.name}」。\n打开 Bloom → 我的 → 搭子 → 输入邀请码加入：\n${inviteToken}`,
+        message: `我在日芽搭子（封闭验证）建了个小队，想和你一起养「${pet.name}」。\n打开日芽 → 我的 → 搭子 → 输入邀请码加入：\n${inviteToken}`,
       });
     } catch {
       overlay.toast('已取消分享');

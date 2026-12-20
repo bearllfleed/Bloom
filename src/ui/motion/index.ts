@@ -19,6 +19,8 @@ export const curves = {
   enter: Easing.bezier(...easing.enter),
   exit: Easing.bezier(...easing.exit),
   sheetRelease: Easing.bezier(...easing.sheetRelease),
+  expand: Easing.bezier(...easing.expand),
+  collapse: Easing.bezier(...easing.collapse),
 };
 
 export const springs: Record<keyof typeof spring, WithSpringConfig> = spring;
@@ -34,5 +36,7 @@ export const timing = {
   fast: { duration: duration.fast, easing: curves.standard },
   base: { duration: duration.base, easing: curves.standard },
   slow: { duration: duration.slow, easing: curves.enter },
+  expand: { duration: duration.expand, easing: curves.expand },
+  collapse: { duration: duration.collapse, easing: curves.collapse },
   reduced: { duration: duration.reduced, easing: curves.standard },
 };

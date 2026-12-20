@@ -6,10 +6,11 @@
  * - 严格按 visibility（private / percent / detail）剥离未授权字段，避免改名静默公开
  */
 import type { StoredNestBinding } from '@/data/dazi/nestRepo';
-import type { NestChoice, ProjectKind, Snapshot, Visibility } from '@/domain/dazi/nest';
+import type { NestChoice, ProjectKind, SharedProjectTemplate, Snapshot, Visibility } from '@/domain/dazi/nest';
 import { formatValue } from '@/domain/quantity';
 import { periodContaining, periodProgressFor, periodTypeOf, ruleForPeriod, ruleOn } from '@/domain/rule';
 import type { FrequencyRule, LocalDate, ProjectEntity, WeekStart } from '@/domain/types';
+import type { ProjectDraft } from '@/services/projectService';
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 export const MAX_TEAM_NAME_LEN = 12;
@@ -32,6 +33,57 @@ export function validateBoundedText(
     return { ok: false, error: `${label}需在 1 至 ${maxLen} 个字符之间` };
   }
   return { ok: true, value: trimmed };
+}
+
+export function extractProjectTemplate(project: ProjectEntity, today: LocalDate): SharedProjectTemplate | null {
+  const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+  if (!nameRes.ok) return null;
+  const effectiveDate = today < project.startDate ? project.startDate : today;
+  const rule = ruleOn(project.ruleVersions, effectiveDate);
+  const unitRes = validateProjectUnit(project, rule);
+  if (!unitRes.ok) return null;
+  const clonedRule: FrequencyRule = {
+    ...rule,
+    ...(rule.measure ? { measure: { ...rule.measure } } : {}),
+    ...('weekdays' in rule && rule.weekdays ? { weekdays: [...rule.weekdays] } : {}),
+    ...('dates' in rule && rule.dates ? { dates: [...rule.dates] } : {}),
+  } as FrequencyRule;
+  const presets = project.options?.presets?.filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+  return {
+    name: nameRes.value,
+    iconId: project.iconId,
+    colorId: project.colorId,
+    unit: project.unit.trim() || unitRes.unit,
+    rule: clonedRule,
+    ...(project.options?.slot && project.options.slot !== 'any' ? { slot: project.options.slot } : {}),
+    ...(presets && presets.length > 0 ? { presets: presets.slice(0, 8) } : {}),
+  };
+}
+
+export function templateToProjectDraft(template: SharedProjectTemplate, today: LocalDate): ProjectDraft {
+  return {
+    name: template.name.trim(),
+    iconId: template.iconId,
+    colorId: template.colorId,
+    motto: '',
+    unit: template.unit,
+    noteEnabled: false,
+    rule: template.rule,
+    startDate: today,
+    endDate: null,
+    durationPreset: null,
+    reminders: [],
+    remindSkipDone: false,
+    remindSkipPeriodMet: false,
+    ...(template.slot || template.presets
+      ? {
+          options: {
+            ...(template.slot ? { slot: template.slot } : {}),
+            ...(template.presets ? { presets: [...template.presets] } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 export function projectKindOf(project: ProjectEntity, today: LocalDate): ProjectKind {
@@ -231,6 +283,7 @@ export function listNestChoices(params: {
     }
 
     const period = periodTypeOf(rule);
+    const template = !unavailable ? (extractProjectTemplate(project, today) ?? undefined) : undefined;
     return {
       startDate: project.startDate,
       periodType: period,
@@ -238,8 +291,10 @@ export function listNestChoices(params: {
       precision: rule.measure?.precision ?? 0,
       periodEnd: period === 'day' ? today : periodContaining(period, today, { weekStart }).end,
       id: project.id,
+      iconId: project.iconId,
       name: nameRes.ok ? nameRes.value : project.name,
       kind,
+      ...(template ? { template } : {}),
       ...(unavailable ? { unavailable } : {}),
       ...(progress && !unavailable ? { progress } : {}),
     };

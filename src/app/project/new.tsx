@@ -17,7 +17,7 @@ import { anotherRoundDraft, applyTemplate, defaultDraft } from '@/features/proje
 import { ProjectForm } from '@/features/project/ProjectForm';
 import { usePlanted } from '@/features/today/celebration';
 import { clock } from '@/platform/clock';
-import { haptics } from '@/platform/haptics';
+import { feedback } from '@/platform/feedback';
 import { projectService } from '@/services/projectService';
 import { getProject } from '@/services/queries';
 import { overlay } from '@/stores/overlayQueue';
@@ -143,7 +143,7 @@ export default function NewProjectScreen() {
         const result = projectService.create(draft);
         if (!result.ok) return result;
         createdIdRef.current = result.id;
-        haptics.success();
+        feedback.mutateSuccess();
         usePlanted.getState().plant(result.id);
         if (draft.startDate > today)
           overlay.toast(toastCopy.futureStart(draft.name.trim(), formatMonthDay(draft.startDate)));

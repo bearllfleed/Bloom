@@ -16,7 +16,7 @@ function valid(value: unknown): value is Policy {
 }
 
 // Read once per authenticated transaction. A configured but unreadable file must never reopen writes.
-function policyFor(subject: string): Policy {
+export function policyFor(subject: string): Policy {
   const file = process.env.BLOOM_RECOVERY_POLICY;
   if (file === undefined) return local;
   try {

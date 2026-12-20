@@ -12,10 +12,10 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { getProjectMonth, getProjectMonthBounds } from '@/services/queries';
 import { projectMonthDone } from '@/services/statsQuery';
 import { AppText } from '@/ui/components/AppText';
-import { FlowerMark } from '@/ui/components/FlowerMark';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius } from '@/ui/tokens';
+import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
 
 import { openDayRecords } from './DayRecordsSheet';
 
@@ -36,13 +36,12 @@ export function ProjectCalendar({
   projectId,
   today,
   weekStart,
-  flowerColor,
   unit,
 }: {
   projectId: string;
   today: LocalDate;
   weekStart: WeekStart;
-  flowerColor: string;
+  flowerColor?: string;
   unit: string;
 }) {
   const { colors } = useTheme();
@@ -113,7 +112,12 @@ export function ProjectCalendar({
                 onPress={() => openDayRecords(projectId, cell.date)}
                 style={[
                   styles.cell,
-                  cell.isToday && cell.inMonth && { borderWidth: 2, borderColor: colors.accent },
+                  cell.isToday &&
+                    cell.inMonth && {
+                      borderWidth: 1.5,
+                      borderColor: colors.primary,
+                      backgroundColor: colors.accentSofter,
+                    },
                   cell.paused && cell.inMonth && { backgroundColor: colors.sunken },
                 ]}
               >
@@ -122,7 +126,13 @@ export function ProjectCalendar({
                   {Number(cell.date.slice(8))}
                 </AppText>
                 <View style={styles.mark}>
-                  {cell.inMonth ? <FlowerMark mark={cell.mark} size={14} color={flowerColor} /> : null}
+                  {cell.inMonth && cell.mark === 'bloom' ? (
+                    <PoppyMark size={15} color={colors.petal} />
+                  ) : cell.inMonth && cell.mark === 'bud' ? (
+                    <View style={[styles.partialDot, { backgroundColor: colors.primary }]} />
+                  ) : cell.inMonth && cell.mark === 'dot' ? (
+                    <View style={[styles.missedDot, { backgroundColor: colors.missedDot }]} />
+                  ) : null}
                 </View>
               </Pressable>
             );
@@ -147,5 +157,7 @@ const styles = StyleSheet.create({
     gap: 2,
     overflow: 'hidden',
   },
-  mark: { height: 14 },
+  mark: { height: 15, alignItems: 'center', justifyContent: 'center' },
+  partialDot: { width: 6, height: 6, borderRadius: 3 },
+  missedDot: { width: 5, height: 5, borderRadius: 2.5 },
 });

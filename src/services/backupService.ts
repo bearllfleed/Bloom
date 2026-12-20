@@ -789,9 +789,23 @@ function hasPendingRecoveryState(): boolean {
 }
 
 export const backupService = {
+  localCounts() {
+    return getDatabase().getFirstSync<{
+      projects: number;
+      checkins: number;
+      moods: number;
+      photos: number;
+      achievements: number;
+    }>(`SELECT
+   (SELECT count(*) FROM projects WHERE deleted_at IS NULL) AS projects,
+   (SELECT count(*) FROM checkins) AS checkins,
+   (SELECT count(*) FROM moods) AS moods,
+   (SELECT count(*) FROM mood_photos) AS photos,
+   (SELECT count(*) FROM achievement_unlocks) AS achievements`);
+  },
   exportFile(): StoredFile & { projects: number; checkins: number } {
     const payload = buildPayload();
-    const file = pack(payload, 'Bloom备份_');
+    const file = pack(payload, '日芽备份_');
     return {
       ...file,
       projects: payload.projects.filter((row) => row.deleted_at == null).length,
@@ -1287,7 +1301,7 @@ export const backupService = {
       { name: '打卡记录.csv', data: encode(checkinLines) },
       { name: '项目.csv', data: encode(projectLines) },
     ]);
-    const file = files.writeCache(`Bloom表格_${stamp(clock.now())}.zip`, zip);
+    const file = files.writeCache(`日芽表格_${stamp(clock.now())}.zip`, zip);
     await files.share(file.uri, 'application/zip', '导出表格');
   },
 };
@@ -1295,11 +1309,11 @@ export const backupService = {
 export function backupErrorText(error: BackupError): string {
   switch (error) {
     case 'notBackup':
-      return '这个文件不是 Bloom 的备份';
+      return '这个文件不是日芽的备份';
     case 'corrupt':
       return '备份文件好像坏了，换一个试试';
     case 'tooNew':
-      return '这个备份来自更新的版本，请先升级 Bloom';
+      return '这个备份来自更新的版本，请先升级日芽';
     case 'space':
       return '手机空间不够了，清理一下再试';
     case 'io':

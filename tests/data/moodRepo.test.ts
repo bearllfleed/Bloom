@@ -67,6 +67,14 @@ function saveMood(input: SaveMoodInput) {
 }
 
 describe('心情仓储', () => {
+  it('最近心情按日期倒序限量读取并保留照片，跳过未来日期', () => {
+    const rows = ['15', '17', '18', '16'].map((day) =>
+      saveMood({ date: '2026-12-' + day, face: 'calm', text: '', photos: [photo(day)], projects: [] }),
+    );
+    expect(moodRepo.recentThrough('2026-12-17', 2)).toEqual([rows[1], rows[3]]);
+    expect(moodRepo.list()).toHaveLength(4);
+  });
+
   it('同日只能新建一篇，按 id 编辑保留创建时间，重复新建不改动照片与项目关联', () => {
     const created = saveMood({
       date: '2026-11-22',

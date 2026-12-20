@@ -10,10 +10,10 @@ import type { RecoveryPlatform } from './recoveryContract';
 
 export const ACCOUNT_ENDPOINT = '/v3/account' as const;
 
-export const ACCOUNT_PUBLIC_CODE_PURPOSES = ['login', 'register', 'recover'] as const;
+export const ACCOUNT_PUBLIC_CODE_PURPOSES = ['auth', 'login', 'register', 'recover'] as const;
 export type AccountPublicCodePurpose = (typeof ACCOUNT_PUBLIC_CODE_PURPOSES)[number];
 
-export const ACCOUNT_CODE_PURPOSES = ['login', 'register', 'recover', 'revoke'] as const;
+export const ACCOUNT_CODE_PURPOSES = ['auth', 'login', 'register', 'recover', 'revoke'] as const;
 export type AccountCodePurpose = (typeof ACCOUNT_CODE_PURPOSES)[number];
 
 export const ACCOUNT_PLATFORMS = ['ios', 'android'] as const;

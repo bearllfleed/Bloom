@@ -76,7 +76,7 @@ export function DaziPrivacyScreen() {
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar title={daziCopy.privacyEntry} onBack={() => router.back()} />
       <DotPaper>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <StickerCard>
             <View style={styles.section}>
               <AppText variant="title3">数据边界说明</AppText>

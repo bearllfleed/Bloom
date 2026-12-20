@@ -1,5 +1,5 @@
 /**
- * 极简伴侣小徽章（已去兔耳、去花朵、去粉腮红）：圆润几何形象，仅用于欢迎页、空状态、毕业回顾与头像。
+ * 极简伴侣小徽章（已去兔耳、去花朵、去粉腮红）：圆润几何形象，仅用于欢迎页、空状态、毕业回顾。
  * 保持 Duoduo 导出名与 props 签名，以兼容既有调用与已保存的 avatarId。
  */
 import { memo, useEffect, type ReactNode } from 'react';
@@ -21,18 +21,6 @@ export type DuoduoMood = 'expectant' | 'happy' | 'cheer' | 'surprised' | 'sleepy
 export type DuoduoPose = 'none' | 'wave' | 'seed' | 'cloud' | 'sleep' | 'write';
 export type DuoduoAccessory =
   'plain' | 'strawHat' | 'headband' | 'headphones' | 'glasses' | 'flower' | 'scarf' | 'gradCap';
-
-/** 8 个头像的顺序与中文名（保持 ID 向后兼容） */
-export const DUODUO_AVATARS: readonly { id: DuoduoAccessory; name: string }[] = [
-  { id: 'plain', name: '经典' },
-  { id: 'strawHat', name: '渔夫帽' },
-  { id: 'headband', name: '运动带' },
-  { id: 'headphones', name: '耳机' },
-  { id: 'glasses', name: '眼镜' },
-  { id: 'flower', name: '微光星' },
-  { id: 'scarf', name: '围巾' },
-  { id: 'gradCap', name: '学士帽' },
-];
 
 const INK = '#1A1D1C';
 const BODY = '#FAFBF9';

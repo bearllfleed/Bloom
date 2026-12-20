@@ -401,10 +401,20 @@ function isValidRecoveryNest(raw: unknown): raw is RecoveryNest {
   for (const member of raw.members) {
     if (!isPlainObject(member) || !isNonEmptyString(member.id) || typeof member.owner !== 'boolean') return false;
     if (typeof member.alias !== 'string') return false;
+    if (member.nickname !== undefined && typeof member.nickname !== 'string') return false;
   }
   for (const row of raw.rows) {
     if (!isPlainObject(row) || !isNonEmptyString(row.id) || !Array.isArray(row.participants)) return false;
     if (!row.participants.every((p) => isValidFriendParticipant(p))) return false;
+    if (row.template !== undefined) {
+      if (!isPlainObject(row.template) || containsMatchingKeys(row.template, NEST_PROJECTION_FORBIDDEN_SET)) {
+        return false;
+      }
+    }
+  }
+  for (const msg of raw.messages) {
+    if (!isPlainObject(msg) || !isNonEmptyString(msg.id)) return false;
+    if (msg.text !== undefined && typeof msg.text !== 'string') return false;
   }
   return true;
 }
@@ -565,4 +575,36 @@ export async function postRecoveryCommand(
       throw new AccountTransportError('invalid', '暂时无法匹配，可手动选择');
   }
   return parsed as import('@/domain/dazi/recoveryContract').RecoverySuccessResponse;
+}
+
+export async function postAccountNest(
+  endpoint: string,
+  accessToken: string,
+  request: import('@/domain/dazi/accountNest').AccountNestRequest,
+  options: Omit<TransportRequestOptions, 'accessToken'>,
+): Promise<import('@/domain/dazi/accountNest').AccountNestResult> {
+  const secrets = [accessToken, ...(options.sensitiveSecrets ?? [])];
+  if ('token' in request.command && request.command.token) secrets.push(request.command.token);
+  const { status, ok, parsed } = await postJson(endpoint, request, { ...options, accessToken });
+  if (!ok) {
+    const err = parseErrorPayload(parsed, status, secrets);
+    throw new AccountTransportError(mapStatusToKind(status), err.message, status, err.code);
+  }
+  if (!isPlainObject(parsed) || parsed.ok !== true || !isPlainObject(parsed.data))
+    throw new AccountTransportError('invalid', '小窝响应格式异常');
+  const data = parsed.data;
+  if (
+    (data.nestId !== undefined && !isNonEmptyString(data.nestId)) ||
+    (request.command.type === 'invite' && !isNonEmptyString(data.token)) ||
+    (request.command.type === 'preview' &&
+      (!isPlainObject(data.preview) ||
+        !isNonEmptyString(data.preview.name) ||
+        !isNonEmptyString(data.preview.petName) ||
+        !isFiniteNonNegative(data.preview.expiresAt) ||
+        !['cat', 'dog'].includes(String(data.preview.pet)) ||
+        typeof data.preview.ownerAlias !== 'string' ||
+        (data.preview.memberCount !== undefined && !isNonNegativeInt(data.preview.memberCount))))
+  )
+    throw new AccountTransportError('invalid', '小窝响应内容异常');
+  return data;
 }

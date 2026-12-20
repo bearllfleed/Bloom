@@ -4,10 +4,9 @@
 
 export const tabLabels = {
   today: '今日',
-  projects: '项目',
-  stats: '统计',
-  achievements: '成就',
-  me: '我的',
+  nest: '搭子',
+  stats: '回顾',
+  achievements: '图鉴',
 } as const;
 
 export const placeholderCopy = {
@@ -22,7 +21,7 @@ export const trustCopy = {
 export const bootCopy = {
   upgradeFailedTitle: '数据升级没有成功',
   upgradeFailedMessage: '你的数据没有变化。导出诊断日志发给开发同学，修复后再装新版本就好',
-  startFailedTitle: 'Bloom 没有成功启动',
+  startFailedTitle: '日芽没有成功启动',
   startFailedMessage: '启动过程中遇到了问题。请导出诊断日志发给开发同学，修复后再重新打开',
   exportLogs: '导出诊断日志',
 } as const;

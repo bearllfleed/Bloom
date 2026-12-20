@@ -1,3 +1,4 @@
+import { pushAvailable } from './nestPush';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Participant, ProjectKind, Snapshot, Visibility } from '../../src/domain/dazi/nest';
 import {
@@ -131,6 +132,7 @@ type ParticipantMetaRow = {
   grant_version?: number | null;
   sync_state?: string | null;
   accepted_epoch?: number | null;
+  audience_scope?: string | null;
 };
 
 type NestParticipantSyncRow = {
@@ -259,7 +261,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
   }
 
   const nestService = params.nestService ?? new NestService(db, clock);
-  const { nests: v2Nests, ownKeys } = nestService.buildReply(account, now);
+  const { nests: v2Nests, ownKeys, allowReminders } = nestService.buildReply(account, now);
   const ownKeyMap = new Map<string, string>();
   for (const item of ownKeys) {
     ownKeyMap.set(`${item.nestId}\u0000${item.rowId}`, item.key);
@@ -270,6 +272,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
   const hasGrantVersionCol = availableCols.has('grant_version');
   const hasSyncStateCol = availableCols.has('sync_state');
   const hasAcceptedEpochCol = availableCols.has('accepted_epoch');
+  const hasAudienceScopeCol = availableCols.has('audience_scope');
 
   const participantStatesByNestRowMember = new Map<string, RecoverySyncState>();
   if (hasSyncStateCol && v2Nests.length > 0) {
@@ -289,6 +292,17 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
     }
   }
 
+  const inboxInstalled = db.prepare("SELECT 1 FROM sqlite_master WHERE name='nest_reads'").get();
+  const seen = new Set(
+    inboxInstalled
+      ? db
+          .prepare(
+            'SELECT r.message_id FROM nest_reads r JOIN nest_messages msg ON r.message_id=msg.id JOIN nest_members m ON msg.to_member_id=m.id WHERE m.account_id=?',
+          )
+          .all(account.id)
+          .map((r) => r.message_id)
+      : [],
+  );
   const allProjectedNests: RecoveryNest[] = v2Nests.map((nest) => ({
     id: nest.id,
     name: nest.name,
@@ -300,11 +314,11 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
       id: m.id,
       alias: m.alias,
       owner: m.owner,
+      ...(m.nickname ? { nickname: m.nickname } : {}),
     })),
     rows: nest.rows
-      .map((row) => ({
-        id: row.id,
-        participants: row.participants
+      .map((row) => {
+        const projectedParticipants = row.participants
           .filter((p) => {
             const st = participantStatesByNestRowMember.get(`${nest.id}\u0000${row.id}\u0000${p.memberId}`);
             return st !== 'revoked';
@@ -312,17 +326,27 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
           .map((p) => {
             const st = participantStatesByNestRowMember.get(`${nest.id}\u0000${row.id}\u0000${p.memberId}`);
             return projectFriendParticipant(p, st === 'paused' ? 'paused' : 'active');
-          }),
-      }))
+          });
+        const hasPublicActive = projectedParticipants.some(
+          (p) => p.syncState !== 'paused' && p.visibility !== 'private',
+        );
+        return {
+          id: row.id,
+          ...(hasPublicActive && row.template ? { template: row.template } : {}),
+          participants: projectedParticipants,
+        };
+      })
       .filter((row) => row.participants.length > 0),
     footprints: nest.footprints,
     ...(nest.pawDate ? { pawDate: nest.pawDate } : {}),
     messages: nest.messages.map((msg) => ({
       id: msg.id,
+      ...(seen.has(msg.id) ? { read: true } : {}),
       from: msg.from,
       rowId: msg.rowId,
       reaction: msg.reaction,
       ...(msg.phrase !== undefined ? { phrase: msg.phrase } : {}),
+      ...(msg.text ? { text: msg.text } : {}),
       date: msg.date,
     })),
   }));
@@ -334,6 +358,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
     hasGrantVersionCol ? 'np.grant_version AS grant_version' : 'NULL AS grant_version',
     hasSyncStateCol ? 'np.sync_state AS sync_state' : 'NULL AS sync_state',
     hasAcceptedEpochCol ? 'np.accepted_epoch AS accepted_epoch' : 'NULL AS accepted_epoch',
+    hasAudienceScopeCol ? 'np.audience_scope AS audience_scope' : 'NULL AS audience_scope',
   ].join(', ');
 
   const ownParticipantRows = db
@@ -383,6 +408,7 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
       grantId,
       grantVersion,
       syncState,
+      ...(row.audience_scope === 'nest' ? { audienceScope: 'nest' as const } : {}),
       revision: row.revision,
       acceptedEpoch,
       ...(lastProgress !== undefined ? { lastProgress } : {}),
@@ -424,6 +450,13 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
   };
 
   const overviewData: RecoveryOverviewData = {
+    allowReminders,
+    pushAvailable: pushAvailable(),
+    pushEnabled:
+      !!inboxInstalled &&
+      !!db
+        .prepare('SELECT 1 FROM nest_push_devices WHERE account_id=? AND device_id=?')
+        .get(account.id, currentDeviceId),
     deviceRole: currentDevice?.role === 'sync_owner' ? 'sync_owner' : 'read_only',
     currentDeviceId,
     syncOwnerDevice,

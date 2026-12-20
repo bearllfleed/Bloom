@@ -22,10 +22,11 @@ interface NoteSheetProps {
   projectName: string;
   date: LocalDate;
   initial: string;
+  onUndo?: () => void;
   onClose: () => void;
 }
 
-function NoteContent({ checkinId, projectName, date, initial, onClose }: NoteSheetProps) {
+function NoteContent({ checkinId, projectName, date, initial, onUndo, onClose }: NoteSheetProps) {
   const [text, setText] = useState(initial);
   const title =
     date === clock.today() ? noteCopy.title(projectName) : noteCopy.titleOn(formatMonthDay(date), projectName);
@@ -42,7 +43,20 @@ function NoteContent({ checkinId, projectName, date, initial, onClose }: NoteShe
         autoFocus
       />
       <View style={styles.actions}>
-        <CandyButton label={noteCopy.skip} variant="text" size="md" onPress={onClose} />
+        <View style={styles.leftActions}>
+          <CandyButton label="稍后写" variant="text" size="md" onPress={onClose} />
+          {onUndo ? (
+            <CandyButton
+              label="撤销这笔"
+              variant="text"
+              size="md"
+              onPress={() => {
+                onUndo();
+                onClose();
+              }}
+            />
+          ) : null}
+        </View>
         <CandyButton
           label={noteCopy.save}
           size="md"
@@ -64,6 +78,7 @@ export function openNoteSheet(opts: {
   projectName: string;
   date: LocalDate;
   initial?: string;
+  onUndo?: () => void;
   onClosed?: () => void;
 }) {
   let closed = false;
@@ -79,6 +94,7 @@ export function openNoteSheet(opts: {
         projectName={opts.projectName}
         date={opts.date}
         initial={opts.initial ?? ''}
+        onUndo={opts.onUndo}
         onClose={() => {
           close();
           finish();
@@ -96,6 +112,7 @@ export function openNoteSheet(opts: {
 
 const styles = StyleSheet.create({
   root: { gap: space.md, paddingBottom: space.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  save: { minWidth: 140 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  leftActions: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  save: { minWidth: 120 },
 });

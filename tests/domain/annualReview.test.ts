@@ -38,6 +38,6 @@ test('私有来源项目从分享分母与完美日重新计算，不只隐藏�
   expect(share.recordDates).toEqual(['2025-03-01']);
   expect(share.projects[0].rates.day).toEqual({ done: 1, planned: 2 });
   expect(annualShareText(2025, share.recordDates.length, share.perfectDates.length)).toBe(
-    '2025 年 · Bloom 年度回顾\n有打卡记录 1 天\n完美日 1 天',
+    '2025 年 · 日芽年度回顾\n有打卡记录 1 天\n完美日 1 天',
   );
 });

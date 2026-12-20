@@ -29,11 +29,27 @@ function ActiveOverlayView({ active }: { active: QueuedOverlay }) {
 }
 
 export function OverlayHost() {
-  const { toast, dialog, sheets, menu, active } = useOverlayStore();
-  const hasAny = toast || dialog || sheets.length > 0 || menu || active;
+  const { toast, dialog, sheets, menu, modal, active } = useOverlayStore();
+  const hasAny = toast || dialog || sheets.length > 0 || menu || modal || active;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents={hasAny ? 'box-none' : 'none'}>
       {active ? <ActiveOverlayView key={active.id} active={active} /> : null}
+      {modal ? (
+        modal.selfAnimated ? (
+          <View key={modal.id} style={StyleSheet.absoluteFill}>
+            {modal.render(() => overlay.closeModal(modal.id))}
+          </View>
+        ) : (
+          <Animated.View
+            key={modal.id}
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(140)}
+            style={StyleSheet.absoluteFill}
+          >
+            {modal.render(() => overlay.closeModal(modal.id))}
+          </Animated.View>
+        )
+      ) : null}
       {sheets.map((sheet) => (
         <SheetView key={sheet.id} sheet={sheet} />
       ))}

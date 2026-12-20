@@ -1,112 +1,253 @@
 /**
- * 今日页项目卡片（第 1 期 1-2"项目卡片"）：左贴纸图标、中名称与副文案、右花苞按钮。
- * - 完成后底色从花苞中心圆形扩散为项目浅色（M02 卡片部分）。
+ * 今日页手账项目行（docs/window-journal/daily.jpg & interaction.md 3.2）：
+ * - 连续纸页布局，项目间以细线分隔；
+ * - 左侧 48 手绘物件，中间名称 + 带单位进度 + 180ms 细进度条，右侧单一动作胶囊或橙花「达标」；
+ * - 专注计时中，胶囊时间与专注页实时同步倒计时；
+ * - 首次跨过目标时原按钮位置开出一朵橙花（360ms），撤销立即回退；
+ * - 左滑从右侧展开最多三个快捷按钮（改数值/补时/备注/明细、撤销、详情），一次仅展开一行。
  */
-import { focusLink } from '@/features/detail/focusLink';
-import { formatValue } from '@/domain/quantity';
-import { openDayRecords } from '@/features/detail/DayRecordsSheet';
-import { openAmount } from './AmountSheet';
-import { healthWaterService } from '@/services/healthWaterService';
 import { useRouter } from 'expo-router';
-import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 
-import { formatClock, formatMonthDay } from '@/domain/date';
+import { formatFocus, type FocusSession } from '@/domain/focus';
+import { formatValue } from '@/domain/quantity';
 import type { Nest } from '@/domain/dazi/nest';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, todayCopy } from '@/copy/today';
-import { haptics } from '@/platform/haptics';
-import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
+import { openDayRecords } from '@/features/detail/DayRecordsSheet';
+import { focusLink } from '@/features/detail/focusLink';
+import { clock } from '@/platform/clock';
+import { feedback } from '@/platform/feedback';
+import { focusService, useFocusSession } from '@/services/focusService';
+import { healthWaterService } from '@/services/healthWaterService';
 import type { DayItem } from '@/services/queries';
-import { overlay, type MenuItem } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { BloomButton } from '@/ui/components/BloomButton';
-import { CandyButton } from '@/ui/components/CandyButton';
-import { ProjectBadge, projectColorOf } from '@/ui/components/ProjectBadge';
-import { RippleFill } from '@/ui/components/RippleFill';
-import { SheetTitle } from '@/ui/components/SheetTitle';
-import { StickerCard } from '@/ui/components/StickerCard';
+import { projectColorOf } from '@/ui/components/ProjectBadge';
+import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
 import { samplePress } from '@/ui/motion/pressTrace';
+import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
+import { JournalIcon } from '@/ui/windowJournal/NavIcons';
+import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
-import {
-  blockedFeedback,
-  checkInWithFeedback,
-  editLatestNote,
-  undoDayCheckIns,
-  undoLatestCheckIn,
-} from './checkInFlow';
+import { openAmount } from './AmountSheet';
+import { blockedFeedback, checkInWithFeedback, undoLatestCheckIn } from './checkInFlow';
 
-const BUTTON = 52;
+let activeSwipeable: SwipeableMethods | null = null;
 
-function openUndoOptions({ project, state }: DayItem, date: LocalDate) {
-  let handled = false;
-  overlay.hideToast();
-  overlay.openSheet((close) => {
-    const choose = (action?: () => void) => {
-      if (handled) return;
-      handled = true;
-      close();
-      action?.();
-    };
-    return (
-      <View style={styles.options}>
-        <SheetTitle title={project.name} subtitle={todayCopy.undoSummary(formatMonthDay(date), state.count)} />
-        <CandyButton
-          label={todayCopy.menuUndo}
-          sound={false}
-          onPress={() => choose(() => undoLatestCheckIn(project.id, date))}
-        />
-        <CandyButton
-          label={todayCopy.undoAll}
-          variant="danger"
-          onPress={() => choose(() => undoDayCheckIns(project, date))}
-        />
-        <CandyButton label={todayCopy.cancel} variant="text" onPress={() => choose()} />
-      </View>
-    );
-  });
+/** 关闭当前已左滑展开的今日项目行（immediate=true 用于切页瞬间直接复位，避免弹簧被系统冻结） */
+export function closeActiveTodaySwipe(immediate = false): void {
+  if (immediate) {
+    activeSwipeable?.reset?.();
+  } else {
+    activeSwipeable?.close();
+  }
+  activeSwipeable = null;
 }
 
-/** 副文案：周期型看周期进度，按天计数的看当天进度，其余显示鼓励语 */
+/** 格式化数字加千分位（如 1,250 / 2,000 ml） */
+function formatDisplayAmount(value: number, measure: NonNullable<DayItem['state']['rule']['measure']>): string {
+  const raw = formatValue(value, measure);
+  const [intPart, decPart] = raw.split('.');
+  const formattedInt = intPart!.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return decPart !== undefined ? `${formattedInt}.${decPart}` : formattedInt;
+}
+
+/** 副文案：带单位与周期语义，明确区分「今天已打卡」与「周期已达标」 */
 export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): string {
-  const { project, state, lastCheckedAt } = item;
-  if (date > today) return project.motto;
+  const { project, state } = item;
+  if (date > today) return '计划预览';
   const measure = state.rule?.measure;
   if (measure) {
     const goal = state.target ?? state.period?.target ?? 0;
-    return (
-      formatValue(state.period?.achieved ?? state.count, measure) +
-      ' / ' +
-      formatValue(goal, measure) +
-      ' ' +
-      project.unit +
-      (state.period
-        ? state.period.period.type === 'week'
-          ? ' · 本周'
-          : ' · 本月'
-        : state.dayCompleted
-          ? ' · 已完成'
-          : measure.quick
-            ? ' · +' + formatValue(measure.quick, measure)
-            : ' · 记一笔')
-    );
+    const achieved = state.period?.achieved ?? state.count;
+    const base = `${formatDisplayAmount(achieved, measure)} / ${formatDisplayAmount(goal, measure)} ${project.unit}`;
+    if (state.period) {
+      const periodLabel = state.period.period.type === 'week' ? '本周' : '本月';
+      return `${periodLabel} ${base}`;
+    }
+    return base;
   }
   if (state.period) {
-    const label = state.period.period.type === 'week' ? '本周' : '本月';
-    if (state.met) return `${label}已达标`;
+    const periodLabel = state.period.period.type === 'week' ? '本周' : '本月';
     const unit = state.period.unit === 'days' ? '天' : project.unit;
-    return `${label} ${state.period.achieved}/${state.period.target} ${unit}`;
+    const cycle = `${periodLabel} ${state.period.achieved} / ${state.period.target} ${unit}`;
+    if (state.met) return `${cycle} · 已达标`;
+    if (state.dayCompleted) return `今天已完成 · ${cycle}`;
+    return cycle;
   }
-  if (state.dayCompleted && lastCheckedAt !== null) return `已完成 ${formatClock(lastCheckedAt)}`;
   if (state.target !== null && state.target > 1) {
-    if (state.count > 0 && state.target <= 99) return '还差 ' + (state.target - state.count) + ' ' + project.unit;
-    return `${date === today ? '今天' : '这天'} ${state.count}/${state.target} ${project.unit}`;
+    return `${state.count} / ${state.target} ${project.unit}`;
   }
-  return project.motto;
+  if (state.target === 1) {
+    return '每天 1 次';
+  }
+  return state.count > 0 ? `已记 ${state.count} ${project.unit}` : project.motto;
+}
+
+/** 进度条比例（仅按量、多次或周期项目且进度 > 0 时显示） */
+function progressRatioOf(item: DayItem, date: LocalDate, today: LocalDate): number | null {
+  if (date > today) return null;
+  const { state } = item;
+  const measure = state.rule?.measure;
+  if (measure) {
+    const goal = state.target ?? state.period?.target ?? 0;
+    const achieved = state.period?.achieved ?? state.count;
+    if (goal <= 0 || achieved <= 0) return null;
+    return Math.min(1, achieved / goal);
+  }
+  if (state.period && state.period.target > 0 && state.period.achieved > 0) {
+    return Math.min(1, state.period.achieved / state.period.target);
+  }
+  if (state.target !== null && state.target > 1 && state.count > 0) {
+    return Math.min(1, state.count / state.target);
+  }
+  return null;
+}
+
+function LiveFocusPillLabel({ session }: { session: FocusSession }) {
+  const { colors } = useTheme();
+  const [now, setNow] = useState(clock.now);
+
+  useEffect(() => {
+    setNow(clock.now());
+    if (session.status !== 'running') return;
+    const timer = setInterval(() => setNow(clock.now()), 500);
+    return () => clearInterval(timer);
+  }, [session]);
+
+  const elapsed = focusService.elapsed(session, now);
+  const display =
+    session.status === 'review'
+      ? '待保存'
+      : session.status === 'paused'
+        ? '已暂停'
+        : formatFocus(session.mode === 'timer' ? Math.max(0, session.target - elapsed) : elapsed);
+  return (
+    <>
+      <JournalIcon name="play" size={14} color={colors.primary} />
+      <AppText variant="callout" color={colors.primary} style={styles.pillText}>
+        {display}
+      </AppText>
+    </>
+  );
+}
+
+interface SwipeActionItem {
+  key: string;
+  label: string;
+  icon: UiIconName;
+  tone: 'neutral' | 'emphasis' | 'primary';
+  onPress: () => void;
+}
+
+const SWIPE_BTN_WIDTH = 58;
+const SWIPE_BTN_GAP = 6;
+const SWIPE_STRIP_PAD_LEFT = 10;
+
+function swipeStripWidthOf(count: number): number {
+  if (count <= 0) return 1;
+  return SWIPE_STRIP_PAD_LEFT + count * SWIPE_BTN_WIDTH + (count - 1) * SWIPE_BTN_GAP;
+}
+
+function SwipeActionButton({
+  action,
+  index,
+  total,
+  stripWidth,
+  translation,
+  onInvoke,
+}: {
+  action: SwipeActionItem;
+  index: number;
+  total: number;
+  stripWidth: number;
+  translation: SharedValue<number>;
+  onInvoke: (action: SwipeActionItem) => void;
+}) {
+  const { colors } = useTheme();
+  const bg = action.tone === 'primary' ? colors.primary : action.tone === 'emphasis' ? colors.tabPill : colors.sunken;
+  const fg = action.tone === 'primary' ? colors.onPrimary : action.tone === 'emphasis' ? colors.emphasis : colors.text;
+  const rankFromRight = total - 1 - index;
+
+  const btnStyle = useAnimatedStyle(() => {
+    const p = Math.max(0, Math.min(1, -translation.value / stripWidth));
+    const ease = p * p * (3 - 2 * p);
+    const opacity = p <= 0.005 ? 0 : 0.08 + ease * 0.92;
+    const scale = 0.9 + ease * 0.1;
+    const translateX = (1 - ease) * (8 + rankFromRight * 10);
+    return {
+      opacity: p <= 0.02 ? 0 : opacity,
+      transform: [{ translateX }, { scale }],
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.swipeBtnWrap, btnStyle]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+        onPress={() => onInvoke(action)}
+        style={({ pressed }) => [styles.swipeBtn, { backgroundColor: bg }, pressed && styles.rowPressed]}
+      >
+        <Icon name={action.icon} size={18} color={fg} />
+        <AppText variant="micro" color={fg} numberOfLines={1} style={styles.swipeBtnText}>
+          {action.label}
+        </AppText>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function SwipeActionsStrip({
+  actions,
+  stripWidth,
+  translation,
+  swipeProgress,
+  onInvoke,
+}: {
+  actions: readonly SwipeActionItem[];
+  stripWidth: number;
+  translation: SharedValue<number>;
+  swipeProgress: SharedValue<number>;
+  onInvoke: (action: SwipeActionItem) => void;
+}) {
+  useAnimatedReaction(
+    () => Math.max(0, Math.min(1, -translation.value / stripWidth)),
+    (value) => {
+      swipeProgress.value = value;
+    },
+  );
+
+  return (
+    <View style={styles.swipeStrip}>
+      {actions.map((action, index) => (
+        <SwipeActionButton
+          key={action.key}
+          action={action}
+          index={index}
+          total={actions.length}
+          stripWidth={stripWidth}
+          translation={translation}
+          onInvoke={onInvoke}
+        />
+      ))}
+    </View>
+  );
 }
 
 export type LinkedNestBadge = Pick<Nest, 'id' | 'name' | 'pet' | 'petName'>;
@@ -121,32 +262,82 @@ export const TodayCard = memo(function TodayCard({
   onPressLinkedNests,
   onPerfectToday,
   onOpenDetail,
+  showDivider = true,
 }: {
   item: DayItem;
   date: LocalDate;
   today: LocalDate;
-  /** 变化时把卡片轻轻弹一下，用来响应通知点击 */
   pulseToken?: number;
   linkedNests?: readonly LinkedNestBadge[];
   renderNestAvatar?: (nest: LinkedNestBadge) => ReactNode;
   onPressLinkedNests?: (project: ProjectEntity) => void;
   onPerfectToday?: (card: ComponentRef<typeof View>, color: string) => void;
   onOpenDetail?: () => void;
+  showDivider?: boolean;
 }) {
   const router = useRouter();
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { project, state } = item;
+  const activeSession = useFocusSession((s) => (s.session?.projectId === project.id ? s.session : null));
   const startCheckin = useCommitPerfTrace('interaction.checkin', state.count);
   const reduced = useMotionReduced();
   const color = projectColorOf(project.colorId);
   const anchor = useRef<ComponentRef<typeof View>>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const scale = useSharedValue(1);
+  const swipeRef = useRef<SwipeableMethods>(null);
+  const swipeOpenRef = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (activeSwipeable && activeSwipeable === swipeRef.current) {
+        activeSwipeable = null;
+      }
+    },
+    [],
+  );
+
+  const pulse = useSharedValue(1);
+  const bloomScale = useSharedValue(1);
+  const swipeProgress = useSharedValue(0);
+  const barRatio = useSharedValue(progressRatioOf(item, date, today) ?? 0);
+  const prevDoneRef = useRef({ done: state.bloomed, date });
+
   useEffect(() => {
     if (pulseToken === 0 || reduced) return;
-    scale.value = withSequence(withTiming(1.02, { duration: 180 }), withTiming(1, { duration: 220 }));
-  }, [pulseToken, reduced, scale]);
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+    pulse.value = withSequence(withTiming(1.015, { duration: 160 }), withTiming(1, { duration: 200 }));
+  }, [pulse, pulseToken, reduced]);
+
+  useEffect(() => {
+    const nextRatio = progressRatioOf(item, date, today) ?? 0;
+    barRatio.value = reduced ? nextRatio : withTiming(nextRatio, { duration: 180, easing: Easing.out(Easing.quad) });
+  }, [barRatio, date, item, reduced, today]);
+
+  useEffect(() => {
+    const before = prevDoneRef.current;
+    prevDoneRef.current = { done: state.bloomed, date };
+    if (before.date !== date) return;
+    if (!before.done && state.bloomed && !reduced) {
+      bloomScale.value = 0.4;
+      bloomScale.value = withSequence(
+        withTiming(1.22, { duration: 180, easing: Easing.out(Easing.back(2)) }),
+        withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }),
+      );
+    } else if (before.done && !state.bloomed) {
+      bloomScale.value = 1;
+    }
+  }, [bloomScale, date, reduced, state.bloomed]);
+
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  const bloomStyle = useAnimatedStyle(() => ({ transform: [{ scale: bloomScale.value }] }));
+  const barStyle = useAnimatedStyle(() => ({ width: `${Math.round(barRatio.value * 100)}%` }));
+  const rowActionFadeStyle = useAnimatedStyle(() => {
+    const raw = Math.max(0, Math.min(1, (swipeProgress.value - 0.05) / 0.53));
+    const ease = raw * raw * (3 - 2 * raw);
+    return {
+      opacity: 1 - ease,
+      transform: [{ scale: 1 - ease * 0.08 }],
+    };
+  });
 
   const measure = state.rule?.measure;
   const input = () => {
@@ -161,36 +352,75 @@ export const TodayCard = memo(function TodayCard({
         },
       });
   };
-  const openMenu = (withDetail: boolean) => {
-    const items: MenuItem[] = [];
+
+  const swipeActions = useMemo<SwipeActionItem[]>(() => {
+    const list: SwipeActionItem[] = [];
     const water = measure?.mode === 'amount' ? healthWaterService.day(project, date) : null;
-    if (water) items.push({ label: '查看饮水来源', icon: 'note', onPress: () => openDayRecords(project.id, date) });
-    if (measure && date <= today && state.tapAction !== 'blocked')
-      items.push({ label: measure.mode === 'duration' ? '手动补时' : '输入其他数值', icon: 'edit', onPress: input });
-    if (state.count > 0 && (!water || water.manual > 0)) {
-      items.push({ label: todayCopy.menuUndo, icon: 'undo', onPress: () => undoLatestCheckIn(project.id, date) });
-      if (project.noteEnabled) {
-        items.push({ label: todayCopy.menuNote, icon: 'note', onPress: () => editLatestNote(project, date) });
-      }
-    }
-    if (withDetail) {
-      items.push({
-        label: todayCopy.menuDetail,
-        icon: 'chevron-right',
-        onPress: onOpenDetail ?? (() => router.push(`/project/${project.id}`)),
+    const canInput = Boolean(measure && date <= today && state.tapAction !== 'blocked');
+    const canUndo = state.count > 0 && (!water || water.manual > 0);
+
+    if (canInput && measure) {
+      list.push({
+        key: 'input',
+        label: measure.mode === 'duration' ? '补时' : '改数值',
+        icon: 'edit',
+        tone: 'neutral',
+        onPress: input,
+      });
+    } else if (water) {
+      list.push({
+        key: 'water',
+        label: '来源',
+        icon: 'note',
+        tone: 'neutral',
+        onPress: () => openDayRecords(project.id, date),
+      });
+    } else if (state.count > 0) {
+      list.push({
+        key: 'records',
+        label: '明细',
+        icon: 'note',
+        tone: 'neutral',
+        onPress: () => openDayRecords(project.id, date),
       });
     }
-    if (!items.length) return;
-    anchor.current?.measureInWindow((_x: number, y: number, _w: number, h: number) =>
-      overlay.openMenu(items, y + h / 2),
-    );
-  };
+
+    if (canUndo) {
+      list.push({
+        key: 'undo',
+        label: '撤销',
+        icon: 'undo',
+        tone: 'emphasis',
+        onPress: () => undoLatestCheckIn(project.id, date),
+      });
+    } else if (water && list.length < 2) {
+      list.push({
+        key: 'water',
+        label: '来源',
+        icon: 'note',
+        tone: 'neutral',
+        onPress: () => openDayRecords(project.id, date),
+      });
+    }
+
+    if (!onOpenDetail) {
+      list.push({
+        key: 'detail',
+        label: '详情',
+        icon: 'chevron-right',
+        tone: 'primary',
+        onPress: () => router.push(`/project/${project.id}`),
+      });
+    }
+    return list.slice(0, 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, measure, onOpenDetail, project, router, state.count, state.tapAction, today]);
 
   const blocked = date > today ? 'future' : state.tapAction === 'blocked' ? state.blockReason : null;
-  const single = state.count === 1 && state.target === 1;
+  const isCompleted = state.dayCompleted || state.bloomed;
+
   const onCheckInPress = () => {
     if (blocked || state.tapAction === 'blocked') {
-      haptics.warning();
       if (blocked) blockedFeedback(blocked);
       return;
     }
@@ -204,10 +434,8 @@ export const TodayCard = memo(function TodayCard({
       if (healthWaterService.day(project, date)?.source === 'health') return input();
       if (!measure.quick) return input();
     }
-    if (state.tapAction === 'menu') {
-      if (onOpenDetail) openMenu(false);
-      else if (single) undoLatestCheckIn(project.id, date);
-      else openUndoOptions(item, date);
+    if (state.tapAction === 'menu' || isCompleted) {
+      openDayRecords(project.id, date);
       return;
     }
     const cancel = startCheckin();
@@ -217,156 +445,349 @@ export const TodayCard = memo(function TodayCard({
     if (!saved) cancel();
   };
 
+  const handleRowPress = () => {
+    if (swipeOpenRef.current) {
+      swipeRef.current?.close();
+      return;
+    }
+    closeActiveTodaySwipe();
+    if (onOpenDetail) onOpenDetail();
+    else onCheckInPress();
+  };
+
   const subtitle = subtitleOf(item, date, today);
-  const showCount = !measure && date <= today && state.count > 0 && (state.target !== 1 || state.count > 1);
-  const countLabel = showCount ? `，当天已打卡 ${state.count} 次` : '';
-  const tint = scheme === 'dark' ? `${color.base}2E` : color.tint;
-  const reach = Math.hypot(size.width, size.height);
+  const ratio = progressRatioOf(item, date, today);
   const badges = linkedNests && linkedNests.length > 0 ? linkedNests.slice(0, 3) : null;
+  const stacked = fontScale > 1.25;
+
+  const actionNode = (() => {
+    if (blocked) {
+      return (
+        <View style={styles.doneTag}>
+          <AppText variant="caption" tone="muted" numberOfLines={1}>
+            {blocked === 'future' ? '计划' : '休息'}
+          </AppText>
+        </View>
+      );
+    }
+    if (measure?.mode === 'duration' && date === today && activeSession) {
+      return (
+        <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
+          <LiveFocusPillLabel session={activeSession} />
+        </View>
+      );
+    }
+    if (isCompleted) {
+      return (
+        <Animated.View style={[styles.doneTag, bloomStyle]}>
+          <PoppyMark size={19} color={colors.petal} />
+          <AppText variant="caption" color={colors.primary} style={styles.doneText}>
+            达标
+          </AppText>
+        </Animated.View>
+      );
+    }
+    if (measure?.mode === 'duration') {
+      return (
+        <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
+          <JournalIcon name="play" size={14} color={colors.primary} />
+          <AppText variant="callout" color={colors.primary} style={styles.pillText}>
+            {date === today ? '专注' : '补时'}
+          </AppText>
+        </View>
+      );
+    }
+    if (measure) {
+      const label = measure.quick ? `+ ${formatDisplayAmount(measure.quick, measure)}` : '记一笔';
+      return (
+        <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
+          <AppText variant="callout" color={colors.primary} style={styles.pillText}>
+            {label}
+          </AppText>
+        </View>
+      );
+    }
+    const pillLabel = state.target !== null && state.target > 1 ? '+ 1' : '打卡';
+    return (
+      <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
+        <AppText variant="callout" color={colors.primary} style={styles.pillText}>
+          {pillLabel}
+        </AppText>
+      </View>
+    );
+  })();
+
+  const actionHint = blocked
+    ? blockReasonCopy[blocked]
+    : isCompleted
+      ? '查看当日明细与撤销'
+      : measure?.mode === 'duration'
+        ? '进入专注'
+        : measure?.quick
+          ? `轻点增加 ${formatDisplayAmount(measure.quick, measure)} ${project.unit}`
+          : '轻点打卡';
+
+  const rowContent = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${project.name}，${subtitle}，${actionHint}`}
+      accessibilityHint={onOpenDetail ? todayCopy.menuDetail : '向左滑动查看更多操作'}
+      accessibilityActions={swipeActions.map((a) => ({ name: a.key, label: a.label }))}
+      onAccessibilityAction={(event) => {
+        const matched = swipeActions.find((a) => a.key === event.nativeEvent.actionName);
+        if (matched) matched.onPress();
+      }}
+      onPress={handleRowPress}
+      onPressIn={onOpenDetail ? undefined : samplePress}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: colors.background },
+        stacked && styles.rowStacked,
+        pressed && styles.rowPressed,
+      ]}
+    >
+      <View style={styles.rowTop}>
+        <SpotIllustration iconId={project.iconId} name={project.name} size={48} />
+
+        <View style={styles.mainText}>
+          <View style={styles.nameRow}>
+            <AppText variant="title3" color={colors.text} numberOfLines={2} style={styles.name}>
+              {project.name}
+            </AppText>
+            {badges ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`查看「${project.name}」关联搭子`}
+                hitSlop={8}
+                onPress={(event) => {
+                  event?.stopPropagation?.();
+                  onPressLinkedNests?.(project);
+                }}
+                style={({ pressed }) => [styles.nestBadges, pressed && styles.rowPressed]}
+              >
+                {badges.map((nest, index) => (
+                  <View key={nest.id} style={index > 0 ? styles.nestBadgeOverlap : undefined}>
+                    {renderNestAvatar ? (
+                      renderNestAvatar(nest)
+                    ) : (
+                      <View
+                        style={[
+                          styles.fallbackBadge,
+                          { backgroundColor: colors.accentSoft, borderColor: colors.background },
+                        ]}
+                      >
+                        <AppText variant="micro" color={colors.primary}>
+                          {nest.pet === 'cat' ? '猫' : '狗'}
+                        </AppText>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </Pressable>
+            ) : null}
+          </View>
+          <AppText variant="caption" tone="secondary" numberOfLines={2} style={styles.subtitle}>
+            {subtitle}
+          </AppText>
+          {ratio !== null ? (
+            <View style={[styles.track, { backgroundColor: colors.hairline }]}>
+              <Animated.View style={[styles.trackFill, { backgroundColor: colors.primary }, barStyle]} />
+            </View>
+          ) : null}
+        </View>
+
+        {!stacked ? <Animated.View style={[styles.actionWrap, rowActionFadeStyle]}>{actionNode}</Animated.View> : null}
+      </View>
+
+      {stacked ? <Animated.View style={[styles.stackedAction, rowActionFadeStyle]}>{actionNode}</Animated.View> : null}
+    </Pressable>
+  );
+
+  const stripWidth = swipeStripWidthOf(swipeActions.length);
+  const renderRightActions = useCallback(
+    (_progress: SharedValue<number>, translation: SharedValue<number>, methods: SwipeableMethods) => (
+      <SwipeActionsStrip
+        actions={swipeActions}
+        stripWidth={stripWidth}
+        translation={translation}
+        swipeProgress={swipeProgress}
+        onInvoke={(action) => {
+          swipeOpenRef.current = false;
+          if (activeSwipeable === swipeRef.current) activeSwipeable = null;
+          if (action.key === 'detail') {
+            swipeProgress.value = 0;
+            methods.reset?.();
+          } else {
+            methods.close();
+          }
+          action.onPress();
+        }}
+      />
+    ),
+    [stripWidth, swipeActions, swipeProgress],
+  );
 
   return (
-    <Animated.View ref={anchor} collapsable={false} style={pulseStyle}>
-      <StickerCard
-        padding={0}
-        onPress={onOpenDetail ?? onCheckInPress}
-        onPressIn={onOpenDetail ? undefined : samplePress}
-        onLongPress={() => openMenu(true)}
-        accessibilityLabel={`${project.name}${countLabel}，${blocked ? blockReasonCopy[blocked] : subtitle}`}
-        accessibilityHint={
-          onOpenDetail
-            ? todayCopy.menuDetail
-            : measure && state.dayCompleted
-              ? '查看记录'
-              : blocked
-                ? undefined
-                : state.tapAction === 'checkIn'
-                  ? todayCopy.checkInHint
-                  : single
-                    ? todayCopy.undoHint
-                    : todayCopy.undoOptionsHint
-        }
-      >
-        <View
-          pointerEvents={onOpenDetail ? 'auto' : badges ? 'box-none' : 'none'}
-          accessibilityElementsHidden={!onOpenDetail && !badges}
-          importantForAccessibility={onOpenDetail || badges ? 'auto' : 'no-hide-descendants'}
-          style={styles.body}
-          onLayout={(event) => setSize(event.nativeEvent.layout)}
+    <Animated.View
+      ref={anchor}
+      collapsable={false}
+      style={[
+        pulseStyle,
+        showDivider && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+      ]}
+    >
+      {swipeActions.length > 0 ? (
+        <Swipeable
+          ref={swipeRef}
+          friction={1.15}
+          rightThreshold={Math.round(stripWidth * 0.28)}
+          dragOffsetFromRight={-12}
+          overshootRight={false}
+          animationOptions={{ mass: 1, damping: 28, stiffness: 260, overshootClamping: true }}
+          onSwipeableOpenStartDrag={() => {
+            if (activeSwipeable && activeSwipeable !== swipeRef.current) {
+              activeSwipeable.close();
+            }
+          }}
+          onSwipeableWillOpen={() => {
+            if (activeSwipeable && activeSwipeable !== swipeRef.current) {
+              activeSwipeable.close();
+            }
+            activeSwipeable = swipeRef.current;
+            swipeOpenRef.current = true;
+            feedback.select();
+          }}
+          onSwipeableClose={() => {
+            swipeOpenRef.current = false;
+            if (activeSwipeable === swipeRef.current) {
+              activeSwipeable = null;
+            }
+          }}
+          renderRightActions={renderRightActions}
         >
-          <RippleFill
-            contextKey={date}
-            filled={state.bloomed}
-            color={tint}
-            originX={size.width - inset.card - BUTTON / 2}
-            originY={size.height / 2}
-            reach={reach}
-          />
-          <View pointerEvents={onOpenDetail ? 'auto' : 'none'} style={styles.mainContent}>
-            <ProjectBadge iconId={project.iconId} colorId={project.colorId} size={48} />
-            <View style={styles.text}>
-              <View style={styles.titleRow}>
-                <AppText variant="title3" numberOfLines={1} style={styles.name}>
-                  {project.name}
-                </AppText>
-                {showCount ? (
-                  <AppText variant="numberS" tone="secondary" numberOfLines={1}>
-                    {`×${state.count}`}
-                  </AppText>
-                ) : null}
-              </View>
-              {subtitle ? (
-                <AppText variant="caption" tone="secondary" numberOfLines={1}>
-                  {subtitle}
-                </AppText>
-              ) : null}
-            </View>
-          </View>
-          {badges ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`查看「${project.name}」关联搭子`}
-              hitSlop={6}
-              onPress={(event) => {
-                event?.stopPropagation?.();
-                onPressLinkedNests?.(project);
-              }}
-              style={({ pressed }) => [styles.nestBadges, pressed && styles.nestBadgesPressed]}
-            >
-              {badges.map((nest, index) => (
-                <View key={nest.id} style={index > 0 ? styles.nestBadgeOverlap : undefined}>
-                  {renderNestAvatar ? (
-                    renderNestAvatar(nest)
-                  ) : (
-                    <View
-                      style={[styles.fallbackBadge, { backgroundColor: colors.accentSoft, borderColor: colors.card }]}
-                    >
-                      <AppText variant="micro" tone="link">
-                        {nest.pet === 'cat' ? '猫' : '狗'}
-                      </AppText>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </Pressable>
-          ) : null}
-          <View pointerEvents={onOpenDetail ? 'auto' : 'none'}>
-            <BloomButton
-              contextKey={date}
-              completed={state.bloomed}
-              progressLabel={
-                !measure && !state.period && state.target && state.target > 1 && state.target <= 99
-                  ? state.count + '/' + state.target
-                  : undefined
-              }
-              segments={
-                measure && state.target
-                  ? { done: Math.min(state.count, state.target), total: state.target }
-                  : (state.segments ?? undefined)
-              }
-              met={state.met}
-              color={color.base}
-              deepColor={color.deep}
-              disabled={!!blocked}
-              onPress={onOpenDetail ? onCheckInPress : undefined}
-              onDisabledPress={onOpenDetail && blocked ? () => blockedFeedback(blocked) : undefined}
-              accessibilityLabel={project.name}
-            />
-          </View>
-        </View>
-      </StickerCard>
+          {rowContent}
+        </Swipeable>
+      ) : (
+        rowContent
+      )}
     </Animated.View>
   );
 });
 
 const styles = StyleSheet.create({
-  options: { gap: space.sm },
-  body: {
+  row: {
     minHeight: 76,
+    paddingVertical: 12,
+    justifyContent: 'center',
+  },
+  rowStacked: {
+    gap: 8,
+  },
+  rowPressed: {
+    opacity: 0.68,
+  },
+  rowTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: inset.card,
+    gap: 12,
   },
-  mainContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  text: { flex: 1, gap: 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  name: { flexShrink: 1 },
-  nestBadges: {
-    minWidth: 32,
-    minHeight: 36,
+  mainText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  name: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  subtitle: {
+    marginTop: 2,
+  },
+  track: {
+    height: 5,
+    borderRadius: 4,
+    overflow: 'hidden',
+    maxWidth: 155,
+    marginTop: 7,
+  },
+  trackFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  actionWrap: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  stackedAction: {
+    alignSelf: 'flex-end',
+  },
+  pill: {
+    minWidth: 74,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 2,
+    gap: 4,
   },
-  nestBadgesPressed: { opacity: 0.65 },
+  pillText: {
+    fontWeight: '600',
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  swipeStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: SWIPE_STRIP_PAD_LEFT,
+    paddingVertical: 10,
+    gap: SWIPE_BTN_GAP,
+  },
+  swipeBtnWrap: {
+    height: 54,
+  },
+  swipeBtn: {
+    width: SWIPE_BTN_WIDTH,
+    height: '100%',
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 4,
+  },
+  swipeBtnText: {
+    fontWeight: '600',
+  },
+  doneTag: {
+    minWidth: 68,
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  doneText: {
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  nestBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
   nestBadgeOverlap: { marginLeft: -6 },
   fallbackBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  options: { gap: space.sm },
 });

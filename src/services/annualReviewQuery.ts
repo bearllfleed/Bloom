@@ -37,6 +37,8 @@ export function getAnnualReview(year: number) {
     distribution: moodDistribution(moods),
     focus,
     focusSeconds: focus.reduce((total, day) => total + day.seconds, 0),
+    shareDays: publicHabits.recordDates.length,
+    sharePerfectDays: publicHabits.perfectDates.length,
     shareText: annualShareText(year, publicHabits.recordDates.length, publicHabits.perfectDates.length),
     shareExcludesHealth: !!linked,
   };

@@ -4,7 +4,6 @@ import { createRoot } from 'test-renderer';
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
 import { AccountDevicesScreen } from '@/features/dazi/account/AccountDevicesScreen';
 import { AccountHomeScreen } from '@/features/dazi/account/AccountHomeScreen';
-import { RecoveryNestDetailScreen } from '@/features/dazi/account/RecoveryNestDetailScreen';
 import type { AccountClient, AccountClientState } from '@/features/dazi/account/types';
 import { overlay, useOverlayStore } from '@/stores/overlayQueue';
 
@@ -68,7 +67,13 @@ jest.mock('@/platform/clock', () => ({
 }));
 
 jest.mock('@/platform/haptics', () => ({
-  haptics: { selection: jest.fn(), warning: jest.fn(), success: jest.fn() },
+  haptics: { selection: jest.fn(), warning: jest.fn(), success: jest.fn(), soft: jest.fn(), error: jest.fn() },
+}));
+jest.mock('@/platform/sound', () => ({
+  playSound: jest.fn(),
+  stopSounds: jest.fn(),
+  releaseSounds: jest.fn(),
+  setSoundFocusRunning: jest.fn(),
 }));
 
 jest.mock('expo-router', () => ({
@@ -77,6 +82,7 @@ jest.mock('expo-router', () => ({
 
 jest.mock('react-native', () => ({
   View: 'View',
+  Image: 'Image',
   ScrollView: 'ScrollView',
   RefreshControl: 'RefreshControl',
   Pressable: 'Pressable',
@@ -95,6 +101,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: 'AnimatedView' },
+  FadeIn: { duration: () => undefined },
   useAnimatedStyle: () => ({}),
   useSharedValue: (v: unknown) => ({ value: v }),
   withSequence: (...args: unknown[]) => args[0],
@@ -368,8 +375,8 @@ test('无服务、恢复中、离线重试与空数据态完整呈现且不出�
     });
   });
   const emptyText = allText(root);
-  expect(emptyText).toContain('还没有找回的小窝');
-  expect(emptyText).toContain('登录后默认只读。选择项目并确认后，这台手机才会同步。');
+  expect(emptyText).toContain('还没有加入小窝');
+  expect(emptyText).toContain('个人项目、历史记录、心情与备注仅保存在本机。');
   assertNoBannedJargon(emptyText);
   expect(emptyText).not.toContain('sub-secret-999');
   expect(emptyText).not.toContain('dev-cur-secret-1');
@@ -378,12 +385,10 @@ test('无服务、恢复中、离线重试与空数据态完整呈现且不出�
   expect(mockAccountClient.refreshOverview).toHaveBeenCalledTimes(1);
 });
 
-test('邮箱登录、注册、找回（确认后退出其他设备）、验证码倒计时、单处报错、本地测试邮箱文件提示与退出切号', async () => {
+test('邮箱合并登录注册、找回（确认后退出其他设备）、验证码倒计时、单处报错与退出切号', async () => {
   await act(async () => root.render(<AccountHomeScreen />));
   const initialText = allText(root);
-  expect(initialText).toContain('不会发送真实邮件，验证码也不会写入日志');
-  expect(initialText).toContain('本机受限测试邮箱文件');
-  expect(initialText).not.toContain('测试日志');
+  expect(initialText).toContain('未注册邮箱将自动注册');
   assertNoBannedJargon(initialText);
 
   // 邮箱格式校验错误
@@ -393,20 +398,12 @@ test('邮箱登录、注册、找回（确认后退出其他设备）、验证�
   expect(allText(root)).toContain('请输入正确的邮箱格式');
   expect(mockAccountClient.requestCode).not.toHaveBeenCalled();
 
-  // 切换到注册
-  const seg = root.container.queryAll((n) => n.type === 'SegmentedControl')[0];
-  await act(async () => seg.props.onChange('register'));
-  expect(allText(root)).toContain('注册一个新的邮箱账号');
-
+  // 默认合并登录/注册模式（purpose = auth）
   await act(async () =>
     root.container.queryAll((n) => n.type === 'TextField')[0].props.onChangeText('new@example.com'),
   );
   await act(async () => findButton(root, '获取验证码')?.props.onPress());
-  expect(mockAccountClient.requestCode).toHaveBeenCalledWith('new@example.com', 'register');
-  const requestedText = allText(root);
-  expect(requestedText).toContain('若该请求符合条件，验证码会写入本机受限测试邮箱文件');
-  expect(requestedText).not.toContain('测试日志');
-  expect(requestedText).not.toContain('已生成本地测试验证码');
+  expect(mockAccountClient.requestCode).toHaveBeenCalledWith('new@example.com', 'auth');
 
   // 倒计时从 30s 开始，推进 30s 后允许重获
   expect(findButton(root, '30 秒后可重新获取')?.props.disabled).toBe(true);
@@ -416,8 +413,9 @@ test('邮箱登录、注册、找回（确认后退出其他设备）、验证�
   expect(findButton(root, '重新获取验证码')?.props.disabled).toBe(false);
 
   // 切换到找回模式：明确提示其他设备退出且不删旧机记录
+  const seg = root.container.queryAll((n) => n.type === 'SegmentedControl')[0];
   await act(async () => seg.props.onChange('recover'));
-  expect(allText(root)).toContain('让其他设备上的登录全部退出，但不会删除旧手机里的本地记录');
+  expect(allText(root)).toContain('其他设备将全部退出，旧手机里的个人记录不受影响');
 
   // 错误发生时，即使 accountState.error 也同步被设置，界面上也只展示一处错误提示
   mockAccountClient.requestCode.mockImplementationOnce(async () => {
@@ -522,7 +520,7 @@ test('设备列表含当前标识与撤销其他设备二次验证且不外露 d
   expect(mockAccountClient.revokeDevice).toHaveBeenCalledWith('dev-old-secret-2', 'ch-login-1', '889900');
 });
 
-test('原小窝只读列表与详情完整展示成员角色、宠物、脚印、互动与按权限进度，无敏感外露与内部术语', async () => {
+test('账号页展示已同步小窝并直接进入可互动小窝，不外露敏感字段', async () => {
   mockWindow = { width: 320, height: 640, fontScale: 1.3 };
   setAccountState({
     configured: true,
@@ -538,29 +536,13 @@ test('原小窝只读列表与详情完整展示成员角色、宠物、脚印�
   expect(allText(root)).toContain('13 脚印');
   const nestCard = root.container.queryAll((n) => n.type === 'StickerCard' && typeof n.props.onPress === 'function')[0];
   await act(async () => nestCard.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/dazi/recovery-nest/[id]', params: { id: 'nest-fantuan' } });
-
-  await act(async () => root.render(<RecoveryNestDetailScreen nestId="nest-fantuan" />));
-  const detailText = allText(root);
-  expect(detailText).toContain('共同脚印 13 枚');
-  expect(detailText).toContain('小满（我）');
-  expect(detailText).toContain('窝主');
-  expect(detailText).toContain('阿杰');
-  expect(detailText).toContain('成员');
-  expect(detailText).toContain('1500 / 2000 毫升');
-  expect(detailText).toContain('60%');
-  expect(detailText).toContain('私人项目');
-  expect(detailText).toContain('50%');
-  expect(detailText).toContain('暂未更新');
-  expect(detailText).toContain('送给你一朵小花');
-  assertNoBannedJargon(detailText);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/dazi/[id]', params: { id: 'nest-fantuan' } });
 
   // 敏感内部键/身份字段绝对不能外露
-  expect(detailText).not.toContain('pk-secret-key-999');
-  expect(detailText).not.toContain('grant-secret-id-888');
-  expect(detailText).not.toContain('sub-secret-999');
-  expect(detailText).not.toContain('dev-cur-secret-1');
-  // 禁止出现写操作按钮
-  expect(findButton(root, '接管同步')).toBeUndefined();
-  expect(findButton(root, '送花')).toBeUndefined();
+  const accountText = allText(root);
+  expect(accountText).not.toContain('pk-secret-key-999');
+  expect(accountText).not.toContain('grant-secret-id-888');
+  expect(accountText).not.toContain('sub-secret-999');
+  expect(accountText).not.toContain('dev-cur-secret-1');
+  expect(accountText).not.toContain('恢复中心');
 });

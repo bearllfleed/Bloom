@@ -16,13 +16,19 @@ export const space = {
 
 /** 常用场景的间距 */
 export const inset = {
-  page: 16,
+  page: 20,
+  compactPage: 16,
   card: 16,
   cardGap: 12,
   section: 24,
-  iconText: 8,
+  iconText: 12,
   titleToContent: 12,
 } as const;
+
+export const FLOATING_TAB_BAR_HEIGHT = 64;
+export const FLOATING_TAB_BAR_BOTTOM_GAP = 8;
+/** 悬浮底栏占用的底部留白（不含系统安全区） */
+export const FLOATING_TAB_BAR_CLEARANCE = FLOATING_TAB_BAR_HEIGHT + FLOATING_TAB_BAR_BOTTOM_GAP + 20;
 
 export const radius = {
   card: 16,

@@ -10,7 +10,7 @@ import { AppText } from './AppText';
 export function SheetTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={styles.root}>
-      <AppText variant="title3" accessibilityRole="header">
+      <AppText variant="title2" accessibilityRole="header">
         {title}
       </AppText>
       {subtitle ? (

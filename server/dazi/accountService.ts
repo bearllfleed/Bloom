@@ -1,3 +1,4 @@
+import { purgeV2Account } from './nestService';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
@@ -327,6 +328,11 @@ export class AccountService {
       this.db.prepare('DELETE FROM account_identities WHERE account_id = ?').run(accountId);
 
       if (account.deleted_at === null) {
+        if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='nests'").get()) {
+          purgeV2Account(this.db, accountId, now);
+          for (const table of ['recovery_operations', 'recovery_plans', 'sync_owners'])
+            this.db.prepare('DELETE FROM ' + table + ' WHERE account_id=?').run(accountId);
+        }
         this.db
           .prepare('UPDATE accounts SET token_hash = ?, deleted_at = ? WHERE id = ?')
           .run(generateDisabledV2TokenHash(), now, accountId);
@@ -448,7 +454,9 @@ export class AccountService {
       let isDecoy = false;
       let boundAccountId: string | null = null;
 
-      if (cmd.purpose === 'register') {
+      if (cmd.purpose === 'auth') {
+        boundAccountId = activeIdentity?.account_id ?? null;
+      } else if (cmd.purpose === 'register') {
         if (activeIdentity) {
           // 抗枚举：已注册邮箱仍返回同构成功响应，但不泄露状态、不发信、不允许绕过登录。
           isDecoy = true;
@@ -633,7 +641,46 @@ export class AccountService {
       let subject: string;
       let maskedEmail = challenge.masked_email;
 
-      if (challenge.purpose === 'register') {
+      if (challenge.purpose === 'auth') {
+        const activeAccount = this.db
+          .prepare(
+            `SELECT a.id AS account_id, a.subject AS subject, ai.masked_identifier AS masked_identifier
+             FROM account_identities ai
+             JOIN accounts a ON a.id = ai.account_id
+             WHERE ai.issuer = 'email'
+               AND ai.identifier_hmac = ?
+               AND ai.deleted_at IS NULL
+               AND a.deleted_at IS NULL
+             LIMIT 1`,
+          )
+          .get(challenge.email_hmac) as { account_id: string; subject: string; masked_identifier: string } | undefined;
+
+        if (activeAccount) {
+          accountId = activeAccount.account_id;
+          subject = activeAccount.subject;
+          maskedEmail = activeAccount.masked_identifier;
+        } else {
+          accountId = randomId('acct');
+          subject = randomId('sub');
+          const identityId = randomId('ident');
+
+          this.db
+            .prepare(
+              `INSERT INTO accounts (id, subject, token_hash, tier, created_at, deleted_at)
+               VALUES (?, ?, ?, 'free', ?, NULL)`,
+            )
+            .run(accountId, subject, generateDisabledV2TokenHash(), now);
+
+          this.db
+            .prepare(
+              `INSERT INTO account_identities (
+                 id, account_id, issuer, identifier_hmac, masked_identifier,
+                 verified_at, created_at, updated_at, deleted_at
+               ) VALUES (?, ?, 'email', ?, ?, ?, ?, ?, NULL)`,
+            )
+            .run(identityId, accountId, challenge.email_hmac, maskedEmail, now, now, now);
+        }
+      } else if (challenge.purpose === 'register') {
         const existingIdentity = this.db
           .prepare(
             `SELECT ai.account_id

@@ -36,6 +36,7 @@ jest.mock('@/ui/theme/ThemeProvider', () => ({
 }));
 
 jest.mock('@/ui/components/AppText', () => ({ AppText: 'AppText' }));
+jest.mock('@/ui/windowJournal/GlassSurface', () => ({ GlassSurface: 'GlassSurface' }));
 
 let root: ReturnType<typeof createRoot>;
 
@@ -70,7 +71,7 @@ test('ToastView 将退出布局动画与入场 opacity 分离在不同 AnimatedV
   expect(outer.props.exiting).toEqual({ type: 'FadeOut', duration: 160 });
   expect(outer.props.pointerEvents).toBe('box-none');
   const outerStyles = Array.isArray(outer.props.style) ? Object.assign({}, ...outer.props.style) : outer.props.style;
-  expect(outerStyles).toMatchObject({ position: 'absolute', left: 16, right: 16, bottom: 96 });
+  expect(outerStyles).toMatchObject({ position: 'absolute', left: 20, right: 20, bottom: 100 });
   expect(outerStyles.opacity).toBeUndefined();
 
   // 内层仅承担入场 style.opacity 与 transform，不带 exiting

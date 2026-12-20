@@ -29,10 +29,15 @@ import { curves, springs, timing, useMotionReduced } from '@/ui/motion';
 import { sheetReleaseDuration, shouldDismissSheet } from '@/ui/motion/sheetRelease';
 import { useKeyboardHeight } from '@/ui/motion/useKeyboardHeight';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius } from '@/ui/tokens';
+import { focusPalette, radius } from '@/ui/tokens';
 
 export function SheetView({ sheet }: { sheet: SheetSpec }) {
-  const { colors, surfaces } = useTheme();
+  const { colors, scheme, surfaces } = useTheme();
+  const isFocus = sheet.surface === 'focus';
+  const panelBg = isFocus ? focusPalette.sheet : scheme === 'dark' ? colors.card : colors.background;
+  const panelEdge = isFocus ? focusPalette.hairline : colors.cardEdge;
+  const handleBg = isFocus ? focusPalette.hairline : colors.hairline;
+  const scrimBg = isFocus ? 'rgba(6, 15, 18, 0.64)' : colors.scrim;
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const reduced = useMotionReduced();
@@ -127,7 +132,7 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
       behavior="padding"
       style={[styles.container, { paddingTop: insets.top + 24 }]}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: scrimBg }, scrimStyle]}>
         <Pressable
           accessible={!keyboardVisible}
           accessibilityLabel="关闭"
@@ -144,10 +149,9 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
         style={[
           styles.panel,
           {
-            backgroundColor: colors.card,
-            backgroundImage: surfaces.glass,
+            backgroundColor: panelBg,
             boxShadow: surfaces.dock,
-            borderTopColor: colors.cardEdge,
+            borderTopColor: panelEdge,
             paddingBottom: keyboardVisible ? 0 : insets.bottom + 16,
           },
           panelStyle,
@@ -155,7 +159,7 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
       >
         <GestureDetector gesture={pan}>
           <View style={styles.handleArea}>
-            <View style={[styles.handle, { backgroundColor: colors.hairline }]} />
+            <View style={[styles.handle, { backgroundColor: handleBg }]} />
           </View>
         </GestureDetector>
         {sheet.render(close)}

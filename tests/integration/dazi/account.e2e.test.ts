@@ -1,3 +1,5 @@
+import { createAccountNestClient } from '@/services/dazi/accountNest';
+import { dispatchPush } from '../../../server/dazi/nestPush';
 import { createManualRecovery, emptyJournal } from '@/services/dazi/manualRecovery';
 /**
  * 搭子正式账号与 M1 只读找回端到端集成测试：
@@ -9,6 +11,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { NestChoice, SharedProjectTemplate } from '@/domain/dazi/nest';
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
 import type { AccountDeviceInfo } from '@/platform/accountDevice';
 import {
@@ -268,6 +271,7 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     capturedCodes = new Map<string, string>();
 
     server = await startAccountServer({
+      disablePushWorker: true,
       dbPath,
       host: '127.0.0.1',
       port: 0,
@@ -611,6 +615,148 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     h.project.id = uuid;
     return h;
   }
+  async function pair() {
+    async function register(prefix: string, platform: 'ios' | 'android') {
+      const { client, setOnline } = createClientHarness({
+        getBaseUrl: () => server.url,
+        getNow: () => now,
+        deviceInfo: { platform, deviceLabel: prefix },
+      });
+      const email = prefix + '@example.test';
+      const challenge = await client.requestCode(email, 'register');
+      await client.verifyCode(challenge.challengeId, readCapturedCode(email));
+      const h = handoff(client, prefix);
+      let i = 0;
+      const nest = createAccountNestClient(
+        client,
+        h.flow,
+        () => 'dataset-a',
+        () => [h.project],
+        () => prefix + '-action-' + ++i,
+        () => () => {},
+      );
+      return { ...h, client, nest, email, setOnline };
+    }
+    const a = await register('first', 'ios'),
+      b = await register('second', 'android');
+    const { nestId } = await a.nest.send({ type: 'create', name: '花园', pet: 'cat', petName: '饭团', alias: '小满' });
+    const { token } = await a.nest.send({ type: 'invite', nestId: nestId! });
+    expect((await b.nest.send({ type: 'preview', token: token! })).preview?.name).toBe('花园');
+    await b.nest.send({ type: 'join', token: token!, alias: '小雨' });
+    await expect(
+      a.nest.publish(nestId!, [{ projectId: uuid, visibility: 'detail', audienceScope: 'confirmed' }]),
+    ).rejects.toThrow();
+    await a.nest.refresh();
+    await a.nest.publish(nestId!, [{ projectId: uuid, visibility: 'detail', audienceScope: 'confirmed' }]);
+    const rowId = a.grant('detail').rowId;
+    const memberId = a.nest.getState().nests[0]!.me;
+    await b.nest.refresh();
+    return { a, b, nestId: nestId!, rowId, memberId };
+  }
+  it('M5–M6 两个新邮箱建窝、加入、分享、打卡、隐私降级、换机、退出、解散', async () => {
+    const { a, b, nestId, rowId } = await pair();
+    expect(b.nest.getState().nests[0]!.rows[0]!.participants[0]!.progress?.detail?.value).toBe(500);
+    await b.nest.publish(nestId, [{ projectId: uuid, rowId, visibility: 'percent' }]);
+    for (const p of [a, b]) {
+      p.project.progress.percent = 100;
+      p.project.progress.detail.value = 2000;
+      await p.flow.retry('dataset-a');
+    }
+    await a.nest.refresh();
+    expect(a.nest.getState().nests[0]?.pawDate).toBe('2026-12-15');
+    await a.nest.setVisibility(nestId, rowId, 'private');
+    await b.nest.refresh();
+    expect(JSON.stringify(b.nest.getState().nests)).not.toContain('毫升');
+    const other = await loginM2('新手机', a.email);
+    await other.recovery(await plan(other, 'transfer', 1));
+    await expect(a.nest.setVisibility(nestId, rowId, 'detail')).rejects.toThrow();
+    await b.nest.unshare(nestId, rowId);
+    expect(b.client.getState().overview?.grants).toHaveLength(0);
+    await b.nest.send({ type: 'leave', nestId });
+    await a.nest.refresh();
+    await a.nest.send({ type: 'disband', nestId });
+    expect(a.nest.getState().nests).toHaveLength(0);
+    await b.nest.send({ type: 'deleteAccount' });
+    expect(b.client.getState().identity).toBeFalsy();
+  });
+  it('M6 断网撤回会先解除本机绑定，重启后联网补发，个人项目仍在', async () => {
+    const { a, b, nestId, rowId } = await pair();
+    a.setOnline(false);
+    await expect(a.nest.unshare(nestId, rowId)).rejects.toThrow();
+    expect(a.nest.getState().bindings).toHaveLength(0);
+    expect(a.flow.read().queue[0]?.request.command.type).toBe('unshare');
+    a.setOnline(true);
+    await a.fresh().retry('dataset-a');
+    await b.nest.refresh();
+    expect(b.nest.getState().nests[0]!.rows).toHaveLength(0);
+    expect(a.project.progress.detail.value).toBe(500);
+  });
+  it('M6 成员离开后授权暂停，关停期间禁止新互动，仍可撤回和删除账号', async () => {
+    const { a, b, nestId, rowId } = await pair();
+    await b.nest.send({ type: 'leave', nestId });
+    await a.nest.refresh();
+    expect(a.nest.getState().bindings).toHaveLength(0);
+    expect(a.nest.getState().nests[0]!.rows[0]!.participants[0]).toMatchObject({
+      syncState: 'paused',
+      visibility: 'private',
+    });
+    const old = process.env.BLOOM_DISABLE_TAKEOVER;
+    try {
+      process.env.BLOOM_DISABLE_TAKEOVER = '1';
+      await expect(a.nest.send({ type: 'invite', nestId })).rejects.toThrow();
+      await a.nest.unshare(nestId, rowId);
+      await a.nest.send({ type: 'deleteAccount' });
+      expect(a.client.getState().identity).toBeFalsy();
+    } finally {
+      if (old === undefined) delete process.env.BLOOM_DISABLE_TAKEOVER;
+      else process.env.BLOOM_DISABLE_TAKEOVER = old;
+    }
+  });
+  it('M7 已读按收件账号同步，推送回执、夜间免打扰和注销清理', async () => {
+    const { a, b, nestId, rowId, memberId } = await pair();
+    const env = process.env.BLOOM_EXPO_PUSH_ENABLED;
+    try {
+      process.env.BLOOM_EXPO_PUSH_ENABLED = '1';
+      const token = 'ExpoPushToken[synthetic_device]';
+      await a.client.nest({ requestId: 'push-test', epoch: 1, command: { type: 'push', token } });
+      const react = (reaction: 'flower' | 'highFive' | 'encourage') =>
+        b.nest.send({
+          type: 'react',
+          nestId,
+          rowId,
+          memberId,
+          reaction,
+          ...(reaction === 'encourage' ? { phrase: 0 } : {}),
+        });
+      await react('flower');
+      const deliver = jest.fn(async (_token: string, ticket: string | null) =>
+        ticket ? { status: 'ok' } : { status: 'ok', id: 'ticket' },
+      );
+      await dispatchPush(server.db, now, deliver);
+      expect(deliver).toHaveBeenCalledWith(token, null);
+      now += 900001;
+      await dispatchPush(server.db, now, deliver);
+      expect(deliver).toHaveBeenCalledWith(token, 'ticket');
+      await react('highFive');
+      await a.nest.refresh();
+      const ids = a.nest.getState().nests[0]!.messages.map((m) => m.id);
+      expect(ids).toHaveLength(2);
+      await b.client.nest({ requestId: 'wrong-read', epoch: 0, command: { type: 'readMessages', ids } });
+      await a.nest.refresh();
+      expect(a.nest.getState().nests[0]!.messages.some((m) => m.read)).toBe(false);
+      await a.nest.readMessages!(ids);
+      const second = await loginM2('新机', a.email);
+      expect(second.getState().overview!.nests[0]!.messages.every((m) => m.read)).toBe(true);
+      now = bjMs('2026-12-15T22:01:00.000');
+      await react('encourage');
+      expect(server.db.prepare('SELECT * FROM nest_push_queue').all()).toHaveLength(0);
+      await a.client.logout();
+      expect(server.db.prepare('SELECT * FROM nest_push_devices').all()).toHaveLength(0);
+    } finally {
+      if (env === undefined) delete process.env.BLOOM_EXPO_PUSH_ENABLED;
+      else process.env.BLOOM_EXPO_PUSH_ENABLED = env;
+    }
+  });
   async function enrollBoth() {
     const a = await loginM2('旧手机');
     const old = handoff(a, 'old');
@@ -1001,6 +1147,7 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     const boundPort = server.port;
     await server.close();
     server = await startAccountServer({
+      disablePushWorker: true,
       dbPath,
       host: '127.0.0.1',
       port: boundPort,
@@ -1119,5 +1266,448 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     expect(clientCHarness.client.getState().identity).toBeNull();
     expect(clientCHarness.client.getState().overview).toBeNull();
     expect(await clientCHarness.credentialStore.readTokenForOrigin(server.url)).toBeNull();
+  });
+
+  it('搭子简化方案三人全链路验收：统一登录、仅创建者邀请、成员变动不暂停、一键克隆5种规则、自定义留言与旧版受限隔离', async () => {
+    const templateToChoice = (id: string, template: SharedProjectTemplate, pct = 0): NestChoice => {
+      const rule = template.rule;
+      const mode = rule.measure?.mode;
+      const kind: NestChoice['kind'] = mode === 'amount' ? 'amount' : mode === 'duration' ? 'seconds' : 'count';
+      const target =
+        rule.kind === 'weeklyDays' || rule.kind === 'monthlyDays'
+          ? rule.days
+          : rule.kind === 'weeklyTimes' || rule.kind === 'monthlyTimes'
+            ? rule.times
+            : rule.timesPerDay;
+      const detail =
+        mode === 'duration'
+          ? {
+              value: Math.round(((target / 60) * pct) / 100),
+              target: Math.round(target / 60),
+              unit: template.unit,
+            }
+          : {
+              value: Math.round((target * pct) / 100),
+              target,
+              unit: rule.kind === 'weeklyDays' || rule.kind === 'monthlyDays' ? '天' : template.unit,
+            };
+      return {
+        id,
+        name: template.name,
+        iconId: template.iconId,
+        kind,
+        progress: { date: '2026-12-15', percent: pct, detail },
+        template,
+      };
+    };
+
+    const makeMember = async (prefix: string, platform: 'ios' | 'android', initialChoices: NestChoice[]) => {
+      const { client, setOnline } = createClientHarness({
+        getBaseUrl: () => server.url,
+        getNow: () => now,
+        deviceInfo: { platform, deviceLabel: prefix },
+      });
+      const email = `${prefix}@example.test`;
+      // 1. 统一 purpose: 'auth' 自动注册新邮箱
+      const authChal = await client.requestCode(email, 'auth');
+      await client.verifyCode(authChal.challengeId, readCapturedCode(email));
+
+      const choices = [...initialChoices];
+      const createdDrafts: { id: string; draft: unknown }[] = [];
+      let createdSeq = 0;
+      let journal = emptyJournal();
+      let reqSeq = 0;
+
+      const flow = createManualRecovery({
+        client,
+        choices: () => choices,
+        scope: () => `dataset-${prefix}`,
+        getToday: () => '2026-12-15',
+        createProject: (draft) => {
+          const id = `${prefix}-cloned-${++createdSeq}`;
+          createdDrafts.push({ id, draft });
+          const template: SharedProjectTemplate = {
+            name: draft.name,
+            iconId: draft.iconId,
+            colorId: draft.colorId,
+            unit: draft.unit,
+            rule: draft.rule,
+          };
+          choices.push(templateToChoice(id, template, 0));
+          return { ok: true, id };
+        },
+        load: () => journal,
+        save: (_key, next) => {
+          journal = next;
+        },
+        now: () => now,
+        id: () => `${prefix}-req-${++reqSeq}`,
+      });
+
+      const nest = createAccountNestClient(
+        client,
+        flow,
+        () => `dataset-${prefix}`,
+        () => choices,
+        () => `${prefix}-act-${++reqSeq}`,
+        () => () => {},
+      );
+      return { client, setOnline, email, choices, createdDrafts, flow, nest };
+    };
+
+    const fiveTemplates: SharedProjectTemplate[] = [
+      { name: '早睡', iconId: 'rest/sleep', colorId: 'sage', unit: '次', rule: { kind: 'daily', timesPerDay: 1 } },
+      {
+        name: '喝水',
+        iconId: 'diet/water',
+        colorId: 'sky',
+        unit: '毫升',
+        rule: { kind: 'daily', timesPerDay: 2000, measure: { mode: 'amount', precision: 0, quick: 250 } },
+      },
+      { name: '拉伸', iconId: 'sport/yoga', colorId: 'amber', unit: '次', rule: { kind: 'daily', timesPerDay: 3 } },
+      {
+        name: '专注阅读',
+        iconId: 'study/book',
+        colorId: 'coral',
+        unit: '分钟',
+        rule: { kind: 'daily', timesPerDay: 1500, measure: { mode: 'duration', precision: 0 } },
+      },
+      {
+        name: '每周运动',
+        iconId: 'sport/run',
+        colorId: 'mint',
+        unit: '天',
+        rule: { kind: 'weeklyDays', days: 3, timesPerDay: 1 },
+      },
+    ];
+
+    const aChoices = fiveTemplates.map((tpl, i) => templateToChoice(`a-proj-${i}`, tpl, i === 1 ? 60 : 50));
+    const bSameNameWater = templateToChoice('b-existing-water', fiveTemplates[1], 25);
+    const a = await makeMember('simp-a', 'ios', aChoices);
+    const b = await makeMember('simp-b', 'android', [bSameNameWater]);
+    const c = await makeMember('simp-c', 'ios', []);
+
+    // 验证已有邮箱再用 purpose: 'auth' 登录第二台设备，不踢掉原设备
+    now += CODE_COOLDOWN_MS + 1000;
+    const aSecondHarness = createClientHarness({
+      getBaseUrl: () => server.url,
+      getNow: () => now,
+      deviceInfo: { platform: 'android', deviceLabel: 'a-second' },
+    });
+    const secondChal = await aSecondHarness.client.requestCode(a.email, 'auth');
+    await aSecondHarness.client.verifyCode(secondChal.challengeId, readCapturedCode(a.email));
+    expect(aSecondHarness.client.getState().identity?.subject).toBe(a.client.getState().identity?.subject);
+    await a.client.refreshOverview();
+    expect(a.client.getState().identity).toBeTruthy();
+
+    // 2. 零代称建窝（仅带个人昵称），创建者 A 分享全部 5 种类型项目（默认 detail + audienceScope='nest'）
+    const created = await a.nest.send({
+      type: 'create',
+      name: '一起变好',
+      pet: 'cat',
+      petName: '饭团',
+      nickname: '小满',
+    });
+    const nestId = created.nestId!;
+    await a.nest.publish(
+      nestId,
+      aChoices.map((ch) => ({ projectId: ch.id, visibility: 'detail', audienceScope: 'nest' })),
+    );
+
+    // 额外插入一条旧版受限分享（confirmed + percent），用于验证不会在新成员加入时被静默扩大公开
+    const legacyProj = templateToChoice('a-legacy-proj', {
+      name: '旧版私密项',
+      iconId: 'collect/star',
+      colorId: 'lavender',
+      unit: '次',
+      rule: { kind: 'daily', timesPerDay: 1 },
+    });
+    a.choices.push(legacyProj);
+    await a.nest.publish(nestId, [{ projectId: legacyProj.id, visibility: 'percent', audienceScope: 'confirmed' }]);
+
+    // 3. 仅创建者可邀请与撤回；预览仅返回基础信息与 memberCount，绝不泄露项目和进度
+    const inv1 = await a.nest.send({ type: 'invite', nestId });
+    expect(inv1.token).toMatch(/^[A-Z0-9]{8}$/);
+    expect(inv1.token).toBeTruthy();
+    const preview1 = await b.nest.send({ type: 'preview', token: inv1.token! });
+    expect(preview1.preview?.name).toBe('一起变好');
+    expect(preview1.preview?.memberCount).toBe(1);
+    expect(JSON.stringify(preview1)).not.toContain('喝水');
+    expect(JSON.stringify(preview1)).not.toContain('2000');
+
+    // B 零代称加入（仅带个人昵称）
+    await b.nest.send({ type: 'join', token: inv1.token!, nickname: '小雨' });
+    await b.nest.refresh();
+    // 一次性码已消耗，重复预览提示明确错误
+    await expect(c.nest.send({ type: 'preview', token: inv1.token! })).rejects.toThrow(/已被使用|失效/);
+
+    // 普通成员 B 无权邀请或撤回邀请（服务端 403 拒绝）
+    await expect(b.nest.send({ type: 'invite', nestId })).rejects.toThrow(/创建者/);
+    await expect(b.nest.send({ type: 'revokeInvite', nestId })).rejects.toThrow(/创建者/);
+
+    // 4. 新成员 B 立即看到 A 分享的所有 5 个新版项目的名称和详细进度，且 A 的新版分享未被暂停
+    const bNest = b.nest.getState().nests[0]!;
+    expect(bNest.members.find((m) => m.owner)?.nickname).toBe('小满');
+    const waterRow = bNest.rows.find((r) => r.template?.name === '喝水')!;
+    expect(waterRow.participants[0]!.progress?.detail).toEqual({ value: 1200, target: 2000, unit: '毫升' });
+    // 旧版 confirmed 分享在成员变动后必须保持暂停保护，不得静默扩大给 B
+    await a.nest.refresh();
+    const aLegacyGrant = a.client.getState().overview!.grants.find((g) => g.audienceScope !== 'nest')!;
+    expect(aLegacyGrant.syncState).toBe('paused');
+    const aOpenGrants = a.client.getState().overview!.grants.filter((g) => g.audienceScope === 'nest');
+    expect(aOpenGrants).toHaveLength(5);
+    expect(aOpenGrants.every((g) => g.syncState === 'active')).toBe(true);
+
+    // 5. B 对 5 种类型项目一键「加入」：直接克隆同配置个人项目（含已有同名「喝水」时也不冲突）
+    // 5a. 先模拟网络失败 + 幂等重试：本地只创建一个项目且复用同一 requestId
+    b.setOnline(false);
+    await expect(b.nest.joinRow!(nestId, waterRow.id)).rejects.toThrow();
+    expect(b.createdDrafts).toHaveLength(1);
+    expect(b.nest.pendingJoinFor?.(nestId, waterRow.id)).toBeTruthy();
+    const clonedWaterId = b.createdDrafts[0]!.id;
+    b.setOnline(true);
+    const retryJoined = await b.nest.joinRow!(nestId, waterRow.id);
+    expect(retryJoined.projectId).toBe(clonedWaterId);
+    expect(b.createdDrafts).toHaveLength(1); // 绝不重复创建第二个本地项目
+    expect(b.nest.pendingJoinFor?.(nestId, waterRow.id)).toBe(false);
+    // 原有同名项目完全保留
+    expect(b.choices.some((ch) => ch.id === 'b-existing-water')).toBe(true);
+    expect(b.choices.some((ch) => ch.id === clonedWaterId)).toBe(true);
+
+    // 5b. 一键加入其余 4 种类型项目
+    for (const row of bNest.rows) {
+      if (!row.template || row.id === waterRow.id) continue;
+      await b.nest.joinRow!(nestId, row.id);
+    }
+    expect(b.createdDrafts).toHaveLength(5);
+    expect(b.createdDrafts.map((d) => (d.draft as { rule: { kind: string } }).rule.kind).sort()).toEqual([
+      'daily',
+      'daily',
+      'daily',
+      'daily',
+      'weeklyDays',
+    ]);
+    expect(
+      b.createdDrafts
+        .map((d) => (d.draft as { rule: { measure?: { mode?: string } } }).rule.measure?.mode ?? 'count')
+        .sort(),
+    ).toEqual(['amount', 'count', 'count', 'count', 'duration']);
+
+    // 6. C 后续加入：成员变动不暂停 A 与 B 的分享；C 立即看到 A 和 B 的所有项目，且 A/B 继续正常同步
+    const inv2 = await a.nest.send({ type: 'invite', nestId });
+    const preview2 = await c.nest.send({ type: 'preview', token: inv2.token! });
+    expect(preview2.preview?.memberCount).toBe(2);
+    await c.nest.send({ type: 'join', token: inv2.token!, nickname: '阿杰' });
+    await c.nest.refresh();
+    const cWaterRow = c.nest.getState().nests[0]!.rows.find((r) => r.id === waterRow.id)!;
+    expect(cWaterRow.participants).toHaveLength(2);
+
+    // C 加入后，A 更新饮水进度，无需恢复确认直接同步成功，C 立刻看到最新进度
+    const aMemberId = a.nest.getState().nests[0]!.me;
+    aChoices[1]!.progress!.percent = 80;
+    aChoices[1]!.progress!.detail!.value = 1600;
+    await a.flow.retry('dataset-simp-a');
+    await c.nest.refresh();
+    expect(
+      c.nest
+        .getState()
+        .nests[0]!.rows.find((r) => r.id === waterRow.id)!
+        .participants.find((p) => p.memberId === aMemberId)!.progress?.detail?.value,
+    ).toBe(1600);
+
+    // 7. 自定义文字互动：80字以内支持中英文与表情、拒绝空白与超长、同 requestId 幂等不重复、推送不带正文、提醒偏好生效
+    const customMsg = '喝水进度好棒 💧 今天也一起早睡呀！';
+    await b.nest.send(
+      {
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'encourage',
+        text: customMsg,
+      },
+      'custom-msg-idemp-1',
+    );
+    // 同 requestId 重试幂等
+    await b.nest.send(
+      {
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'encourage',
+        text: customMsg,
+      },
+      'custom-msg-idemp-1',
+    );
+    await expect(
+      b.nest.send({
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'encourage',
+        text: '   ',
+      }),
+    ).rejects.toThrow();
+    await expect(
+      b.nest.send({
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'encourage',
+        text: '字'.repeat(81),
+      }),
+    ).rejects.toThrow();
+
+    await a.nest.refresh();
+    const aMsgs = a.nest.getState().nests[0]!.messages;
+    expect(aMsgs.filter((m) => m.text === customMsg)).toHaveLength(1);
+
+    // 推送队列与通知负载绝不包含自定义正文
+    const pushRows = server.db.prepare('SELECT * FROM nest_push_queue').all();
+    expect(JSON.stringify(pushRows)).not.toContain(customMsg);
+
+    // 关闭提醒后 remind 仍被拒绝
+    await a.nest.send({ type: 'preferences', allowReminders: false });
+    await expect(
+      b.nest.send({
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'remind',
+      }),
+    ).rejects.toThrow(/提醒/);
+
+    // 8. 移除 C 后：C 立即失去读取与互动权限，A 与 B 的分享仍不暂停且正常同步
+    const cMemberId = c.nest.getState().nests[0]!.me;
+    await a.nest.send({ type: 'removeMember', nestId, memberId: cMemberId });
+    await c.nest.refresh();
+    expect(c.nest.getState().nests).toHaveLength(0);
+    await expect(
+      c.nest.send({
+        type: 'react',
+        nestId,
+        rowId: waterRow.id,
+        memberId: aMemberId,
+        reaction: 'flower',
+      }),
+    ).rejects.toThrow();
+
+    aChoices[1]!.progress!.percent = 100;
+    aChoices[1]!.progress!.detail!.value = 2000;
+    await a.flow.retry('dataset-simp-a');
+    await b.nest.refresh();
+    expect(
+      b.nest
+        .getState()
+        .nests[0]!.rows.find((r) => r.id === waterRow.id)!
+        .participants.find((p) => p.memberId === aMemberId)!.progress?.detail?.value,
+    ).toBe(2000);
+
+    // 9. 同账号换机分享体验：新手机登录后自动接管、创建本地项目副本并继续同步，无恢复中心或确认框。
+    const makeSameAccountDevice = async (prefix: string, label: string, localChoice: NestChoice) => {
+      now += CODE_COOLDOWN_MS + 1000;
+      const { client } = createClientHarness({
+        getBaseUrl: () => server.url,
+        getNow: () => now,
+        deviceInfo: { platform: 'ios', deviceLabel: label },
+      });
+      const chal = await client.requestCode('simp-a@example.test', 'auth');
+      await client.verifyCode(chal.challengeId, readCapturedCode('simp-a@example.test'));
+      const localChoices = [localChoice];
+      let journal = emptyJournal();
+      let seq = 0;
+      const flow = createManualRecovery({
+        client,
+        choices: () => localChoices,
+        scope: () => `dataset-${prefix}`,
+        getToday: () => '2026-12-15',
+        createProject: (draft) => {
+          const id = `${prefix}-auto-${++seq}`;
+          const template: SharedProjectTemplate = {
+            name: draft.name,
+            iconId: draft.iconId,
+            colorId: draft.colorId,
+            unit: draft.unit,
+            rule: draft.rule,
+          };
+          localChoices.push(templateToChoice(id, template, 0));
+          return { ok: true, id };
+        },
+        load: () => journal,
+        save: (_k, next) => {
+          journal = next;
+        },
+        id: () => `${prefix}-req-${++seq}`,
+      });
+      const nest = createAccountNestClient(
+        client,
+        flow,
+        () => `dataset-${prefix}`,
+        () => localChoices,
+        () => `${prefix}-n-${++seq}`,
+        () => () => {},
+      );
+      return { client, flow, nest, localChoices };
+    };
+
+    const dev2Choice: NestChoice = {
+      id: 'dev2-run',
+      name: '晨跑',
+      iconId: 'sport/sneaker',
+      kind: 'count',
+      progress: { date: '2026-12-15', percent: 100, detail: { value: 1, target: 1, unit: '次' } },
+    };
+    const dev2 = await makeSameAccountDevice('dev2', 'iPhone-14-新机', dev2Choice);
+    expect(dev2.client.getState().overview?.deviceRole).toBe('read_only');
+    const automatic = await dev2.flow.autoSync('dataset-dev2');
+    expect(automatic).toMatchObject({ selected: 5, created: 5, unresolved: 0 });
+    expect(dev2.client.getState().overview?.deviceRole).toBe('sync_owner');
+    expect(dev2.nest.getState().bindings).toHaveLength(5);
+    expect(dev2.localChoices).toHaveLength(6);
+
+    // 自动创建的副本保留服务端当期进度作为同步基线，新手机追加记录时不会把朋友看到的进度降回零。
+    const autoStretch = dev2.localChoices.find((choice) => choice.name === '拉伸')!;
+    autoStretch.progress = {
+      date: '2026-12-15',
+      percent: 33,
+      detail: { value: 1, target: 3, unit: '次' },
+    };
+    await dev2.flow.retry('dataset-dev2');
+    await b.nest.refresh();
+    const continuedStretch = b.nest
+      .getState()
+      .nests[0]!.rows.find((row) => row.template?.name === '拉伸')!
+      .participants.find((participant) => participant.memberId === aMemberId)!;
+    expect(continuedStretch.progress).toMatchObject({
+      percent: 100,
+      detail: { value: 3, target: 3, unit: '次' },
+    });
+
+    // 接管完成后可以直接分享新项目，不再出现换机确认分支。
+    await dev2.nest.publish(nestId, [{ projectId: dev2Choice.id, visibility: 'detail', audienceScope: 'nest' }]);
+    const dev2Binding = dev2.nest.getState().bindings.find((b) => b.projectId === dev2Choice.id);
+    expect(dev2Binding).toBeDefined();
+
+    // 停止 dev2 的所有活跃分享后，第三台设备（无活跃分享，但 epoch > 0）可直接一键分享，无需确认
+    for (const grant of dev2.client.getState().overview?.grants ?? []) {
+      await dev2.nest.unshare(grant.nestId, grant.rowId);
+    }
+    const dev3Choice: NestChoice = {
+      id: 'dev3-tea',
+      name: '喝茶',
+      iconId: 'hobby/tea',
+      kind: 'count',
+      progress: { date: '2026-12-15', percent: 100, detail: { value: 1, target: 1, unit: '杯' } },
+    };
+    const dev3 = await makeSameAccountDevice('dev3', 'iPhone-14-重装', dev3Choice);
+    expect(dev3.client.getState().overview?.deviceRole).toBe('read_only');
+    expect(dev3.client.getState().overview?.grants).toHaveLength(0);
+    await dev3.nest.publish(nestId, [{ projectId: dev3Choice.id, visibility: 'detail', audienceScope: 'nest' }]);
+    expect(dev3.client.getState().overview?.deviceRole).toBe('sync_owner');
+    expect(dev3.nest.getState().bindings.some((b) => b.projectId === dev3Choice.id)).toBe(true);
   });
 });

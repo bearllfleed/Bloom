@@ -2,6 +2,7 @@ import { act, useSyncExternalStore } from 'react';
 import { createRoot } from 'test-renderer';
 
 import TodayScreen from '@/app/(tabs)/index';
+import NestTabScreen from '@/app/(tabs)/nest';
 import type { NestState } from '@/domain/dazi/nest';
 import type { AccountClient, AccountClientState } from '@/features/dazi/account/types';
 
@@ -12,11 +13,6 @@ let mockParams: Record<string, string | undefined> = {};
 let mockAccountState: AccountClientState;
 const mockAccountListeners = new Set<() => void>();
 const mockUseSyncExternalStore = useSyncExternalStore;
-
-function setAccountState(next: AccountClientState) {
-  mockAccountState = next;
-  mockAccountListeners.forEach((l) => l());
-}
 
 const mockAccountClient: jest.Mocked<AccountClient> = {
   getState: jest.fn(() => mockAccountState),
@@ -102,7 +98,11 @@ jest.mock('@/features/today/NestTodayFeed', () => ({
 jest.mock('@/features/today/Calendar', () => ({ Calendar: 'Calendar' }));
 jest.mock('@/features/today/TodayCard', () => ({ TodayCard: 'TodayCard' }));
 jest.mock('@/features/today/TodayEmpty', () => ({ TodayEmpty: 'TodayEmpty' }));
-jest.mock('@/features/today/TodayHeader', () => ({ TodayHeader: 'TodayHeader' }));
+jest.mock('@/features/today/TodayHeader', () => ({ TODAY_HEADER_HEIGHT: 62, TodayHeader: 'TodayHeader' }));
+jest.mock('@/ui/windowJournal/GlassSurface', () => ({
+  GlassSurface: 'GlassSurface',
+  GlassGroup: 'GlassGroup',
+}));
 jest.mock('@/features/today/PerfectDay', () => ({
   PerfectDayLayer: 'PerfectDayLayer',
   useDayFlight: () => ({
@@ -130,7 +130,20 @@ jest.mock('@/services/queries', () => ({
   getCalendarBounds: () => ({ min: '2026-12-01', max: '2027-12-01' }),
 }));
 jest.mock('@/services/moodService', () => ({ moodService: { getForDate: () => null } }));
-jest.mock('@/services/focusService', () => ({ useFocusSession: () => null }));
+jest.mock('@/services/focusService', () => ({
+  useFocusSession: (selector?: (s: Record<string, unknown>) => unknown) => {
+    const state = { session: null, error: null, lastCompleted: null };
+    return selector ? selector(state) : state;
+  },
+  focusService: { clearCompleted: jest.fn() },
+}));
+jest.mock('@/stores/tabNavigation', () => ({
+  useTabNavigation: (selector: (s: { scrollTopToken: Record<string, number> }) => unknown) =>
+    selector({ scrollTopToken: { today: 0, nest: 0, stats: 0, achievements: 0 } }),
+}));
+jest.mock('@/platform/feedback', () => ({
+  feedback: { petAnimal: jest.fn(), checkIn: jest.fn(), undo: jest.fn() },
+}));
 jest.mock('@/features/common/useLiveQuery', () => ({ useLiveQuery: (fn: () => unknown) => fn() }));
 jest.mock('@/stores/prefsStore', () => ({
   usePrefs: (selector: (s: Record<string, unknown>) => unknown) =>
@@ -163,14 +176,24 @@ jest.mock('@/platform/clock', () => ({
 }));
 jest.mock('@/platform/haptics', () => ({ haptics: { selection: jest.fn(), warning: jest.fn() } }));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useFocusEffect: () => {},
+  useRouter: () => ({ push: mockPush, navigate: jest.fn() }),
   useLocalSearchParams: () => mockParams,
+  Redirect: 'Redirect',
 }));
 jest.mock('react-native', () => ({
   View: 'View',
   FlatList: 'FlatList',
   Pressable: 'Pressable',
+  Image: 'Image',
+  useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
   StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} },
+}));
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: 'Svg',
+  Circle: 'Circle',
+  Path: 'Path',
 }));
 jest.mock('react-native-gesture-handler', () => ({
   GestureDetector: 'GestureDetector',
@@ -178,8 +201,17 @@ jest.mock('react-native-gesture-handler', () => ({
 }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
-  default: { View: 'AnimatedView' },
+  default: { View: 'AnimatedView', FlatList: 'FlatList', ScrollView: 'ScrollView' },
+  Extrapolation: { CLAMP: 'clamp' },
   ZoomIn: { duration: () => undefined },
+  interpolate: (_v: number, _i: number[], o: number[]) => o[0]!,
+  interpolateColor: (_v: number, _i: number[], o: string[]) => o[0]!,
+  useAnimatedScrollHandler: () => jest.fn(),
+  useAnimatedStyle: () => ({}),
+  useSharedValue: (v: unknown) => ({ value: v }),
+}));
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -205,6 +237,10 @@ jest.mock('@/ui/components/DotPaper', () => ({ DotPaper: 'DotPaper' }));
 jest.mock('@/ui/components/CandyButton', () => ({ CandyButton: 'CandyButton' }));
 jest.mock('@/ui/components/SegmentedControl', () => ({ SegmentedControl: 'SegmentedControl' }));
 jest.mock('@/ui/icons/Icon', () => ({ Icon: 'Icon' }));
+jest.mock('@/ui/windowJournal/NavIcons', () => ({ JournalIcon: 'JournalIcon' }));
+jest.mock('@/ui/windowJournal/PoppyMark', () => ({ PoppyMark: 'PoppyMark' }));
+jest.mock('@/ui/windowJournal/SpotIllustration', () => ({ SpotIllustration: 'SpotIllustration' }));
+jest.mock('@/ui/windowJournal/WindowScene', () => ({ WindowScene: 'WindowScene' }));
 
 function allText(root: ReturnType<typeof createRoot>): string {
   return root.container
@@ -243,78 +279,22 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
-test('今日页个人视图不干扰单机，搭子视图按登录态适配文案且不再询问换手机了', async () => {
+test('今日页个人视图不干扰单机，搭子一级页签不再堆叠账号横幅或测试身份说明', async () => {
   await act(async () => root.render(<TodayScreen />));
   expect(findPressable(root, '找回小窝与搭子账号')).toBeUndefined();
+  expect(root.container.queryAll((n) => n.type === 'SegmentedControl')).toHaveLength(0);
 
-  // 切到搭子视图（未登录态）
-  const seg = root.container.queryAll((n) => n.type === 'SegmentedControl')[0];
-  await act(async () => seg.props.onChange('nest'));
-  const entry = findPressable(root, '找回小窝与搭子账号');
-  expect(entry).toBeDefined();
-  const loggedOutText = allText(root);
-  expect(loggedOutText).toContain('测试小窝与邮箱账号分开使用，不会自动合并');
-  expect(loggedOutText).not.toContain('换手机了？');
-  await act(async () => entry?.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith('/dazi/account');
+  // 搭子一级页签直接展示 NestHome，不出现账号横幅或测试身份说明
+  await act(async () => root.render(<NestTabScreen />));
+  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(1);
+  expect(findPressable(root, '找回小窝与搭子账号')).toBeUndefined();
+  const text = allText(root);
+  expect(text).not.toContain('测试小窝与邮箱账号分开使用');
+  expect(text).not.toContain('换手机了？');
 
-  // 已登录态：显示脱敏邮箱和找回小窝数，不再询问换手机
-  await act(async () => {
-    setAccountState({
-      configured: true,
-      busy: false,
-      restoring: false,
-      error: null,
-      identity: { subject: 'sub-secret', deviceId: 'dev-secret', maskedEmail: 'a***@example.com' },
-      overview: {
-        deviceRole: 'read_only',
-        currentDeviceId: 'dev-secret',
-        syncOwnerDevice: null,
-        devices: [],
-        entitlement: {
-          tier: 'free',
-          crossNestShareAllowed: false,
-          maxJoinedNests: 2,
-          maxNestCapacity: 6,
-          resolvedAt: 0,
-        },
-        nests: [
-          {
-            id: 'n1',
-            name: '早起小窝',
-            pet: 'cat',
-            petName: '汤圆',
-            me: 'm1',
-            createdAt: 0,
-            members: [],
-            rows: [],
-            footprints: 1,
-            messages: [],
-          },
-        ],
-        grants: [],
-      },
-    });
-  });
-  const loggedInText = allText(root);
-  expect(loggedInText).toContain('搭子账号 · a***@example.com');
-  expect(loggedInText).toContain('已找回 1 个小窝');
-  expect(loggedInText).not.toContain('换手机了？');
-
-  // 未配置状态如实展示未开启，绝不假定 configured=true
-  await act(async () => {
-    setAccountState({
-      configured: false,
-      busy: false,
-      restoring: false,
-      identity: null,
-      overview: null,
-      error: null,
-    });
-  });
-  expect(allText(root)).toContain('暂未开启搭子账号，不影响体验小窝');
-
+  // 门控关闭时搭子一级页签重定向回首页
   mockDevToolsEnabled = false;
-  await act(async () => root.render(<TodayScreen />));
-  expect(findPressable(root, '找回小窝与搭子账号')).toBeUndefined();
+  await act(async () => root.render(<NestTabScreen />));
+  expect(root.container.queryAll((n) => n.type === 'NestHome')).toHaveLength(0);
+  expect(root.container.queryAll((n) => n.type === 'Redirect')[0]?.props.href).toBe('/');
 });

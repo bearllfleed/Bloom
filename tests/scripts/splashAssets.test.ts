@@ -121,10 +121,10 @@ describe('splash 视觉资源', () => {
     expect(splash?.[1]).toMatchObject({
       image: './assets/images/splash-icon.png',
       imageWidth: 160,
-      backgroundColor: '#F5F6F4',
+      backgroundColor: '#FFFAF0',
       dark: {
         image: './assets/images/splash-icon-dark.png',
-        backgroundColor: '#121413',
+        backgroundColor: '#15282B',
       },
     });
   });

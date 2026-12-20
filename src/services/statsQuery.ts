@@ -512,6 +512,101 @@ export function projectNotes(projectId: string, limit: number) {
   return { notes: checkinRepo.listNotes(projectId, limit), total: checkinRepo.noteCount(projectId) };
 }
 
+export interface WeekDayBar {
+  date: LocalDate;
+  weekday: number;
+  completed: number;
+  planned: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+export interface WeekProjectProgress {
+  id: string;
+  name: string;
+  iconId: string;
+  colorId: string;
+  doneDays: number;
+  plannedDays: number;
+}
+
+export interface CurrentWeekSummary {
+  start: LocalDate;
+  end: LocalDate;
+  today: LocalDate;
+  days: WeekDayBar[];
+  totalCompleted: number;
+  recordedDays: number;
+  projects: WeekProjectProgress[];
+}
+
+/**
+ * 本周回顾汇总（docs/window-journal/README.md 04）：
+ * 每个项目每个归属日最多计一次达标（喝 8 杯水也只算 1 次达标）；
+ * 各项目达标天数进度分母为各自截至今天的计划天数。
+ */
+export function getStatsCurrentWeek(): CurrentWeekSummary {
+  const { entities, counts, settings, today, overviewOn } = bundle();
+  const start = startOfWeek(today, settings.weekStart);
+  const end = endOfWeek(today, settings.weekStart);
+  const weekDates = eachDay(start, end);
+  let totalCompleted = 0;
+  let recordedDays = 0;
+
+  const days: WeekDayBar[] = weekDates.map((date) => {
+    const isFuture = date > today;
+    const overview = isFuture ? { completed: 0, planned: 0 } : overviewOn(date);
+    if (!isFuture) {
+      totalCompleted += overview.completed;
+      let anyRecord = false;
+      counts.forEach((daily) => {
+        if ((daily.get(date) ?? 0) > 0) anyRecord = true;
+      });
+      if (anyRecord) recordedDays += 1;
+    }
+    return {
+      date,
+      weekday: weekdayOf(date),
+      completed: overview.completed,
+      planned: overview.planned,
+      isToday: date === today,
+      isFuture,
+    };
+  });
+
+  const upTo = minDate(end, today);
+  const elapsedDates = start <= upTo ? eachDay(start, upTo) : [];
+  const projects: WeekProjectProgress[] = [];
+
+  for (const project of entities) {
+    if (displayStatusOf(project, today) === 'graduated' && (!project.graduatedOn || project.graduatedOn < start)) {
+      continue;
+    }
+    const daily = counts.get(project.id) ?? emptyCounts();
+    let plannedDays = 0;
+    let doneDays = 0;
+    for (const date of elapsedDates) {
+      const visible = visibilityOn(project, date);
+      if (!visible.visible) continue;
+      plannedDays += 1;
+      const done = isDayCompleted(ruleOn(project.ruleVersions, date), daily.get(date) ?? 0);
+      if (done) doneDays += 1;
+    }
+    if (plannedDays > 0 || doneDays > 0) {
+      projects.push({
+        id: project.id,
+        name: project.name,
+        iconId: project.iconId,
+        colorId: project.colorId,
+        doneDays,
+        plannedDays: Math.max(1, plannedDays),
+      });
+    }
+  }
+
+  return { start, end, today, days, totalCompleted, recordedDays, projects };
+}
+
 export function daysInYearSoFar(today: LocalDate): { day: number; left: number; week: number } {
   const { year } = parseLocalDate(today);
   return {

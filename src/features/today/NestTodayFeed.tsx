@@ -8,8 +8,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 
-import { encouragements, type Nest, type NestMessage, type NestState, type Pet } from '@/domain/dazi/nest';
+import type { Nest, NestMessage, NestState, Pet } from '@/domain/dazi/nest';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
+import { formatMessageBody, memberAliasOf } from '@/features/dazi/nest/copy';
 import { NestPetAvatar } from '@/features/dazi/project/NestPetAvatar';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
 import { events } from '@/services/events';
@@ -29,21 +30,8 @@ import type { LinkedNestBadge } from './TodayCard';
 const PAW_BANNER_DURATION_MS = 3200;
 
 export function formatNestMessageText(message: NestMessage, nest: Nest): string {
-  const sender = nest.members.find((m) => m.id === message.from)?.alias ?? '搭子';
-  switch (message.reaction) {
-    case 'highFive':
-      return `${sender} 和你击了个掌`;
-    case 'flower':
-      return `${sender} 送给你一朵小花`;
-    case 'remind':
-      return `${sender} 轻轻提醒了你一下`;
-    case 'petRemind':
-      return `${sender} 让${nest.petName}来看看你`;
-    case 'encourage': {
-      const phrase = encouragements[message.phrase ?? 0] ?? encouragements[0];
-      return `${sender} 送来鼓励「${phrase}」`;
-    }
-  }
+  const sender = memberAliasOf(nest, message.from);
+  return `${sender}${formatMessageBody(message, nest.petName)}`;
 }
 
 export interface TodayActivityItem {
@@ -59,7 +47,7 @@ export function pickLatestTodayActivity(
 ): TodayActivityItem | null {
   if (!state.connected || state.offline) return null;
   for (const nest of state.nests) {
-    const message = nest.messages.find((m) => m.date === today && !isSeen(m.id));
+    const message = nest.messages.find((m) => m.date === today && !m.read && !isSeen(m.id));
     if (message) {
       return { nest, message, text: formatNestMessageText(message, nest) };
     }
@@ -69,7 +57,7 @@ export function pickLatestTodayActivity(
 
 export function hasUnseenNestMessages(state: NestState, today: LocalDate, isSeen: (id: string) => boolean): boolean {
   if (!state.connected || state.offline) return false;
-  return state.nests.some((nest) => nest.messages.some((m) => m.date === today && !isSeen(m.id)));
+  return state.nests.some((nest) => nest.messages.some((m) => m.date === today && !m.read && !isSeen(m.id)));
 }
 
 export function buildLinkedNestsMap(state: NestState): Map<string, LinkedNestBadge[]> {

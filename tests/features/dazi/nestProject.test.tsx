@@ -1,7 +1,16 @@
 import { act, Fragment } from 'react';
 import { createRoot } from 'test-renderer';
 
-import type { LocalShare, Nest, NestBinding, NestChoice, NestClient, NestState, Visibility } from '@/domain/dazi/nest';
+import type {
+  AudienceScope,
+  LocalShare,
+  Nest,
+  NestBinding,
+  NestChoice,
+  NestClient,
+  NestState,
+  Visibility,
+} from '@/domain/dazi/nest';
 import type { ProjectEntity } from '@/domain/types';
 import NewProjectScreen from '@/app/project/new';
 import {
@@ -25,6 +34,7 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockNavigate = jest.fn();
+const mockOpenAccountAuthSheet = jest.fn();
 let mockRouteParams: Record<string, string | undefined> = {};
 
 let mockDevToolsEnabled = true;
@@ -57,7 +67,7 @@ const mockNestClient: jest.Mocked<NestClient> = {
     ownKeys: [],
   })),
   publish: jest.fn(async (_nestId: string, _items: LocalShare[]) => {}),
-  setVisibility: jest.fn(async (_nestId: string, _rowId: string, _v: Visibility) => {}),
+  setVisibility: jest.fn(async (_nestId: string, _rowId: string, _v: Visibility, _scope?: AudienceScope) => {}),
   unshare: jest.fn(async (_nestId: string, _rowId: string) => {}),
 };
 
@@ -88,6 +98,10 @@ jest.mock(
   { virtual: true },
 );
 
+jest.mock('@/features/dazi/account/AccountAuthSheet', () => ({
+  openAccountAuthSheet: (...args: unknown[]) => mockOpenAccountAuthSheet(...args),
+}));
+
 jest.mock('@/services/healthWaterService', () => ({
   waterBinding: () => (mockWaterProjectId ? { projectId: mockWaterProjectId } : null),
 }));
@@ -104,7 +118,7 @@ jest.mock('@/services/projectService', () => ({
 }));
 
 jest.mock('@/stores/prefsStore', () => ({
-  usePrefs: (selector: (s: { weekStart: 1 }) => unknown) => selector({ weekStart: 1 }),
+  usePrefs: (selector: (s: { weekStart: 1; nickname: string }) => unknown) => selector({ weekStart: 1, nickname: '' }),
 }));
 
 jest.mock('expo-router', () => ({
@@ -125,6 +139,7 @@ jest.mock('expo-router', () => ({
 
 jest.mock('react-native', () => ({
   View: 'View',
+  Image: 'Image',
   ScrollView: 'ScrollView',
   Pressable: 'Pressable',
   ActivityIndicator: 'ActivityIndicator',
@@ -171,9 +186,27 @@ jest.mock('@/ui/components/AppText', () => ({ AppText: 'AppText' }));
 jest.mock('@/ui/components/StickerCard', () => ({ StickerCard: 'StickerCard' }));
 jest.mock('@/ui/components/ListRow', () => ({ ListRow: 'ListRow' }));
 jest.mock('@/ui/components/CandyButton', () => ({ CandyButton: 'CandyButton' }));
+jest.mock('@/ui/windowJournal/SketchPrimitives', () => ({
+  SketchBox: 'SketchBox',
+  SketchButton: 'SketchButton',
+  SketchInputBox: 'SketchInputBox',
+  SketchTabs: 'SketchTabs',
+  SketchRow: 'SketchRow',
+  SketchChip: 'SketchChip',
+  SketchUnderline: 'SketchUnderline',
+  WashiTape: 'WashiTape',
+  useSketchPalette: () => ({
+    cardFill: '#FFFBF2',
+    ink: '#ccc',
+    inkSoft: '#ddd',
+    trackFill: '#eee',
+    mossMid: '#51694B',
+  }),
+}));
 jest.mock('@/ui/components/CandySwitch', () => ({ CandySwitch: 'CandySwitch' }));
 jest.mock('@/ui/components/TopBar', () => ({ RoundIconButton: 'RoundIconButton' }));
 jest.mock('@/ui/icons/Icon', () => ({ Icon: 'Icon' }));
+jest.mock('@/ui/icons/ProjectIcon', () => ({ ProjectIcon: 'ProjectIcon' }));
 jest.mock('@/features/project/ProjectForm', () => ({
   ProjectForm: 'ProjectForm',
 }));
@@ -254,7 +287,9 @@ function allText(root: ReturnType<typeof createRoot>): string {
 }
 
 function findButton(root: ReturnType<typeof createRoot>, label: string) {
-  return root.container.queryAll((node) => node.type === 'CandyButton').find((node) => node.props.label === label);
+  return root.container
+    .queryAll((node) => node.type === 'CandyButton' || node.type === 'SketchButton')
+    .find((node) => node.props.label === label);
 }
 
 function findPressable(root: ReturnType<typeof createRoot>, labelIncludes: string) {
@@ -335,7 +370,7 @@ beforeEach(() => {
     rows: [],
   });
   const bindings: NestBinding[] = [
-    { projectId: 'p-water', nestId: 'nest-1', rowId: 'row-water', visibility: 'percent' },
+    { projectId: 'p-water', nestId: 'nest-1', rowId: 'row-water', visibility: 'percent', audienceScope: 'confirmed' },
   ];
 
   nestState = {
@@ -393,8 +428,12 @@ test('开发门控关闭时不弹搭子面板', () => {
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-test('未连接时 share 跳转 /dazi?projectId=...，健康关联项目被拦截保护', async () => {
-  setNestState({ ...nestState, connected: false });
+test('未连接时账号模式弹登录、非账号模式跳转 /dazi?projectId=...；健康关联项目被拦截', async () => {
+  setNestState({ ...nestState, connected: false, accountMode: true });
+  openNestProjects({ mode: 'share', projectId: 'p-read' });
+  expect(mockOpenAccountAuthSheet).toHaveBeenCalledWith(expect.objectContaining({ title: '登录后分享给搭子' }));
+
+  setNestState({ ...nestState, connected: false, accountMode: false });
   openNestProjects({ mode: 'share', projectId: 'p-read' });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/dazi', params: { projectId: 'p-read' } });
 
@@ -404,33 +443,44 @@ test('未连接时 share 跳转 /dazi?projectId=...，健康关联项目被拦�
   expect(useOverlayStore.getState().sheets).toHaveLength(1);
   await renderLatestSheet(root);
   expect(allText(root)).toContain('暂不支持分享');
-  expect(mockPush).toHaveBeenCalledTimes(1);
 });
 
-test('add 模式支持批量勾选、不可用项目隔离、公开预览、Pro 提示及新建返回保留上下文', async () => {
+test('add 模式取消分享范围选择与底部说明框，无可用项目时直接跳转创建项目页，发布为 detail+nest', async () => {
+  // 无可分享项目时直接跳转新建项目页，不弹空窗
+  const savedChoices = mockChoices;
+  mockChoices = [savedChoices[0], savedChoices[3]]; // p-water 已绑定到 nest-1，p-health 不可用
+  openNestProjects({ mode: 'add', nestId: 'nest-1' });
+  expect(useOverlayStore.getState().sheets).toHaveLength(0);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/project/new', params: { daziReturn: '1' } });
+  // 取消新建返回时依然没有可用项目，不重新弹出空窗
+  expect(resumePendingNestProjects()).toBe(false);
+  expect(useOverlayStore.getState().sheets).toHaveLength(0);
+
+  mockPush.mockClear();
+  mockChoices = savedChoices;
+
   openNestProjects({ mode: 'add', nestId: 'nest-1', projectId: 'p-read' });
   await renderLatestSheet(root);
 
   const text = allText(root);
-  expect(text).toContain('添加到「两个小懒蛋」');
+  expect(text).toContain('分享项目');
   expect(text).toContain('专注阅读');
-  expect(text).toContain('40%');
+  expect(text).toContain('10 / 25 分钟');
   expect(text).toContain('已关联健康数据的项目暂不支持参与搭子');
+  // 不再出现可见范围选项和「搭子可以看到」说明框
+  expect(text).not.toContain('仅完成比例');
+  expect(text).not.toContain('搭子可以看到');
+  expect(text).not.toContain('现在和以后加入的成员都能看到项目名称和详细进度。');
 
   // 健康关联项目不是 checkbox，不能被勾选
   expect(
     root.container.queryAll((n) => n.type === 'Pressable' && n.props.accessibilityLabel === '健康喝水'),
   ).toHaveLength(0);
 
-  // 再勾选 跑步，切换为 detail 预览，逐项列出所有已选项目并注明当前及后续成员可见
   await act(async () => findPressable(root, '跑步')?.props.onPress());
-  await act(async () => findPressable(root, '名称与具体数值')?.props.onPress());
-  const detailPreviewText = allText(root);
-  expect(detailPreviewText).toContain('专注阅读');
-  expect(detailPreviewText).toContain('10 / 25 分钟（40%）');
-  expect(detailPreviewText).toContain('跑步');
-  expect(detailPreviewText).toContain('1 / 2 次（50%）');
-  expect(detailPreviewText).toContain('当前及后续加入的小窝成员都可见');
+  const previewText = allText(root);
+  expect(previewText).toContain('10 / 25 分钟');
+  expect(previewText).toContain('1 / 2 次');
 
   // 点新建项目：保存上下文跳 /project/new?daziReturn=1
   const closeFn = jest.fn();
@@ -439,57 +489,43 @@ test('add 模式支持批量勾选、不可用项目隔离、公开预览、Pro 
   expect(closeFn).toHaveBeenCalled();
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/project/new', params: { daziReturn: '1' } });
 
-  // 取消新建返回（未传 createdId）时恢复先前的勾选和可见范围
+  // 取消新建返回时恢复勾选
   useOverlayStore.setState({ sheets: [] });
   expect(resumePendingNestProjects()).toBe(true);
   await renderLatestSheet(root);
-  expect(allText(root)).toContain('10 / 25 分钟（40%）');
-  expect(allText(root)).toContain('1 / 2 次（50%）');
 
-  // 普通 add 提交批量发布后仍走原 Toast，不打开邀请
-  await act(async () => findButton(root, '添加 2 个项目')?.props.onPress());
+  await act(async () => findButton(root, '分享 2 个项目')?.props.onPress());
   expect(mockNestClient.publish).toHaveBeenCalledWith('nest-1', [
-    { projectId: 'p-read', visibility: 'detail' },
-    { projectId: 'p-run', visibility: 'detail' },
+    { projectId: 'p-read', visibility: 'detail', audienceScope: 'nest' },
+    { projectId: 'p-run', visibility: 'detail', audienceScope: 'nest' },
   ]);
-  expect(useOverlayStore.getState().toast?.message).toBe('已添加 2 个项目');
+  expect(useOverlayStore.getState().toast?.message).toBe('已分享 2 个项目');
 });
 
-test('邀请新朋友新建小窝后预选原项目，按钮为添加并邀请朋友，成功打开邀请面板、失败或取消不发邀请', async () => {
+test('新建小窝带入项目时按钮为「分享并邀请朋友」，成功触发 onInvite，失败或取消不发邀请', async () => {
   const onInvite = jest.fn();
 
-  // 1. 打开带 onInvite 的 add 面板，预选原项目，按钮显示「添加并邀请朋友」
   openNestProjects({ mode: 'add', nestId: 'nest-2', projectId: 'p-read', onInvite });
   await renderLatestSheet(root);
-  expect(findButton(root, '添加并邀请朋友')).toBeDefined();
+  expect(findButton(root, '分享并邀请朋友')).toBeDefined();
 
-  // 2. 跨页新建项目再返回，不丢 onInvite 与按钮文案
-  const closeFn = jest.fn();
-  await renderLatestSheet(root, closeFn);
-  await act(async () => findButton(root, '＋ 新建项目')?.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/project/new', params: { daziReturn: '1' } });
-  useOverlayStore.setState({ sheets: [] });
-  expect(resumePendingNestProjects()).toBe(true);
-  await renderLatestSheet(root);
-  expect(findButton(root, '添加并邀请朋友')).toBeDefined();
-
-  // 3. 取消关闭不发邀请
+  // 取消关闭不发邀请
   await act(async () => {
     const close = root.container.queryAll((n) => n.type === 'RoundIconButton' && n.props.icon === 'close')[0];
     close.props.onPress();
   });
   expect(onInvite).not.toHaveBeenCalled();
 
-  // 4. 发布失败保留弹层且不打开邀请
+  // 发布失败保留弹层且不打开邀请
   useOverlayStore.setState({ sheets: [] });
   mockNestClient.publish.mockRejectedValueOnce(new Error('网络开小差了'));
   openNestProjects({ mode: 'add', nestId: 'nest-2', projectId: 'p-read', onInvite });
   await renderLatestSheet(root);
-  await act(async () => findButton(root, '添加并邀请朋友')?.props.onPress());
+  await act(async () => findButton(root, '分享并邀请朋友')?.props.onPress());
   expect(allText(root)).toContain('网络开小差了');
   expect(onInvite).not.toHaveBeenCalled();
 
-  // 5. 发布成功后直接关闭并触发 onInvite，传入最新小窝与离线状态，且不额外弹普通添加 Toast
+  // 发布成功后触发 onInvite
   useOverlayStore.setState({ sheets: [], toast: null });
   const updatedNest2 = makeNest({ id: 'nest-2', name: '晨跑小队', pet: 'dog', petName: '栗子' });
   mockNestClient.publish.mockImplementationOnce(async () => {
@@ -501,134 +537,86 @@ test('邀请新朋友新建小窝后预选原项目，按钮为添加并邀请�
   const submitClose = jest.fn();
   openNestProjects({ mode: 'add', nestId: 'nest-2', projectId: 'p-read', onInvite });
   await renderLatestSheet(root, submitClose);
-  await act(async () => findButton(root, '添加并邀请朋友')?.props.onPress());
+  await act(async () => findButton(root, '分享并邀请朋友')?.props.onPress());
 
   expect(submitClose).toHaveBeenCalledTimes(1);
-  expect(onInvite).toHaveBeenCalledTimes(1);
   expect(onInvite).toHaveBeenCalledWith(updatedNest2, false);
   expect(useOverlayStore.getState().toast).toBeNull();
 });
 
-test('跨组复用同一项目在非 Pro 时弹真实权益提示并支持返回修改，Pro 时正常提交', async () => {
+test('跨组复用同一项目在非 Pro 时弹权益提示，Pro 时正常发布', async () => {
   openNestProjects({ mode: 'add', nestId: 'nest-2', projectId: 'p-water' });
   await renderLatestSheet(root);
   expect(allText(root)).toContain('已分享给其他小窝 · 需 Pro');
 
-  await act(async () => findButton(root, '添加 1 个项目')?.props.onPress());
+  await act(async () => findButton(root, '分享 1 个项目')?.props.onPress());
   expect(mockNestClient.publish).not.toHaveBeenCalled();
-  const proText = allText(root);
-  expect(proText).toContain('一份记录，分享给多组搭子');
-  expect(proText).toContain('无真实支付或扣费');
+  expect(allText(root)).toContain('同一个个人项目同时分享给多个小窝需要 Pro 权益');
 
   await act(async () => findButton(root, '返回修改')?.props.onPress());
-  expect(allText(root)).toContain('添加到「晨跑小队」');
-
-  // 切换为模拟 Pro 测试账号后允许发布
   await act(async () => setNestState({ ...nestState, pro: true }));
-  await act(async () => findButton(root, '添加 1 个项目')?.props.onPress());
-  expect(mockNestClient.publish).toHaveBeenCalledWith('nest-2', [{ projectId: 'p-water', visibility: 'percent' }]);
-});
-
-test('join 模式拦截全 private 行、按 kind 过滤兼容项目、支持原地新建并回选确认', async () => {
-  // 1. 全 private 行不开放加入
-  openNestProjects({ mode: 'join', nestId: 'nest-1', rowId: 'row-private' });
-  await renderLatestSheet(root);
-  expect(allText(root)).toContain('私人项目');
-  expect(allText(root)).toContain('不开放从这里加入');
-  useOverlayStore.setState({ sheets: [] });
-
-  // 2. 公开行（seconds）只显示兼容项目（专注阅读），不显示 count/amount 项目
-  openNestProjects({ mode: 'join', nestId: 'nest-1', rowId: 'row-read' });
-  await renderLatestSheet(root);
-  const pickText = allText(root);
-  expect(pickText).toContain('一起坚持 · 睡前阅读');
-  expect(pickText).toContain('专注阅读');
-  expect(pickText).not.toContain('跑步');
-
-  // 点「新建」跳 /project/new，带上 daziKind & daziName
-  await act(async () => findButton(root, '＋ 新建「睡前阅读」项目')?.props.onPress());
-  expect(mockPush).toHaveBeenCalledWith({
-    pathname: '/project/new',
-    params: { daziReturn: '1', daziKind: 'seconds', daziName: '睡前阅读' },
-  });
-
-  // 模拟新建了一个兼容的 seconds 项目并返回
-  mockChoices = [
-    ...mockChoices,
-    {
-      id: 'p-new-read',
-      name: '午间读书',
-      kind: 'seconds',
-      progress: { date: '2026-12-13', percent: 0, detail: { value: 0, target: 20, unit: '分钟' } },
-    },
-  ];
-  useOverlayStore.setState({ sheets: [] });
-  expect(resumePendingNestProjects('p-new-read')).toBe(true);
-  await renderLatestSheet(root);
-  expect(allText(root)).toContain('确认参加');
-  expect(allText(root)).toContain('午间读书');
-
-  await act(async () => findButton(root, '确认参加')?.props.onPress());
-  expect(mockNestClient.publish).toHaveBeenCalledWith('nest-1', [
-    { projectId: 'p-new-read', rowId: 'row-read', visibility: 'percent' },
+  await act(async () => findButton(root, '分享 1 个项目')?.props.onPress());
+  expect(mockNestClient.publish).toHaveBeenCalledWith('nest-2', [
+    { projectId: 'p-water', visibility: 'detail', audienceScope: 'nest' },
   ]);
 });
 
-test('manage 模式可改可见范围且自动刷新不重置刚选选项，并支持确认移除', async () => {
+test('manage 模式不再提供范围切换，旧版受限分享可一次性按新版规则重新发布，并支持确认停止分享', async () => {
   openNestProjects({ mode: 'manage', nestId: 'nest-1', rowId: 'row-water' });
   await renderLatestSheet(root);
-  expect(allText(root)).toContain('「喝水」分享至「两个小懒蛋」');
+  const text = allText(root);
+  expect(text).toContain('喝水');
+  expect(text).toContain('这是旧版受限分享');
 
-  await act(async () => findPressable(root, '仅完成比例')?.props.onPress());
-  expect(allText(root)).toContain('私人项目');
-  expect(allText(root)).toContain('75%');
+  await act(async () => findButton(root, '按新版规则重新发布')?.props.onPress());
+  expect(mockNestClient.setVisibility).toHaveBeenCalledWith('nest-1', 'row-water', 'detail', 'nest');
 
-  // 模拟后台自动刷新（bindings 与 nests 更新），刚选的 private 不应被重置回 percent
-  await act(async () => {
-    setNestState({
-      ...nestState,
-      nests: nestState.nests.map((n) => ({ ...n })),
-      bindings: nestState.bindings.map((b) => ({ ...b })),
-    });
-  });
-  expect(allText(root)).toContain('私人项目');
-  expect(allText(root)).not.toContain('喝水\n次数');
-
-  await act(async () => findButton(root, '保存可见范围')?.props.onPress());
-  expect(mockNestClient.setVisibility).toHaveBeenCalledWith('nest-1', 'row-water', 'private');
-
-  // 重新打开测试移除确认
+  // 测试停止分享确认
   useOverlayStore.setState({ sheets: [] });
   openNestProjects({ mode: 'manage', nestId: 'nest-1', rowId: 'row-water' });
   await renderLatestSheet(root);
-  await act(async () => findButton(root, '从当前小窝移除我的项目')?.props.onPress());
-  expect(allText(root)).toContain('停止分享这项记录？');
-  await act(async () => findButton(root, '确认移除')?.props.onPress());
+  await act(async () => findButton(root, '停止分享')?.props.onPress());
+  expect(allText(root)).toContain('停止分享？');
+  await act(async () => findButton(root, '确认停止分享')?.props.onPress());
   expect(mockNestClient.unshare).toHaveBeenCalledWith('nest-1', 'row-water');
 });
 
-test('share 模式展示已有小窝与邀请新朋友，绝不出现加入团队入口', async () => {
+test('share 模式：多窝展示小窝列表，单窝直接进入确认分享，零窝跳建窝并携带 projectId', async () => {
+  // 多窝
   openNestProjects({ mode: 'share', projectId: 'p-water' });
   await renderLatestSheet(root);
   const text = allText(root);
   expect(text).toContain('两个小懒蛋');
-  expect(text).toContain('已关联');
+  expect(text).toContain('已分享 · 管理');
   expect(text).toContain('晨跑小队');
-  expect(text).not.toContain('输入邀请码');
-  expect(text).not.toContain('加入小窝');
-  expect(findButton(root, '邀请新朋友')).toBeDefined();
-
-  // 点「邀请新朋友」跳 /dazi/create?projectId=...
-  await act(async () => findButton(root, '邀请新朋友')?.props.onPress());
+  expect(findButton(root, '新建小窝')).toBeDefined();
+  await act(async () => findButton(root, '新建小窝')?.props.onPress());
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/dazi/create', params: { projectId: 'p-water' } });
+
+  // 单窝直接进入确认分享页
+  useOverlayStore.setState({ sheets: [] });
+  await act(async () => setNestState({ ...nestState, nests: [nestState.nests[0]] }));
+  openNestProjects({ mode: 'share', projectId: 'p-read' });
+  await renderLatestSheet(root);
+  expect(allText(root)).toContain('分享到「两个小懒蛋」');
+  await act(async () => findButton(root, '分享 1 个项目')?.props.onPress());
+  expect(mockNestClient.publish).toHaveBeenCalledWith('nest-1', [
+    { projectId: 'p-read', visibility: 'detail', audienceScope: 'nest' },
+  ]);
+
+  // 零窝直接跳 /dazi/create?projectId=...
+  mockPush.mockClear();
+  await act(async () => setNestState({ ...nestState, nests: [] }));
+  openNestProjects({ mode: 'share', projectId: 'p-read' });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/dazi/create', params: { projectId: 'p-read' } });
 });
 
-test('项目详情卡片展示已关联小窝与和搭子一起入口，新建项目先保存本机再分享', async () => {
+test('项目详情卡片展示已分享小窝与分享入口，新建项目先保存本机再分享', async () => {
   await act(async () => root.render(<ProjectNestCard projectId="p-water" active />));
   const rows = root.container.queryAll((n) => n.type === 'ListRow');
   expect(rows[0].props.label).toBe('两个小懒蛋');
-  expect(rows[0].props.value).toBe('已关联');
-  expect(findButton(root, '分享给更多小窝')).toBeDefined();
+  expect(rows[0].props.value).toBe('已分享');
+  expect(findButton(root, '分享到其他小窝')).toBeDefined();
 
   // 新建项目开关「和搭子一起」保存本机后打开 share
   await act(async () => root.render(<NewProjectScreen />));
@@ -678,4 +666,30 @@ test('开发门控关闭时新建项目不渲染搭子开关；受邀新建锁�
   const formJoin = root.container.queryAll((n) => n.type === 'ProjectForm')[0];
   expect(formJoin.props.lockedRecordMode).toBe('duration');
   expect(formJoin.props.extraSettings).toBeUndefined();
+});
+
+test('分享项目直接提交，由账号登录流程自动处理同步设备', async () => {
+  mockNestClient.publish.mockResolvedValueOnce(undefined);
+
+  openNestProjects({ mode: 'add', nestId: 'nest-1' });
+  const sheet = useOverlayStore.getState().sheets[0]!;
+  await act(async () =>
+    root.render(<Fragment>{sheet.render(() => useOverlayStore.setState({ sheets: [] }))}</Fragment>),
+  );
+
+  const readCheckbox = root.container.queryAll(
+    (n) =>
+      n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox' && n.props.accessibilityLabel === '专注阅读',
+  )[0];
+  await act(async () => readCheckbox.props.onPress());
+
+  const submitBtn = findButton(root, '分享 1 个项目')!;
+  await act(async () => submitBtn.props.onPress());
+
+  expect(mockNestClient.publish).toHaveBeenCalledTimes(1);
+  expect(mockNestClient.publish).toHaveBeenCalledWith('nest-1', [
+    { projectId: 'p-read', visibility: 'detail', audienceScope: 'nest' },
+  ]);
+  expect(useOverlayStore.getState().dialog).toBeNull();
+  expect(useOverlayStore.getState().sheets).toHaveLength(0);
 });

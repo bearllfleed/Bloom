@@ -37,7 +37,7 @@ export function describeRule(rule: FrequencyRule, unit: string): string {
     );
   if (rule.measure && 'timesPerDay' in rule)
     return (
-      (rule.kind === 'weekdays' ? '每周' + describeWeekdays(rule.weekdays) : '每天') +
+      (rule.kind === 'weekdays' && rule.weekdays.length !== 7 ? '每周' + describeWeekdays(rule.weekdays) : '每天') +
       ' ' +
       formatValue(rule.timesPerDay, rule.measure) +
       ' ' +

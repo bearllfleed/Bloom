@@ -3,7 +3,7 @@
  */
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
 
-export type AccountAuthPurpose = 'login' | 'register' | 'recover';
+export type AccountAuthPurpose = 'auth' | 'login' | 'register' | 'recover';
 export type AccountPurpose = AccountAuthPurpose | 'revoke';
 
 export interface AccountIdentity {

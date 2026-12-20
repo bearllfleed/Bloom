@@ -60,7 +60,6 @@ export function Chip({
         disabled={disabled && !onDisabledPress}
         onPress={() => {
           if (disabled) {
-            haptics.warning();
             onDisabledPress?.();
             return;
           }
@@ -71,8 +70,9 @@ export function Chip({
           styles.chip,
           square && styles.square,
           {
-            backgroundColor: selected ? colors.accentSoft : colors.card,
+            backgroundColor: selected ? colors.accentSoft : colors.weak,
             borderColor: selected ? colors.accent : colors.hairline,
+            borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
             opacity: disabled ? 0.45 : 1,
           },
         ]}
@@ -88,12 +88,11 @@ export function Chip({
 const styles = StyleSheet.create({
   chip: {
     height: HEIGHT,
-    borderRadius: HEIGHT / 2,
+    borderRadius: 10,
     paddingHorizontal: 14,
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  square: { width: HEIGHT, paddingHorizontal: 0 },
+  square: { width: HEIGHT, borderRadius: HEIGHT / 2, paddingHorizontal: 0 },
   selected: { fontWeight: '600' },
 });

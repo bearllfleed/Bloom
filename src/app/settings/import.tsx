@@ -1,23 +1,24 @@
 /**
- * 导入预览：确认后替换本机数据。失败时现有数据不变，可以导出诊断日志。
+ * 导入预览（手绘水彩手账版）：确认后替换本机数据。失败时现有数据不变，可以导出诊断日志。
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { resolveAccountConfig } from '@/services/dazi/accountConfig';
 import { backupCopy } from '@/copy/phase2';
 import { shareDiagnostics } from '@/platform/diagnostics';
+import { feedback } from '@/platform/feedback';
 import { backupErrorText, backupService, stagedBackup, type BackupError } from '@/services/backupService';
+import { resolveAccountConfig } from '@/services/dazi/accountConfig';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
+import { SketchBox, SketchButton, SketchUnderline } from '@/ui/windowJournal/SketchPrimitives';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 type Phase = 'preview' | 'restoring' | 'done' | 'failed';
 
@@ -39,6 +40,7 @@ export default function ImportScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const [parsed] = useState(() => stagedBackup());
+  const [local] = useState(() => (parsed ? backupService.localCounts() : null));
   const [phase, setPhase] = useState<Phase>(parsed ? 'preview' : 'failed');
   const [failureError, setFailureError] = useState<BackupError | null>(parsed ? null : 'corrupt');
   const [message, setMessage] = useState(parsed ? '' : backupErrorText('corrupt'));
@@ -49,6 +51,7 @@ export default function ImportScreen() {
     const result = backupService.restore(parsed.payload, parsed.media);
     if (result.ok) {
       setFailureError(null);
+      feedback.mutateSuccess();
       setPhase('done');
     } else {
       setFailureError(result.error);
@@ -88,22 +91,34 @@ export default function ImportScreen() {
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar title={backupCopy.importTitle} onBack={phase === 'restoring' ? undefined : () => router.back()} />
       <DotPaper>
-        <View style={styles.content}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           {phase === 'preview' && parsed ? (
             <>
-              <StickerCard>
+              <SketchBox radius={16} seed={180} style={styles.card}>
                 <AppText variant="title3">{parsed.preview.exportedAt || '备份文件'}</AppText>
                 <AppText variant="callout" tone="secondary">
                   {backupCopy.from(parsed.preview.platform)}
                 </AppText>
-                <AppText variant="body">{backupCopy.counts(parsed.preview.projects, parsed.preview.checkins)}</AppText>
-                <AppText variant="caption" tone="secondary">
-                  {backupCopy.moods(parsed.preview.moods, parsed.preview.photos)}
-                </AppText>
-                <AppText variant="caption" tone="secondary">
-                  {`徽章 ${parsed.preview.achievements} 枚`}
-                </AppText>
-              </StickerCard>
+                <View style={styles.tableHead}>
+                  {['内容', '本机', '文件'].map((label) => (
+                    <AppText key={label} variant="callout" tone="secondary" style={[styles.flex, styles.bold]}>
+                      {label}
+                    </AppText>
+                  ))}
+                </View>
+                {(['projects', 'checkins', 'moods', 'photos', 'achievements'] as const).map((k, i) => (
+                  <View key={k}>
+                    <SketchUnderline dashed seed={181 + i} strokeWidth={1} />
+                    <View style={styles.tableRow}>
+                      <AppText style={styles.flex}>{['项目', '记录', '心情', '照片', '成就'][i]}</AppText>
+                      <AppText style={styles.flex}>{local?.[k] ?? '—'}</AppText>
+                      <AppText tone="link" style={styles.flex}>
+                        {parsed.preview[k]}
+                      </AppText>
+                    </View>
+                  </View>
+                ))}
+              </SketchBox>
               <AppText variant="callout" tone="secondary" align="center">
                 {backupCopy.replaceHint}
               </AppText>
@@ -113,19 +128,19 @@ export default function ImportScreen() {
               <AppText variant="caption" tone="muted" align="center">
                 备份不含健康快照。恢复后如需继续使用，请重新连接 Apple 健康。
               </AppText>
-              <CandyButton label={backupCopy.replace} onPress={restore} />
+              <SketchButton label={backupCopy.replace} onPress={restore} />
               <CandyButton label={backupCopy.cancel} variant="text" onPress={() => router.back()} />
             </>
           ) : null}
           {phase === 'restoring' ? (
             <View style={styles.center}>
-              <Duoduo size={120} mood="expectant" pose="seed" />
+              <SpotIllustration spot="folder" size={120} />
               <AppText variant="title3">{backupCopy.restoring}</AppText>
             </View>
           ) : null}
           {phase === 'done' ? (
             <View style={styles.center}>
-              <Duoduo size={140} mood="cheer" pose="wave" />
+              <SpotIllustration spot="folder" size={140} />
               <AppText variant="title3" align="center">
                 {backupCopy.welcome}
               </AppText>
@@ -136,24 +151,30 @@ export default function ImportScreen() {
                   onPress={() => router.replace('/dazi/account')}
                 />
               ) : null}
-              <CandyButton label={backupCopy.goSee} onPress={() => router.replace('/')} />
+              <View style={styles.fullWidth}>
+                <SketchButton label={backupCopy.goSee} onPress={() => router.replace('/')} />
+              </View>
             </View>
           ) : null}
           {phase === 'failed' ? (
             <View style={styles.center}>
-              <Duoduo size={120} mood="puzzled" />
+              <SpotIllustration spot="folder" size={120} />
               <AppText variant="title3" align="center">
                 {failureTitleFor(failureError)}
               </AppText>
               <AppText variant="caption" tone="muted" align="center">
                 {message}
               </AppText>
-              {canRetryRecover ? <CandyButton label={backupCopy.retryRecover} onPress={retryRecover} /> : null}
+              {canRetryRecover ? (
+                <View style={styles.fullWidth}>
+                  <SketchButton label={backupCopy.retryRecover} onPress={retryRecover} />
+                </View>
+              ) : null}
               <CandyButton label={backupCopy.logs} variant="secondary" onPress={() => void shareDiagnostics()} />
               <CandyButton label={backupCopy.ok} variant="text" onPress={() => router.back()} />
             </View>
           ) : null}
-        </View>
+        </ScrollView>
       </DotPaper>
     </View>
   );
@@ -161,6 +182,12 @@ export default function ImportScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: inset.page, gap: space.md, paddingTop: space.lg },
+  flex: { flex: 1 },
+  fullWidth: { alignSelf: 'stretch' },
+  content: { padding: inset.page, gap: space.md, paddingTop: space.lg, paddingBottom: space.giant },
+  card: { padding: 16, gap: 6 },
+  tableHead: { flexDirection: 'row', marginTop: 10, paddingBottom: 4 },
+  tableRow: { flexDirection: 'row', paddingVertical: 8 },
+  bold: { fontWeight: '600' },
   center: { alignItems: 'center', gap: space.md, paddingTop: space.xxl },
 });

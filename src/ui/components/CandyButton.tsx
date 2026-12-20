@@ -1,12 +1,11 @@
 /**
- * 主/次操作按钮：现代扁平胶囊按钮，按压轻缩 0.98；加载态使用系统 ActivityIndicator。
+ * 主/次操作按钮：窗边日记统一圆角矩形按钮（大 14 / 中 12 / 小 10），平坦温润材质、无厚边无光泽。
  * 保留 CandyButton 导出名以兼容现有页面引用。
  */
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { playSound } from '@/platform/sound';
 import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import type { TypeVariant } from '@/ui/tokens';
@@ -17,7 +16,8 @@ export type CandyButtonVariant = 'primary' | 'secondary' | 'text' | 'danger';
 export type CandyButtonSize = 'lg' | 'md' | 'sm';
 
 const HEIGHTS: Record<CandyButtonSize, number> = { lg: 50, md: 44, sm: 36 };
-const LABEL_VARIANT: Record<CandyButtonSize, TypeVariant> = { lg: 'title3', md: 'title3', sm: 'callout' };
+const RADII: Record<CandyButtonSize, number> = { lg: 14, md: 12, sm: 10 };
+const LABEL_VARIANT: Record<CandyButtonSize, TypeVariant> = { lg: 'title3', md: 'callout', sm: 'caption' };
 
 export interface CandyButtonProps {
   label: string;
@@ -41,34 +41,35 @@ export function CandyButton({
   size = 'lg',
   disabled = false,
   loading = false,
-  sound = true,
+  sound: _sound = false,
   icon,
   style,
   accessibilityLabel,
   accessibilityHint,
 }: CandyButtonProps) {
-  const { colors, surfaces } = useTheme();
+  const { colors, scheme } = useTheme();
   const height = HEIGHTS[size];
-  const radius = height / 2;
+  const radius = RADII[size];
   const pressed = useSharedValue(0);
   const reduced = useMotionReduced();
   const inactive = disabled || loading;
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: reduced || variant !== 'primary' ? 0 : pressed.value * 1.5 },
-      { scale: reduced ? 1 : 1 - pressed.value * 0.02 },
-    ],
-    opacity: 1 - pressed.value * 0.12,
+    transform: [{ scale: reduced ? 1 : 1 - pressed.value * 0.018 }],
+    opacity: (disabled && variant !== 'text' ? 0.62 : 1) * (1 - pressed.value * 0.14),
   }));
 
   const palette = {
     primary: { face: colors.primary, border: 'transparent', text: colors.onPrimary },
-    secondary: { face: colors.card, border: colors.secondaryEdge, text: colors.text },
-    danger: { face: colors.card, border: colors.secondaryEdge, text: colors.dangerText },
+    secondary: { face: colors.sunken, border: 'transparent', text: colors.text },
+    danger: {
+      face: scheme === 'dark' ? '#C95448' : '#C24332',
+      border: 'transparent',
+      text: '#FFFDF7',
+    },
     text: { face: 'transparent', border: 'transparent', text: colors.link },
   }[variant];
-  const face = disabled && variant !== 'text' ? colors.weak : palette.face;
+  const face = disabled && variant !== 'text' ? colors.sunken : palette.face;
   const borderColor = disabled ? 'transparent' : palette.border;
   const textColor = disabled ? colors.textMuted : palette.text;
 
@@ -81,7 +82,6 @@ export function CandyButton({
       disabled={inactive}
       onPress={() => {
         if (inactive || !onPress) return;
-        if (sound && variant === 'primary') void playSound('primary');
         onPress();
       }}
       onPressIn={() => {
@@ -96,13 +96,13 @@ export function CandyButton({
       <Animated.View
         style={[
           styles.face,
-          !disabled && variant === 'primary' && { backgroundImage: surfaces.highlight, boxShadow: surfaces.action },
           {
             height,
             borderRadius: radius,
+            paddingHorizontal: size === 'sm' ? 14 : 18,
             backgroundColor: face,
             borderColor,
-            borderWidth: variant === 'secondary' || variant === 'danger' ? StyleSheet.hairlineWidth : 0,
+            borderWidth: borderColor !== 'transparent' ? StyleSheet.hairlineWidth : 0,
           },
           animatedStyle,
         ]}
@@ -112,7 +112,7 @@ export function CandyButton({
         ) : (
           <>
             {icon}
-            <AppText variant={LABEL_VARIANT[size]} color={textColor} numberOfLines={1}>
+            <AppText variant={LABEL_VARIANT[size]} color={textColor} numberOfLines={1} style={styles.label}>
               {label}
             </AppText>
           </>
@@ -123,5 +123,6 @@ export function CandyButton({
 }
 
 const styles = StyleSheet.create({
-  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
+  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  label: { fontWeight: '600' },
 });

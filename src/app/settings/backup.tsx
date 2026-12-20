@@ -1,5 +1,5 @@
 /**
- * 备份与恢复：导出 .bloom、从文件恢复、表格、自动快照、备份提醒。
+ * 备份与恢复（手绘水彩手账版）：导出 .bloom、从文件恢复、表格、自动快照、备份提醒。
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -15,12 +15,17 @@ import { usePrefs, type BackupEvery } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { ListRow } from '@/ui/components/ListRow';
-import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
+import {
+  SketchBox,
+  SketchButton,
+  SketchRow,
+  SketchUnderline,
+  useSketchPalette,
+} from '@/ui/windowJournal/SketchPrimitives';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 const INTERVALS: { value: BackupEvery; label: string }[] = [
   { value: 7, label: backupCopy.every7 },
@@ -44,6 +49,7 @@ export default function BackupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const sketch = useSketchPalette();
   const every = usePrefs((s) => s.backupEveryDays);
   const update = usePrefs((s) => s.update);
   const status = useLiveQuery(() => backupService.status(), [every], ['backup', 'clock']);
@@ -74,9 +80,17 @@ export default function BackupScreen() {
     if (!packed) return;
     try {
       await files.share(packed.uri, 'application/zip', backupCopy.share);
-      backupService.markExported();
-      setPacked(null);
-      overlay.toast(backupCopy.saved);
+      const saved = await overlay.confirm({
+        title: '已保存到其他位置了吗？',
+        message: '只有保存到文件或其他设备后，才能用这份备份恢复数据。',
+        confirmLabel: '已保存',
+        cancelLabel: '还没有',
+      });
+      if (saved) {
+        backupService.markExported();
+        setPacked(null);
+        overlay.toast(backupCopy.saved);
+      }
     } catch {
       overlay.toast(backupErrorText('space'));
     }
@@ -108,10 +122,10 @@ export default function BackupScreen() {
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar title={backupCopy.title} onBack={() => router.back()} />
       <DotPaper>
-        <ScrollView contentContainerStyle={styles.content}>
-          <StickerCard>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <SketchBox radius={16} seed={160} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.heroCard}>
             <View style={styles.hero}>
-              <Duoduo size={96} mood="happy" pose="seed" />
+              <SpotIllustration spot="folder" size={92} />
               <AppText variant="title3" align="center">
                 {backupCopy.headline}
               </AppText>
@@ -122,29 +136,32 @@ export default function BackupScreen() {
                 {status.daysAgo === null ? backupCopy.never : backupCopy.last(status.label)}
               </AppText>
             </View>
-          </StickerCard>
+          </SketchBox>
 
           {pendingRecovery ? (
-            <StickerCard>
+            <SketchBox radius={16} seed={161} style={styles.card}>
               <AppText variant="callout" tone="warning">
                 {backupCopy.pendingRecoveryBanner}
               </AppText>
               <CandyButton label={backupCopy.retryRecover} variant="secondary" onPress={retryPendingRecovery} />
-            </StickerCard>
+            </SketchBox>
           ) : null}
 
           {packed ? (
-            <StickerCard>
+            <SketchBox radius={16} seed={162} style={styles.card}>
               <AppText variant="title3">{packed.name}</AppText>
               <AppText variant="caption" tone="secondary">
                 {formatSize(packed.size)} · {backupCopy.counts(packed.projects, packed.checkins)}
               </AppText>
-              <CandyButton label={backupCopy.save} onPress={() => void finish()} />
-              <CandyButton label={backupCopy.share} variant="secondary" onPress={() => void finish()} />
-            </StickerCard>
+              <AppText variant="callout" tone="secondary">
+                备份文件已生成
+              </AppText>
+              <SketchButton label="保存或分享文件" onPress={() => void finish()} />
+              <CandyButton label="取消" variant="text" onPress={() => setPacked(null)} />
+            </SketchBox>
           ) : (
             <>
-              <CandyButton label={busy ? backupCopy.packing : backupCopy.export} onPress={exportFile} loading={busy} />
+              <SketchButton label={busy ? backupCopy.packing : backupCopy.export} onPress={exportFile} loading={busy} />
               <CandyButton
                 label={backupCopy.restore}
                 variant="secondary"
@@ -153,40 +170,49 @@ export default function BackupScreen() {
             </>
           )}
 
-          <StickerCard padding={0}>
-            <ListRow icon="export" label={backupCopy.csv} onPress={() => void backupService.exportCsv()} />
-            <ListRow
+          <SketchBox radius={16} seed={163} style={styles.listCard}>
+            <SketchRow seed={164} icon="export" label={backupCopy.csv} onPress={() => void backupService.exportCsv()} />
+            <SketchRow
+              seed={165}
               icon="file"
               label={backupCopy.snapshots}
               value={`${snapshots.length} 份`}
               onPress={() => setShowSnapshots((value) => !value)}
               showDivider
             />
-            <ListRow
+            <SketchRow
+              seed={166}
               icon="bell"
               label={backupCopy.reminder}
               value={intervalLabel}
               onPress={() => cycleInterval(every, update)}
               showDivider
             />
-          </StickerCard>
+          </SketchBox>
           {showSnapshots ? (
             snapshots.length === 0 ? (
               <AppText variant="caption" tone="muted">
                 {backupCopy.snapshotEmpty}
               </AppText>
             ) : (
-              snapshots.map((item) => (
-                <Pressable key={item.file.uri} onPress={() => openParsed(item.file.uri)} style={styles.snapshot}>
-                  <AppText variant="callout" numberOfLines={1}>
-                    {item.file.name.replace('.bloom', '')}
-                  </AppText>
-                  <AppText variant="caption" tone="secondary">
-                    {item.kind === 'preimport' ? backupCopy.preimport : backupCopy.weekly} ·{' '}
-                    {formatSize(item.file.size)}
-                  </AppText>
-                </Pressable>
-              ))
+              <SketchBox radius={16} seed={167} style={styles.listCard}>
+                {snapshots.map((item, idx) => (
+                  <View key={item.file.uri}>
+                    {idx > 0 ? (
+                      <SketchUnderline dashed seed={170 + idx} strokeWidth={1} style={styles.divider} />
+                    ) : null}
+                    <Pressable onPress={() => openParsed(item.file.uri)} style={styles.snapshot}>
+                      <AppText variant="callout" numberOfLines={1}>
+                        {item.file.name.replace('.bloom', '')}
+                      </AppText>
+                      <AppText variant="caption" tone="secondary">
+                        {item.kind === 'preimport' ? backupCopy.preimport : backupCopy.weekly} ·{' '}
+                        {formatSize(item.file.size)}
+                      </AppText>
+                    </Pressable>
+                  </View>
+                ))}
+              </SketchBox>
             )
           ) : null}
         </ScrollView>
@@ -198,6 +224,10 @@ export default function BackupScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: inset.page, gap: space.md, paddingBottom: space.giant },
+  heroCard: { padding: 18 },
+  card: { padding: 16, gap: space.sm },
+  listCard: { paddingVertical: 4 },
   hero: { alignItems: 'center', gap: space.sm },
-  snapshot: { paddingVertical: 8, gap: 2 },
+  divider: { marginHorizontal: 14 },
+  snapshot: { paddingHorizontal: 14, paddingVertical: 11, gap: 2 },
 });

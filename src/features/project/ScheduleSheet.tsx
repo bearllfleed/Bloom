@@ -1,5 +1,5 @@
 /**
- * 开始和时长面板（第 1 期 1-3b）：从哪天开始 + 坚持多久 + 预览句。
+ * 开始和时长面板（手绘水彩手账版）：从哪天开始 + 坚持多久 + 暖纸预览句。
  * - 开始日期可选过去任意日期（补录），未来最多 1 年；编辑时不能晚于最早一条记录；
  * - 截止日期必须 ≥ 今天且 ≥ 开始日期；按所选开始日期算出的截止日期已过去的时长芯片置灰。
  */
@@ -16,14 +16,20 @@ import {
 } from '@/domain/project';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { formCopy, scheduleCopy } from '@/copy/project';
+import { haptics } from '@/platform/haptics';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { CandyButton } from '@/ui/components/CandyButton';
-import { Chip } from '@/ui/components/Chip';
 import { MonthPicker } from '@/ui/components/MonthPicker';
 import { SheetTitle } from '@/ui/components/SheetTitle';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius, space } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
+import {
+  SketchBox,
+  SketchButton,
+  SketchChip,
+  SketchUnderline,
+  useSketchPalette,
+} from '@/ui/windowJournal/SketchPrimitives';
 
 type StartChoice = 'today' | 'tomorrow' | 'nextMonday' | 'pick';
 
@@ -57,6 +63,7 @@ function startChoiceOf(start: LocalDate, today: LocalDate): StartChoice {
 
 export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, onDone }: ScheduleSheetProps) {
   const { colors } = useTheme();
+  const sketch = useSketchPalette();
   const { height } = useWindowDimensions();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [start, setStart] = useState(value.startDate);
@@ -80,9 +87,9 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
       );
       return;
     }
+    haptics.selection();
     setStartChoice(choice);
     if (date) setStart(date);
-    // 换了开始日期后，原来的预设已过去就退回一直坚持
     if (date && preset !== 'custom' && !isPresetAvailable(preset, date, today)) setPreset('forever');
   };
 
@@ -95,14 +102,20 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
 
   return (
     <View style={{ maxHeight: height * 0.82 }}>
-      <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.body}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        ref={scroll}
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+      >
         <SheetTitle title={scheduleCopy.startTitle} />
         <View style={styles.chips}>
           {startChips.map((c) => (
-            <Chip
+            <SketchChip
               key={c.id}
+              size="md"
               label={c.label}
-              selected={startChoice === c.id}
+              active={startChoice === c.id}
               disabled={c.date !== undefined && c.date > maxStart}
               onPress={() => chooseStart(c.id, c.date)}
               onDisabledPress={() => chooseStart(c.id, c.date)}
@@ -121,27 +134,42 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
         ) : null}
 
         <View
-          style={[styles.divider, { backgroundColor: colors.hairline }]}
+          style={styles.dividerWrap}
           onLayout={(e) => {
             if (focus === 'duration') scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
           }}
-        />
+        >
+          <SketchUnderline dashed seed={65} strokeWidth={1} />
+        </View>
+
         <SheetTitle title={scheduleCopy.durationTitle} />
         <View style={styles.chips}>
           {DURATION_PRESETS.map((p) => {
             const available = isPresetAvailable(p.id, start, today);
             return (
-              <Chip
+              <SketchChip
                 key={p.id}
+                size="md"
                 label={p.label}
-                selected={preset === p.id}
+                active={preset === p.id}
                 disabled={!available}
-                onPress={() => setPreset(p.id)}
+                onPress={() => {
+                  haptics.selection();
+                  setPreset(p.id);
+                }}
                 onDisabledPress={() => overlay.toast(scheduleCopy.passed)}
               />
             );
           })}
-          <Chip label={scheduleCopy.pickEnd} selected={preset === 'custom'} onPress={() => setPreset('custom')} />
+          <SketchChip
+            size="md"
+            label={scheduleCopy.pickEnd}
+            active={preset === 'custom'}
+            onPress={() => {
+              haptics.selection();
+              setPreset('custom');
+            }}
+          />
         </View>
         {preset === 'custom' ? (
           <MonthPicker
@@ -154,13 +182,13 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
           />
         ) : null}
 
-        <View style={[styles.preview, { backgroundColor: colors.accentSofter }]}>
-          <AppText variant="title3" tone="link" align="center">
+        <SketchBox radius={16} seed={66} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.preview}>
+          <AppText variant="title3" color={colors.primary} align="center">
             {describeDuration(start, end)}
           </AppText>
-        </View>
+        </SketchBox>
       </ScrollView>
-      <CandyButton
+      <SketchButton
         label={scheduleCopy.done}
         disabled={!valid}
         onPress={() => onDone({ startDate: start, endDate: end, durationPreset: preset })}
@@ -174,7 +202,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   body: { gap: space.md, paddingBottom: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: space.sm },
-  preview: { borderRadius: radius.card, padding: space.lg },
+  dividerWrap: { marginVertical: space.xs },
+  preview: { paddingHorizontal: 16, paddingVertical: 15 },
   done: { marginTop: space.sm },
 });

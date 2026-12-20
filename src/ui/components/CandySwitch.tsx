@@ -16,12 +16,19 @@ const PAD = (H - KNOB) / 2;
 
 export interface CandySwitchProps {
   value: boolean;
+  tactile?: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
   accessibilityLabel: string;
 }
 
-export function CandySwitch({ value, onValueChange, disabled = false, accessibilityLabel }: CandySwitchProps) {
+export function CandySwitch({
+  value,
+  onValueChange,
+  disabled = false,
+  accessibilityLabel,
+  tactile = true,
+}: CandySwitchProps) {
   const { colors, surfaces } = useTheme();
   const on = useSharedValue(value ? 1 : 0);
 
@@ -44,7 +51,7 @@ export function CandySwitch({ value, onValueChange, disabled = false, accessibil
       disabled={disabled}
       hitSlop={6}
       onPress={() => {
-        haptics.selection();
+        if (tactile) haptics.selection();
         onValueChange(!value);
       }}
       style={{ opacity: disabled ? 0.4 : 1 }}

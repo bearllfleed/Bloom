@@ -1,14 +1,21 @@
 import type { ProjectEntity } from '@/domain/types';
 import { useCelebration } from '@/features/today/celebration';
-import { checkInWithFeedback, editLatestNote, undoDayCheckIns, undoLatestCheckIn } from '@/features/today/checkInFlow';
+import { checkInWithFeedback, undoDayCheckIns, undoLatestCheckIn } from '@/features/today/checkInFlow';
 import { openNoteSheet } from '@/features/today/NoteSheet';
-import { playSound } from '@/platform/sound';
+import { feedback } from '@/platform/feedback';
 import { checkinService } from '@/services/checkinService';
 import { getDayOverview } from '@/services/queries';
 import { overlay, useOverlayStore } from '@/stores/overlayQueue';
 
-jest.mock('@/platform/haptics', () => ({ haptics: {} }));
-jest.mock('@/platform/sound', () => ({ playSound: jest.fn() }));
+jest.mock('@/platform/clock', () => ({ clock: { today: () => '2026-12-12', now: () => 1765500000000 } }));
+jest.mock('@/platform/feedback', () => ({
+  feedback: {
+    checkIn: jest.fn(),
+    undo: jest.fn(),
+    mutateSuccess: jest.fn(),
+    error: jest.fn(),
+  },
+}));
 jest.mock('@/features/today/NoteSheet', () => ({ openNoteSheet: jest.fn() }));
 jest.mock('react-native', () => ({ Keyboard: { dismiss: jest.fn() } }));
 jest.mock('@/services/queries', () => ({ getDayOverview: jest.fn() }));
@@ -20,6 +27,7 @@ jest.mock('@/services/checkinService', () => ({
     undoLatest: jest.fn(),
     undoDay: jest.fn(),
     restoreDay: jest.fn(),
+    restoreRecord: jest.fn(),
   },
 }));
 
@@ -27,7 +35,7 @@ const date = '2026-12-12';
 const project = { id: 'p1', name: '早睡', unit: '次', noteEnabled: false } as ProjectEntity;
 const result = { ok: true, checkinId: 'c1', countAfter: 1, target: 1, completing: true, perfect: 'today' } as const;
 
-describe('打卡反馈', () => {
+describe('打卡统一反馈流程', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.resetAllMocks();
@@ -45,59 +53,61 @@ describe('打卡反馈', () => {
     jest.useRealTimers();
   });
 
-  it('仅成功写入的打卡播放一次音效，重复点击和写入失败不播放', () => {
+  it('仅成功写入的打卡走统一反馈，防抖静默，写入失败给错误反馈', () => {
     checkInWithFeedback(project, date);
     jest.mocked(checkinService.checkIn).mockReturnValueOnce({ ok: false, reason: 'tooFast' });
     checkInWithFeedback(project, date);
     jest.mocked(checkinService.checkIn).mockReturnValueOnce({ ok: false, reason: 'writeFailed' });
     checkInWithFeedback(project, date);
-    expect(playSound).toHaveBeenCalledTimes(1);
-    expect(playSound).toHaveBeenCalledWith('checkIn');
+    expect(feedback.checkIn).toHaveBeenCalledTimes(1);
+    expect(feedback.checkIn).toHaveBeenCalledWith({
+      projectId: 'p1',
+      date,
+      today: '2026-12-12',
+      completing: true,
+      perfect: 'today',
+    });
+    expect(feedback.error).toHaveBeenCalledTimes(1);
   });
 
-  it('撤销条和菜单都只在成功撤销后播放短音', () => {
-    const record = checkinService.getRecord(result.checkinId);
-    jest.mocked(checkinService.undo).mockReturnValueOnce(record).mockReturnValue(null);
+  it('撤销条防重复点击且仅成功撤销触发 undo 反馈，带备注撤销给 5 秒恢复', () => {
+    const record = checkinService.getRecord(result.checkinId)!;
+    const notedRecord = { ...record, note: '22:30 入睡' };
+    jest.mocked(checkinService.undo).mockReturnValueOnce(notedRecord).mockReturnValue(null);
     jest.mocked(checkinService.undoLatest).mockReturnValueOnce(record).mockReturnValue(null);
     checkInWithFeedback(project, date);
     const undo = useOverlayStore.getState().toast?.onAction;
     undo?.();
     undo?.();
+    expect(checkinService.undo).toHaveBeenCalledTimes(1);
+    expect(useOverlayStore.getState().toast).toMatchObject({ actionLabel: '恢复', durationMs: 5000 });
+    useOverlayStore.getState().toast?.onAction?.();
+    expect(checkinService.restoreRecord).toHaveBeenCalledWith(notedRecord);
+
     undoLatestCheckIn(project.id, date);
     undoLatestCheckIn(project.id, date);
-    expect(jest.mocked(playSound).mock.calls.flat()).toEqual(['checkIn', 'undo', 'undo']);
+    expect(feedback.undo).toHaveBeenCalledTimes(2);
   });
 
-  it('撤销全部仅发出一次撤销音，五秒内可恢复整组记录', () => {
+  it('撤销全部仅触发一次 undo 反馈，五秒内可恢复整组记录', () => {
     const record = checkinService.getRecord('c1')!;
     const records = [record, { ...record, id: 'c2', note: '两杯' }];
     jest.mocked(checkinService.undoDay).mockReturnValue(records);
     jest.mocked(checkinService.restoreDay).mockReturnValue(true);
     undoDayCheckIns(project, date);
     expect(checkinService.undoDay).toHaveBeenCalledWith(project.id, date);
-    expect(playSound).toHaveBeenCalledTimes(1);
-    expect(playSound).toHaveBeenCalledWith('undo');
+    expect(feedback.undo).toHaveBeenCalledTimes(1);
     const toast = useOverlayStore.getState().toast;
     expect(toast).toMatchObject({ durationMs: 5000, actionLabel: '恢复' });
     toast?.onAction?.();
     expect(checkinService.restoreDay).toHaveBeenCalledWith(records);
   });
 
-  it.each([true, false])('成绩面板等待撤销选项关闭后再判断记录是否保留：%s', (keep) => {
+  it('打卡完成不再自动弹出成绩面板，且直接正常安排全勤庆祝', () => {
     checkInWithFeedback({ ...project, noteEnabled: true }, date);
-    const close = overlay.openSheet(() => null);
-    jest.advanceTimersByTime(800);
-    expect(openNoteSheet).not.toHaveBeenCalled();
-    if (!keep) jest.mocked(checkinService.getRecord).mockReturnValue(null);
-    close();
-    expect(openNoteSheet).toHaveBeenCalledTimes(keep ? 1 : 0);
-  });
-
-  it('关掉记录成绩后，打卡完成和手动编辑都不弹出成绩面板', () => {
-    checkInWithFeedback(project, date);
     jest.runAllTimers();
-    editLatestNote(project, date);
     expect(openNoteSheet).not.toHaveBeenCalled();
+    expect(useCelebration.getState()).toMatchObject({ fullToken: 1, popDate: null });
   });
 
   it('仅当天首次全勤触发微光，日历反馈结束后不再重播', () => {
@@ -115,20 +125,21 @@ describe('打卡反馈', () => {
     expect(useCelebration.getState()).toMatchObject({ fullToken: 1, popToken: 2 });
   });
 
-  it.each([true, false])('撤销后不弹成绩面板也不庆祝，成绩开关 %s', (noteEnabled) => {
-    checkInWithFeedback({ ...project, noteEnabled }, date);
+  it('撤销后不触发全勤庆祝', () => {
+    checkInWithFeedback(project, date);
     jest.mocked(checkinService.getRecord).mockReturnValue(null);
     jest.runAllTimers();
     expect(openNoteSheet).not.toHaveBeenCalled();
     expect(useCelebration.getState().popToken).toBe(0);
   });
 
-  it('成绩面板关闭时重新判断当天是否仍然全勤', () => {
-    checkInWithFeedback({ ...project, noteEnabled: true }, date);
-    jest.advanceTimersByTime(920);
+  it('其他底部面板关闭后再判断当天是否仍然全勤', () => {
+    checkInWithFeedback(project, date);
+    const close = overlay.openSheet(() => null);
+    jest.advanceTimersByTime(800);
     expect(useCelebration.getState().popToken).toBe(0);
     jest.mocked(getDayOverview).mockReturnValue({ planned: 2, completed: 1, required: 2, isPerfect: false, level: 2 });
-    jest.mocked(openNoteSheet).mock.calls[0][0].onClosed?.();
+    close();
     expect(useCelebration.getState().popToken).toBe(0);
   });
 });

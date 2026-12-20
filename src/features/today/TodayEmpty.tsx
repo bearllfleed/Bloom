@@ -1,60 +1,161 @@
 /**
- * 今日页的空状态（第 1 期 1-2"状态"）：没有项目 / 休息日 / 早于所有项目。
- * 没有项目时附 4 个模板芯片，点一下进入预填好的创建页。
+ * 今日页空状态（docs/window-journal/interaction.md 3.1）：
+ * - 首次无项目：「今天想做点什么？」+ 喝水、阅读、散步、早睡 四个手绘物件入口 + 自定义；
+ * - 休息日：「今天没有安排」+ 「查看计划」。
  */
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EMPTY_STATE_TEMPLATE_IDS, templateById } from '@/copy/templates';
 import { todayCopy } from '@/copy/today';
 import type { DayEmptyReason } from '@/services/queries';
-import { Chip } from '@/ui/components/Chip';
-import { EmptyState } from '@/ui/components/EmptyState';
+import { AppText } from '@/ui/components/AppText';
+import { CandyButton } from '@/ui/components/CandyButton';
+import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space } from '@/ui/tokens';
+import { JournalIcon } from '@/ui/windowJournal/NavIcons';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason, null>; isToday: boolean }) {
   const router = useRouter();
+  const { colors } = useTheme();
+
   if (reason === 'noProjects') {
     return (
-      <View>
-        <EmptyState
-          message={todayCopy.emptyNoProjects}
-          mood="expectant"
-          pose="seed"
-          actionLabel={todayCopy.emptyNoProjectsAction}
-          onAction={() => router.push('/project/new')}
-        />
-        <View style={styles.chips}>
+      <View style={styles.root}>
+        <AppText variant="title2" style={styles.heading}>
+          今天想做点什么？
+        </AppText>
+        <View style={styles.list}>
           {EMPTY_STATE_TEMPLATE_IDS.map((id) => {
             const template = templateById(id);
             if (!template) return null;
             return (
-              <Chip
+              <Pressable
                 key={id}
-                label={template.name}
+                accessibilityRole="button"
+                accessibilityLabel={`${template.name}，${template.summary}`}
                 onPress={() => router.push({ pathname: '/project/new', params: { template: id } })}
-              />
+                style={({ pressed }) => [
+                  styles.templateRow,
+                  { borderBottomColor: colors.hairline },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <SpotIllustration iconId={template.iconId} name={template.name} size={46} />
+                <View style={styles.templateText}>
+                  <AppText variant="title3">{template.name}</AppText>
+                  <AppText variant="caption" tone="secondary">
+                    {template.summary}
+                  </AppText>
+                </View>
+                <View style={[styles.startPill, { backgroundColor: colors.accentSoft }]}>
+                  <AppText variant="caption" color={colors.primary} style={styles.startPillText}>
+                    试试
+                  </AppText>
+                </View>
+              </Pressable>
             );
           })}
+        </View>
+        <View style={styles.customWrap}>
+          <CandyButton
+            label="自定义一件小事"
+            variant="secondary"
+            size="md"
+            onPress={() => router.push('/project/new')}
+          />
         </View>
       </View>
     );
   }
+
   if (reason === 'restDay') {
     return (
-      <EmptyState
-        message={isToday ? todayCopy.emptyRestDay : todayCopy.emptyRestDayOther}
-        mood="sleepy"
-        pose="cloud"
-        actionLabel={todayCopy.emptyRestDayAction}
-        onAction={() => router.push('/projects')}
-        secondary
-      />
+      <View style={styles.restBox}>
+        <SpotIllustration spot="coffee" size={56} />
+        <AppText variant="title3" align="center">
+          {isToday ? '今天没有安排' : '这天没有安排'}
+        </AppText>
+        <AppText variant="caption" tone="secondary" align="center">
+          {isToday ? '好好休息一下，也可以随时调整计划' : todayCopy.emptyRestDayOther}
+        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/projects')}
+          style={[styles.planLink, { backgroundColor: colors.accentSoft }]}
+        >
+          <AppText variant="callout" color={colors.primary} style={styles.startPillText}>
+            查看计划
+          </AppText>
+          <JournalIcon name="right" size={15} color={colors.primary} />
+        </Pressable>
+      </View>
     );
   }
-  return <EmptyState message={todayCopy.emptyBeforeAll} mood="puzzled" />;
+
+  return (
+    <View style={styles.restBox}>
+      <AppText variant="callout" tone="secondary" align="center">
+        {todayCopy.emptyBeforeAll}
+      </AppText>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: space.sm, marginTop: -space.lg },
+  root: {
+    paddingTop: space.md,
+    gap: space.sm,
+  },
+  heading: {
+    marginBottom: space.xs,
+  },
+  list: {
+    width: '100%',
+  },
+  templateRow: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  templateText: {
+    flex: 1,
+    gap: 2,
+  },
+  startPill: {
+    minWidth: 64,
+    minHeight: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  startPillText: {
+    fontWeight: '600',
+  },
+  customWrap: {
+    marginTop: space.sm,
+  },
+  restBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    gap: space.sm,
+  },
+  planLink: {
+    marginTop: space.xs,
+    minHeight: 40,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pressed: {
+    opacity: 0.68,
+  },
 });

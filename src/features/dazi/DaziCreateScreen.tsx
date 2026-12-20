@@ -212,6 +212,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
               <View style={styles.section}>
                 <AppText variant="title3">1. 选择约定模式</AppText>
                 <SegmentedControl
+                  underline
                   options={[
                     { value: 'private', label: modeLabels.private },
                     { value: 'common', label: modeLabels.common },

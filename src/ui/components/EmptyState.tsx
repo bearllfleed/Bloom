@@ -4,7 +4,8 @@
  */
 import { StyleSheet, View } from 'react-native';
 
-import { Duoduo, type DuoduoMood, type DuoduoPose } from '@/ui/illustrations/Duoduo';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
+import { type DuoduoMood, type DuoduoPose } from '@/ui/illustrations/Duoduo';
 import { space } from '@/ui/tokens';
 
 import { AppText } from './AppText';
@@ -30,7 +31,10 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <View style={styles.root}>
-      <Duoduo size={140} mood={mood} pose={pose} breathing />
+      <SpotIllustration
+        size={115}
+        spot={pose === 'seed' ? 'pot' : mood === 'sleepy' ? 'moon' : mood === 'cheer' ? 'landscape' : 'diary'}
+      />
       <AppText variant="body" tone="secondary" align="center" style={styles.message}>
         {message}
       </AppText>

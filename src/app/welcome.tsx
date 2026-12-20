@@ -3,17 +3,9 @@
  * 朵朵弹入挥手，标题、说明、输入框、按钮依次淡入上移（M10）；键盘弹出时朵朵缩小让出空间。
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trustCopy } from '@/copy/common';
@@ -25,9 +17,10 @@ import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
+import { SplitText } from '@/ui/components/SplitText';
 import { TextField } from '@/ui/components/TextField';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
-import { springs, useMotionReduced } from '@/ui/motion';
+import { WindowScene } from '@/ui/windowJournal/WindowScene';
+import { useMotionReduced } from '@/ui/motion';
 import { useKeyboardHeight } from '@/ui/motion/useKeyboardHeight';
 import { inset, space } from '@/ui/tokens';
 
@@ -38,27 +31,6 @@ export default function WelcomeScreen() {
   const [nickname, setNickname] = useState('');
   const reduced = useMotionReduced();
   const keyboard = useKeyboardHeight();
-  const rise = useSharedValue(reduced ? 0 : 40);
-  const wave = useSharedValue(0);
-
-  useEffect(() => {
-    if (reduced) return;
-    rise.value = withSpring(0, springs.bouncy);
-    wave.value = withDelay(
-      300,
-      withSequence(
-        withTiming(-8, { duration: 160 }),
-        withTiming(8, { duration: 160 }),
-        withTiming(-8, { duration: 160 }),
-        withTiming(0, { duration: 160 }),
-      ),
-    );
-  }, [reduced, rise, wave]);
-
-  const duoduoStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: rise.value }, { rotate: `${wave.value}deg` }],
-  }));
-
   const enter = (index: number) => (reduced ? undefined : FadeInDown.delay(200 + index * 80).duration(240));
 
   const start = () => {
@@ -73,14 +45,10 @@ export default function WelcomeScreen() {
         <KeyboardScrollView
           contentContainerStyle={[styles.content, { paddingBottom: keyboard > 0 ? space.md : insets.bottom }]}
         >
-          <Animated.View style={duoduoStyle}>
-            <Duoduo size={keyboard > 0 ? 120 : 160} mood="happy" pose="wave" />
+          <Animated.View style={{ alignSelf: 'stretch', marginHorizontal: -(inset.page + 8) }}>
+            <WindowScene kind="today" maxHeight={keyboard ? 100 : 230} interactive={false} />
           </Animated.View>
-          <Animated.View entering={enter(0)}>
-            <AppText variant="title1" align="center">
-              {welcomeCopy.title}
-            </AppText>
-          </Animated.View>
+          <SplitText text="今天想做点什么？" variant="title1" align="center" delayMs={140} charStaggerMs={42} />
           <Animated.View entering={enter(1)}>
             <AppText variant="body" tone="secondary" align="center">
               {welcomeCopy.message}
@@ -88,6 +56,7 @@ export default function WelcomeScreen() {
           </Animated.View>
           <Animated.View entering={enter(2)} style={styles.field}>
             <TextField
+              paper
               value={nickname}
               onChangeText={setNickname}
               maxLength={meCopy.nicknameMax}

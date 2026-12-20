@@ -1,5 +1,5 @@
 /**
- * 提醒检查：权限、精确闹钟、厂商后台、晚间汇总、测试提醒、接下来的 10 条。
+ * 提醒检查（手绘水彩手账版）：权限、精确闹钟、厂商后台、晚间汇总、测试提醒、接下来的 10 条。
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -17,13 +17,13 @@ import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { CandySwitch } from '@/ui/components/CandySwitch';
+import { Collapsible } from '@/ui/components/Collapsible';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { ListRow } from '@/ui/components/ListRow';
-import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
+import { SketchBox, SketchRow, SketchUnderline, useSketchPalette } from '@/ui/windowJournal/SketchPrimitives';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 function whenLabel(date: string, time: string): string {
   const today = clock.today();
@@ -36,6 +36,7 @@ export default function ReminderCheckScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const sketch = useSketchPalette();
   const evening = usePrefs((s) => s.eveningSummary);
   const eveningTime = usePrefs((s) => s.eveningSummaryTime);
   const update = usePrefs((s) => s.update);
@@ -67,10 +68,10 @@ export default function ReminderCheckScreen() {
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar title={reminderCopy.checkTitle} onBack={() => router.back()} />
       <DotPaper>
-        <ScrollView contentContainerStyle={styles.content}>
-          <StickerCard>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <SketchBox radius={16} seed={140} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.heroCard}>
             <View style={styles.hero}>
-              <Duoduo size={72} mood={problems === 0 ? 'happy' : 'expectant'} pose="wave" />
+              <SpotIllustration spot="alarm" size={68} />
               <View style={styles.heroText}>
                 <AppText variant="title3">
                   {problems === 0 ? reminderCopy.ready : reminderCopy.problem(problems)}
@@ -80,10 +81,11 @@ export default function ReminderCheckScreen() {
                 </AppText>
               </View>
             </View>
-          </StickerCard>
+          </SketchBox>
 
-          <StickerCard padding={0}>
-            <ListRow
+          <SketchBox radius={16} seed={141} style={styles.listCard}>
+            <SketchRow
+              seed={142}
               icon={permission === 'granted' ? 'check' : 'alert'}
               label={reminderCopy.permission}
               value={permission === 'granted' ? reminderCopy.permissionOn : reminderCopy.permissionGo}
@@ -98,7 +100,8 @@ export default function ReminderCheckScreen() {
               }
             />
             {Platform.OS === 'android' && exact !== 'unsupported' ? (
-              <ListRow
+              <SketchRow
+                seed={143}
                 icon={exact === 'granted' ? 'check' : 'alert'}
                 label={reminderCopy.exact}
                 value={exact === 'granted' ? reminderCopy.exactOn : reminderCopy.permissionGo}
@@ -110,7 +113,8 @@ export default function ReminderCheckScreen() {
               />
             ) : null}
             {guide ? (
-              <ListRow
+              <SketchRow
+                seed={144}
                 icon="battery"
                 label={reminderCopy.background(guide.brand)}
                 value="去设置"
@@ -121,21 +125,23 @@ export default function ReminderCheckScreen() {
                 showDivider
               />
             ) : null}
-          </StickerCard>
-          {expanded && guide
-            ? guide.steps.map((step, index) => (
+          </SketchBox>
+          {guide ? (
+            <Collapsible open={expanded} contentStyle={{ gap: space.md }}>
+              {guide.steps.map((step, index) => (
                 <AppText key={step} variant="caption" tone="secondary">
                   {index + 1}. {step}
                 </AppText>
-              ))
-            : null}
+              ))}
+            </Collapsible>
+          ) : null}
           {Platform.OS === 'ios' ? (
             <AppText variant="caption" tone="muted">
               {reminderCopy.focusNote}
             </AppText>
           ) : null}
 
-          <StickerCard>
+          <SketchBox radius={16} seed={145} style={styles.card}>
             <View style={styles.flag}>
               <View style={styles.flex}>
                 <AppText variant="body">{reminderCopy.evening}</AppText>
@@ -152,7 +158,7 @@ export default function ReminderCheckScreen() {
                 }}
               />
             </View>
-          </StickerCard>
+          </SketchBox>
 
           <CandyButton
             label={reminderCopy.test}
@@ -164,24 +170,27 @@ export default function ReminderCheckScreen() {
           />
 
           <AppText variant="title3">{reminderCopy.upcoming}</AppText>
-          <StickerCard padding={0}>
+          <SketchBox radius={16} seed={146} style={styles.listCard}>
             {upcoming.length === 0 ? (
               <AppText variant="callout" tone="muted" style={styles.empty}>
                 {reminderCopy.noneUpcoming}
               </AppText>
             ) : (
-              upcoming.map((notice) => (
-                <Pressable key={notice.id} style={styles.notice}>
-                  <AppText variant="callout" tone="secondary" style={styles.when}>
-                    {whenLabel(notice.date, notice.time)}
-                  </AppText>
-                  <AppText variant="callout" numberOfLines={1} style={styles.flex}>
-                    {notice.title}
-                  </AppText>
-                </Pressable>
+              upcoming.map((notice, idx) => (
+                <View key={notice.id}>
+                  {idx > 0 ? <SketchUnderline dashed seed={150 + idx} strokeWidth={1} style={styles.divider} /> : null}
+                  <Pressable style={styles.notice}>
+                    <AppText variant="callout" tone="secondary" style={styles.when}>
+                      {whenLabel(notice.date, notice.time)}
+                    </AppText>
+                    <AppText variant="callout" numberOfLines={1} style={styles.flex}>
+                      {notice.title}
+                    </AppText>
+                  </Pressable>
+                </View>
               ))
             )}
-          </StickerCard>
+          </SketchBox>
           {plan.coverageShort ? (
             <AppText variant="caption" tone="warning">
               {reminderCopy.crowded}
@@ -196,11 +205,15 @@ export default function ReminderCheckScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: inset.page, gap: space.md, paddingBottom: space.giant },
+  heroCard: { padding: 16 },
+  card: { paddingHorizontal: 16, paddingVertical: 14 },
+  listCard: { paddingVertical: 4 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   heroText: { flex: 1, gap: 2 },
   flag: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   flex: { flex: 1 },
-  empty: { padding: inset.card },
-  notice: { flexDirection: 'row', gap: space.md, paddingHorizontal: inset.card, paddingVertical: 12 },
+  divider: { marginHorizontal: 14 },
+  empty: { padding: 16 },
+  notice: { flexDirection: 'row', gap: space.md, paddingHorizontal: 14, paddingVertical: 12 },
   when: { width: 108 },
 });

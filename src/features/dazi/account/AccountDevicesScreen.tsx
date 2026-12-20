@@ -147,7 +147,9 @@ export function AccountDevicesScreen() {
   };
 
   const currentDeviceId = state.overview?.currentDeviceId ?? state.identity?.deviceId;
-  const devices = state.overview?.devices ?? [];
+  const devices = [...(state.overview?.devices ?? [])].sort(
+    (a, b) => Number(b.deviceId === currentDeviceId) - Number(a.deviceId === currentDeviceId),
+  );
   const shownError = listError ?? state.error;
 
   return (

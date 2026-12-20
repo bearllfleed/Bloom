@@ -1,33 +1,38 @@
 /**
- * 提醒设置面板：最多 8 个时间，可开关、左滑删除。
+ * 提醒设置面板（手绘水彩手账版）：最多 8 个时间，可开关、左滑删除。
  * 第一次添加时先问一句，再弹出系统通知权限。
  */
-import type { ProjectOptions } from '@/domain/project/options';
-import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
-import { TextField } from '@/ui/components/TextField';
-import { SegmentedControl } from '@/ui/components/SegmentedControl';
-import { playSound } from '@/platform/sound';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { describeMonthDates, describeWeekdays } from '@/domain/project';
+import type { ProjectOptions } from '@/domain/project/options';
 import { periodTypeOf } from '@/domain/rule';
 import type { FrequencyRule } from '@/domain/types';
 import { reminderCopy } from '@/copy/phase2';
 import { clock } from '@/platform/clock';
 import { kv } from '@/platform/kv';
 import { notifications } from '@/platform/notifications';
+import { playSound } from '@/platform/sound';
 import type { ReminderDraft } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { CandyButton } from '@/ui/components/CandyButton';
 import { CandySwitch } from '@/ui/components/CandySwitch';
+import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { SheetTitle } from '@/ui/components/SheetTitle';
-import { Stepper } from '@/ui/components/Stepper';
 import { SwipeToDelete } from '@/ui/components/SwipeToDelete';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { space } from '@/ui/tokens';
+import { space, type } from '@/ui/tokens';
+import {
+  SketchBox,
+  SketchButton,
+  SketchInputBox,
+  SketchStepper,
+  SketchTabs,
+  SketchUnderline,
+  useSketchPalette,
+} from '@/ui/windowJournal/SketchPrimitives';
 
 const PRIMER_KEY = 'notificationPrimerSeen';
 const MAX = 8;
@@ -64,11 +69,13 @@ export function ReminderSheet({
   onOpenCheck: () => void;
 }) {
   const { colors } = useTheme();
+  const sketch = useSketchPalette();
   const [items, setItems] = useState(reminders);
   const [done, setDone] = useState(skipDone);
   const [period, setPeriod] = useState(skipPeriodMet);
   const [adding, setAdding] = useState<{ hour: number; minute: number } | null>(null);
   const [text, setText] = useState(options?.reminderText ?? '');
+  const [textFocused, setTextFocused] = useState(false);
   const [sound, setSound] = useState(options?.reminderSound ?? 'default');
   const [repeat, setRepeat] = useState(String(options?.repeatMinutes ?? 0));
   const periodKind = periodTypeOf(rule);
@@ -109,56 +116,67 @@ export function ReminderSheet({
   return (
     <KeyboardScrollView contentContainerStyle={styles.root}>
       <SheetTitle title={reminderCopy.title} />
-      {items.map((item) => (
-        <SwipeToDelete
-          key={item.time}
-          label="删除"
-          onDelete={() => setItems((list) => list.filter((row) => row.time !== item.time))}
-        >
-          <View style={[styles.row, { borderBottomColor: colors.hairline }]}>
-            <AppText variant="numberS">{item.time}</AppText>
-            <View style={styles.rowTail}>
-              <CandySwitch
-                value={item.enabled}
-                accessibilityLabel={item.time}
-                onValueChange={(enabled) =>
-                  setItems((list) => list.map((row) => (row.time === item.time ? { ...row, enabled } : row)))
-                }
-              />
+      {items.map((item, idx) => (
+        <View key={item.time}>
+          {idx > 0 ? <SketchUnderline dashed seed={70 + idx} strokeWidth={1} /> : null}
+          <SwipeToDelete label="删除" onDelete={() => setItems((list) => list.filter((row) => row.time !== item.time))}>
+            <View style={[styles.row, { backgroundColor: colors.card }]}>
+              <AppText variant="numberS">{item.time}</AppText>
+              <View style={styles.rowTail}>
+                <CandySwitch
+                  value={item.enabled}
+                  accessibilityLabel={item.time}
+                  onValueChange={(enabled) =>
+                    setItems((list) => list.map((row) => (row.time === item.time ? { ...row, enabled } : row)))
+                  }
+                />
+              </View>
             </View>
-          </View>
-        </SwipeToDelete>
+          </SwipeToDelete>
+        </View>
       ))}
       {items.length < MAX && !adding ? (
         <Pressable accessibilityRole="button" onPress={() => void add()} style={styles.add}>
-          <Icon name="plus" size={18} color={colors.link} />
-          <AppText variant="callout" tone="link">
+          <Icon name="plus" size={17} color={colors.primary} />
+          <AppText variant="callout" color={colors.primary} style={styles.bold}>
             {reminderCopy.add}
           </AppText>
         </Pressable>
       ) : null}
       {adding ? (
-        <View style={styles.picker}>
-          <Stepper
-            value={adding.hour}
-            min={0}
-            max={23}
-            unit={reminderCopy.hour}
-            accessibilityLabel="小时"
-            onChange={(hour) => setAdding({ ...adding, hour })}
-          />
-          <Stepper
-            value={adding.minute}
-            min={0}
-            max={59}
-            unit={reminderCopy.minute}
-            accessibilityLabel="分钟"
-            onChange={(minute) => setAdding({ ...adding, minute })}
-          />
-          <CandyButton label={reminderCopy.addThis} size="sm" onPress={confirmAdd} />
-        </View>
+        <SketchBox radius={14} seed={68} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.picker}>
+          <View style={styles.pickerRow}>
+            <AppText variant="callout" tone="secondary">
+              {reminderCopy.hour}
+            </AppText>
+            <SketchStepper
+              value={adding.hour}
+              min={0}
+              max={23}
+              unit={reminderCopy.hour}
+              accessibilityLabel="小时"
+              onChange={(hour) => setAdding({ ...adding, hour })}
+            />
+          </View>
+          <View style={styles.pickerRow}>
+            <AppText variant="callout" tone="secondary">
+              {reminderCopy.minute}
+            </AppText>
+            <SketchStepper
+              value={adding.minute}
+              min={0}
+              max={59}
+              unit={reminderCopy.minute}
+              accessibilityLabel="分钟"
+              onChange={(minute) => setAdding({ ...adding, minute })}
+            />
+          </View>
+          <SketchButton label={reminderCopy.addThis} onPress={confirmAdd} size="md" />
+        </SketchBox>
       ) : null}
-      <View style={[styles.flags, { borderTopColor: colors.hairline }]}>
+
+      <SketchUnderline dashed seed={69} strokeWidth={1} />
+      <View style={styles.flags}>
         {!(rule.measure && periodKind !== 'day') ? (
           <View style={styles.flag}>
             <AppText variant="body" style={styles.flex}>
@@ -186,9 +204,23 @@ export function ReminderSheet({
           {reminderCopy.checkTitle}
         </AppText>
       </Pressable>
-      <TextField placeholder="提醒文案（留空使用默认）" value={text} onChangeText={setText} maxLength={60} />
-      <AppText variant="caption">未完成再提醒</AppText>
-      <SegmentedControl
+      <SketchInputBox focused={textFocused} seed={71}>
+        <TextInput
+          placeholder="提醒文案（留空使用默认）"
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.accent}
+          value={text}
+          onChangeText={setText}
+          maxLength={60}
+          onFocus={() => setTextFocused(true)}
+          onBlur={() => setTextFocused(false)}
+          style={[type.callout, styles.textInput, { color: colors.text }]}
+        />
+      </SketchInputBox>
+      <AppText variant="caption" tone="secondary">
+        未完成再提醒
+      </AppText>
+      <SketchTabs
         options={[
           { value: '0', label: '关闭' },
           { value: '10', label: '10 分钟' },
@@ -198,9 +230,11 @@ export function ReminderSheet({
         value={repeat}
         onChange={setRepeat}
       />
-      <AppText variant="caption">{Platform.OS === 'ios' ? '通知铃声' : '此设备使用系统默认通知铃声'}</AppText>
+      <AppText variant="caption" tone="secondary">
+        {Platform.OS === 'ios' ? '通知铃声' : '此设备使用系统默认通知铃声'}
+      </AppText>
       {Platform.OS === 'ios' ? (
-        <SegmentedControl
+        <SketchTabs
           options={[
             { value: 'default', label: '系统默认' },
             { value: 'soft', label: '轻音' },
@@ -208,11 +242,11 @@ export function ReminderSheet({
           value={sound}
           onChange={(next) => {
             setSound(next);
-            if (next === 'soft') void playSound('primary');
+            if (next === 'soft') void playSound('softReminder', { bypassThrottle: true, bypassFocusMute: true });
           }}
         />
       ) : null}
-      <CandyButton
+      <SketchButton
         label={reminderCopy.done}
         onPress={() =>
           onDone({
@@ -243,8 +277,11 @@ const styles = StyleSheet.create({
   },
   rowTail: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   add: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
-  picker: { gap: space.sm },
-  flags: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.md, gap: space.md },
+  picker: { padding: 14, gap: 12 },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  flags: { gap: space.md },
   flag: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  textInput: { flex: 1, padding: 0, margin: 0 },
+  bold: { fontWeight: '600' },
   flex: { flex: 1 },
 });

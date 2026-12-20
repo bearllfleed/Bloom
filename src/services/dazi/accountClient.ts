@@ -34,6 +34,7 @@ import { AppState } from 'react-native';
 
 import {
   postRecoveryCommand,
+  postAccountNest,
   AccountTransportError,
   postAccountCommand,
   postRecoveryOverview,
@@ -69,7 +70,13 @@ export interface AccountClientDeps {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
-const VALID_PURPOSES: ReadonlySet<string> = new Set<AccountCodePurpose>(['login', 'register', 'recover', 'revoke']);
+const VALID_PURPOSES: ReadonlySet<string> = new Set<AccountCodePurpose>([
+  'auth',
+  'login',
+  'register',
+  'recover',
+  'revoke',
+]);
 
 function defaultSubscribeAppState(listener: (nextState: string) => void): () => void {
   if (!AppState || typeof AppState.addEventListener !== 'function') {
@@ -909,6 +916,24 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
     },
 
+    async nest(request, guard) {
+      const gen = sessionGen;
+      const { baseUrl } = requireConfigured();
+      const result = await withAuthorizedSession(gen, (active, signal) => {
+        guard?.();
+        return postAccountNest(baseUrl + '/v3/nests', active.accessToken, request, {
+          signal,
+          fetchImpl,
+          timeoutMs,
+          sensitiveSecrets: [active.refreshToken],
+        });
+      });
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      // A read already in flight may have taken its snapshot before the mutation.
+      if (overviewInFlight?.gen === gen) await overviewInFlight.promise.catch(() => {});
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      return result;
+    },
     async recovery(request, guard) {
       const gen = sessionGen;
       const { daziEndpoint } = requireConfigured();
@@ -1021,6 +1046,12 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
 
     async logout(): Promise<void> {
       const cfg = syncConfigured();
+      // An expired access token cannot revoke a still-live device or its push subscription.
+      if (session && (session.expiresAt <= getNow() || refreshInFlight)) {
+        const gen = sessionGen;
+        await refreshWithMutex(gen).catch(() => undefined);
+        if (gen !== sessionGen) return;
+      }
       const tokenToRevoke = session?.accessToken ?? null;
       const refreshToProtect = session?.refreshToken ?? null;
       const originToClear = sessionOrigin ?? cfg.baseUrl;

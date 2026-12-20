@@ -3,7 +3,7 @@
  * 点选播放"放大到 1.15 并上跳 4px、其余变 60% 透明"；再点一次取消选择。
  */
 import { useEffect, useRef } from 'react';
-import { StyleSheet, Pressable, View } from 'react-native';
+import { useWindowDimensions, StyleSheet, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MOOD_FACES, type MoodFace } from '@/domain/mood';
@@ -17,8 +17,6 @@ import { duration } from '@/ui/tokens';
 
 import { MoodFaceIcon } from './MoodFace';
 
-const SIZE = 52;
-
 function Option({
   face,
   selected,
@@ -30,6 +28,9 @@ function Option({
   dimmed: boolean;
   onPress: () => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const wrap = fontScale > 1.18 || width < 345;
+  const size = Math.min(54, Math.floor((width - 48) / (wrap ? 3 : 5)) - 6);
   const lift = useSharedValue(selected ? 1 : 0);
   const phase = useSharedValue(1);
   const wasSelected = useRef(selected);
@@ -58,9 +59,9 @@ function Option({
       transform: [
         { translateY: -4 * lift.value + shift * beat },
         { rotate: `${tilt}deg` },
-        { scale: 1 + 0.15 * lift.value + (face === 'calm' ? 0.08 * beat : 0) },
+        { scale: 1 + 0.08 * lift.value + (face === 'calm' ? 0.08 * beat : 0) },
       ],
-      opacity: dimmed ? 0.6 : 1,
+      opacity: dimmed ? 0.83 : 1,
     };
   });
   const stars = useAnimatedStyle(() => ({
@@ -73,10 +74,18 @@ function Option({
       accessibilityLabel={moodCopy.faces[face]}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={styles.option}
+      style={[
+        styles.option,
+        {
+          width: wrap ? '33.33%' : '20%',
+          borderBottomColor: selected ? colors.primary : 'transparent',
+          borderBottomWidth: 2,
+          paddingBottom: 8,
+        },
+      ]}
     >
       <Animated.View style={style}>
-        <MoodFaceIcon face={face} size={SIZE} />
+        <MoodFaceIcon face={face} size={size} />
         {face === 'ecstatic' && selected && animate ? (
           <Animated.View pointerEvents="none" style={[styles.stars, stars]}>
             <AppText color={colors.warning}>✦</AppText>
@@ -117,7 +126,7 @@ export function MoodFacePicker({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 },
-  option: { alignItems: 'center', gap: 6, flex: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, justifyContent: 'center', alignItems: 'flex-end' },
+  option: { alignItems: 'center', gap: 6 },
   stars: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between' },
 });

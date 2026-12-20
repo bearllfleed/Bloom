@@ -1,23 +1,21 @@
 /**
- * 一次打卡在界面上的完整流程（第 1 期 1-2"打卡交互"）：
- * 写入 → 撤销条 → 需要时弹成绩面板 → 完美日庆祝（有成绩面板时等面板关闭后再播）。
- * 今日页、项目详情、某天记录面板共用。
+ * 一次打卡在界面上的完整流程（docs/window-journal/interaction.md & feedback.md）：
+ * 写入 → 单次统一声触判决（全勤 > 首次跨目标开花 > 普通轻触/补录）→ 5 秒撤销条 → 成绩面板 → 窗台全勤视觉。
  */
 import { formatValue } from '@/domain/quantity';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, toastCopy, todayCopy } from '@/copy/today';
-import { haptics } from '@/platform/haptics';
+import { clock } from '@/platform/clock';
+import { feedback } from '@/platform/feedback';
 import { perfTrace } from '@/platform/perfTrace';
-import { playSound } from '@/platform/sound';
 import { checkinService } from '@/services/checkinService';
-import { getDayOverview, getDayRecords } from '@/services/queries';
+import { getDayOverview } from '@/services/queries';
 import { overlay, useOverlayStore } from '@/stores/overlayQueue';
 
 import { useCelebration } from './celebration';
-import { openNoteSheet } from './NoteSheet';
 
-const NOTE_DELAY_MS = 560;
-const CELEBRATE_DELAY_MS = 650;
+const CELEBRATE_DELAY_MS = 480;
+const UNDO_TOAST_MS = 5000;
 
 function scheduleFeedback(delay: number, show: () => void) {
   const parentId = useOverlayStore.getState().sheets.at(-1)?.id ?? 0;
@@ -49,25 +47,52 @@ export function checkInWithFeedback(
     if (result.reason === 'chooseWaterSource') {
       overlay.toast('这天正在使用健康饮水量，请先切换为手动记录');
     } else if (result.reason === 'writeFailed' || result.reason === 'notFound') {
-      overlay.toast(toastCopy.writeFailed);
+      feedback.error(`checkin:${result.reason}`);
+      overlay.toast('没记上，再试一次');
     } else {
-      haptics.warning();
       overlay.toast(blockReasonCopy[result.reason]);
     }
     return false;
   }
 
-  void playSound('checkIn');
+  const today = clock.today();
+  feedback.checkIn({
+    projectId: project.id,
+    date,
+    today,
+    completing: result.completing,
+    perfect: result.perfect,
+  });
+
   const message = result.measure
-    ? project.name + ' · 已累计 ' + formatValue(result.countAfter, result.measure) + ' ' + project.unit
+    ? `${project.name} · 已累计 ${formatValue(result.countAfter, result.measure)} ${project.unit}`
     : result.target !== null && result.target > 1
       ? toastCopy.multiCheckedIn(project.name, Math.min(result.countAfter, result.target), result.target, project.unit)
       : toastCopy.checkedIn(project.name);
+
+  let undoneThisRecord = false;
+  const undoThisRecord = () => {
+    if (undoneThisRecord) return;
+    undoneThisRecord = true;
+    const removed = checkinService.undo(result.checkinId);
+    if (!removed) return;
+    feedback.undo();
+    if (removed.note) {
+      overlay.toast(`已撤销「${project.name}」的记录`, {
+        durationMs: UNDO_TOAST_MS,
+        actionLabel: todayCopy.restore,
+        onAction: () => {
+          checkinService.restoreRecord(removed);
+          feedback.mutateSuccess();
+        },
+      });
+    }
+  };
+
   overlay.toast(message, {
+    durationMs: UNDO_TOAST_MS,
     actionLabel: toastCopy.undo,
-    onAction: () => {
-      if (checkinService.undo(result.checkinId)) void playSound('undo');
-    },
+    onAction: undoThisRecord,
   });
 
   if (result.perfect === 'today') onPerfectToday?.();
@@ -81,16 +106,8 @@ export function checkInWithFeedback(
       }, 800);
     }
   };
-  if (result.completing && project.noteEnabled) {
-    const toastId = useOverlayStore.getState().toast?.id;
-    scheduleFeedback(NOTE_DELAY_MS, () => {
-      const record = checkinService.getRecord(result.checkinId);
-      if (!record) return;
-      if (record.note) return celebrate();
-      if (toastId !== undefined) overlay.hideToast(toastId);
-      openNoteSheet({ checkinId: result.checkinId, projectName: project.name, date, onClosed: celebrate });
-    });
-  } else if (result.perfect !== 'none') {
+
+  if (result.perfect !== 'none') {
     scheduleFeedback(CELEBRATE_DELAY_MS, celebrate);
   }
   return true;
@@ -98,30 +115,38 @@ export function checkInWithFeedback(
 
 /** 已完成菜单里的"撤销一次" */
 export function undoLatestCheckIn(projectId: string, date: LocalDate): void {
-  if (!checkinService.undoLatest(projectId, date)) return;
-  void playSound('undo');
-  overlay.toast(toastCopy.undoDone);
+  const removed = checkinService.undoLatest(projectId, date);
+  if (!removed) return;
+  feedback.undo();
+  if (removed.note) {
+    overlay.toast(toastCopy.undoDone, {
+      durationMs: UNDO_TOAST_MS,
+      actionLabel: todayCopy.restore,
+      onAction: () => {
+        checkinService.restoreRecord(removed);
+        feedback.mutateSuccess();
+      },
+    });
+  } else {
+    overlay.toast(toastCopy.undoDone);
+  }
 }
 
 export function undoDayCheckIns(project: ProjectEntity, date: LocalDate): void {
   const records = checkinService.undoDay(project.id, date);
   if (!records.length) return;
-  void playSound('undo');
+  feedback.undo();
   overlay.toast(todayCopy.undoResult(project.name, records.length), {
-    durationMs: 5000,
+    durationMs: UNDO_TOAST_MS,
     actionLabel: todayCopy.restore,
     onAction: () => {
-      if (!checkinService.restoreDay(records)) overlay.toast(toastCopy.writeFailed);
+      if (checkinService.restoreDay(records)) feedback.mutateSuccess();
+      else {
+        feedback.error('restore-day');
+        overlay.toast(toastCopy.writeFailed);
+      }
     },
   });
-}
-
-/** 给某天最近一条记录写/改成绩 */
-export function editLatestNote(project: ProjectEntity, date: LocalDate): void {
-  if (!project.noteEnabled) return;
-  const record = getDayRecords(project.id, date)?.records[0];
-  if (!record) return;
-  openNoteSheet({ checkinId: record.id, projectName: project.name, date, initial: record.note ?? '' });
 }
 
 export function blockedFeedback(reason: keyof typeof blockReasonCopy): void {

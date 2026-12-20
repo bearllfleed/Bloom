@@ -111,7 +111,7 @@ export function WaterSourceCard({ project, editing = false }: { project: Project
     const dates = healthWaterService.days(project).map(({ date }) => date);
     overlay.openSheet((close) => (
       <KeyboardScrollView contentContainerStyle={styles.stack}>
-        <SheetTitle title="移除 Bloom 中的饮水快照" subtitle="只影响 Bloom。手动记录和 Apple 健康中的记录不变。" />
+        <SheetTitle title="移除日芽中的饮水快照" subtitle="只影响日芽。手动记录和 Apple 健康中的记录不变。" />
         <AppText variant="caption" tone="secondary">
           {dates.length ? dates.join('、') : '没有已导入的归属日'}
         </AppText>

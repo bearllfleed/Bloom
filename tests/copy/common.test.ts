@@ -19,7 +19,7 @@ describe('启动失败文案', () => {
     'bootstrap',
   ])('%s 使用通用启动失败文案且不承诺数据未变化', (reason) => {
     const copy = bootFailureCopyFor(reason);
-    expect(copy.title).toBe('Bloom 没有成功启动');
+    expect(copy.title).toBe('日芽没有成功启动');
     expect(copy.message).toBe('启动过程中遇到了问题。请导出诊断日志发给开发同学，修复后再重新打开');
     expect(`${copy.title}${copy.message}`).not.toContain('数据没有变化');
   });

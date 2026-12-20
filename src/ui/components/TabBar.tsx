@@ -1,115 +1,356 @@
 /**
- * 自绘底部标签栏：高 64 + 安全区，无胶囊背景，选中态通过更大更饱满的实心主色图标凸显。
+ * 悬浮液态玻璃底部导航栏（docs/window-journal/interaction.md 1.1 / 1.2 / 2）：
+ * - 四栏（今日 / 搭子 / 回顾 / 图鉴）或个人版三栏（今日 / 回顾 / 图鉴），等宽均分；
+ * - 距左右 16、距底部安全区 8，高 64，圆角 32，内缩 5；
+ * - 支持横向拖动切页：经过中间项仅放大图标、不加载页面、不震动；松手落入新项后切页并给一次选中触感；
+ * - 移出栏外、拖回原项或中断时复位且零触感；重复点击当前页签回顶且零触感。
  */
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { TabTriggerSlotProps } from 'expo-router/ui';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { tabLabels } from '@/copy/common';
-import { haptics } from '@/platform/haptics';
+import { feedback } from '@/platform/feedback';
 import { useNewBadges } from '@/stores/achievementSignals';
+import { useTabNavigation, type PrimaryTabKey } from '@/stores/tabNavigation';
 import { AppText } from '@/ui/components/AppText';
-import { Icon, type UiIconName } from '@/ui/icons/Icon';
-import { timing, useMotionReduced } from '@/ui/motion';
+import { springs, useMotionReduced } from '@/ui/motion';
 import { samplePress } from '@/ui/motion/pressTrace';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
+import { FLOATING_TAB_BAR_BOTTOM_GAP, FLOATING_TAB_BAR_HEIGHT } from '@/ui/tokens';
+import { GlassSurface } from '@/ui/windowJournal/GlassSurface';
+import { JournalIcon, type JournalIconName } from '@/ui/windowJournal/NavIcons';
 
-export const TAB_BAR_HEIGHT = 64;
+export const TAB_BAR_HEIGHT = FLOATING_TAB_BAR_HEIGHT;
+export type TabKey = PrimaryTabKey;
 
-export type TabKey = keyof typeof tabLabels;
+const DOCK_PADDING = 5;
+const DOCK_RADIUS = 32;
+const PILL_RADIUS = 27;
+const TAB_HOP_PEAK_Y = -3.5;
+const TAB_HOP_PEAK_SCALE = 1.09;
+const TAB_HOP_RISE_MS = 105;
 
-const TAB_ICONS: Record<TabKey, UiIconName> = {
-  today: 'tab-today',
-  projects: 'tab-projects',
-  stats: 'tab-stats',
-  achievements: 'tab-achievements',
-  me: 'tab-me',
+const TAB_ICONS: Record<TabKey, JournalIconName> = {
+  today: 'today',
+  nest: 'nest',
+  stats: 'review',
+  achievements: 'album',
 };
 
-export type TabButtonProps = { tab: TabKey } & TabTriggerSlotProps;
+export interface FloatingTabItem {
+  key: TabKey;
+  routeName: string;
+  href: '/' | '/nest' | '/stats' | '/achievements';
+}
 
-/** 仅在成就页签挂载时订阅未读徽章状态，避免其余 4 个页签产生多余订阅 */
-function AchievementsDot({ accent, card }: { accent: string; card: string }) {
+function AchievementsDot({ color, border }: { color: string; border: string }) {
   const hasNew = useNewBadges((s) => s.ids.length > 0);
   if (!hasNew) return null;
   return (
-    <View accessibilityLabel="有新徽章" style={[styles.badgeDot, { backgroundColor: accent, borderColor: card }]} />
+    <View accessibilityLabel="有新图鉴" style={[styles.badgeDot, { backgroundColor: color, borderColor: border }]} />
   );
 }
 
-export const TabButton = memo(function TabButton({
-  tab,
+const DockTabButton = memo(function DockTabButton({
+  item,
+  index,
+  total,
   isFocused,
-  onPress,
-  onPressIn,
-  onPressOut,
-  ...props
-}: TabButtonProps) {
-  const { colors } = useTheme();
+  hoveredIndex,
+  onSelect,
+}: {
+  item: FloatingTabItem;
+  index: number;
+  total: number;
+  isFocused: boolean;
+  hoveredIndex: SharedValue<number>;
+  onSelect: (index: number) => void;
+}) {
+  const { colors, scheme } = useTheme();
   const reduced = useMotionReduced();
-  const scale = useSharedValue(1);
   const visited = useRef(false);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (isFocused) visited.current = true;
   }, [isFocused]);
+
   const startTrace = useCommitPerfTrace(visited.current ? 'interaction.tab' : 'interaction.tab.first', isFocused);
-  const bounce = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : scale.value }], opacity: scale.value }));
+  const prevFocusedRef = useRef(isFocused);
+  const pressScale = useSharedValue(1);
+  const hopY = useSharedValue(0);
+  const hopScale = useSharedValue(1);
+
+  useEffect(() => {
+    const wasFocused = prevFocusedRef.current;
+    prevFocusedRef.current = isFocused;
+    if (!isFocused) {
+      cancelAnimation(hopY);
+      cancelAnimation(hopScale);
+      hopY.value = 0;
+      hopScale.value = 1;
+      return;
+    }
+    if (!wasFocused && !reduced) {
+      cancelAnimation(hopY);
+      cancelAnimation(hopScale);
+      hopY.value = withSequence(
+        withTiming(TAB_HOP_PEAK_Y, { duration: TAB_HOP_RISE_MS, easing: Easing.out(Easing.cubic) }),
+        withSpring(0, springs.tabHop),
+      );
+      hopScale.value = withSequence(
+        withTiming(TAB_HOP_PEAK_SCALE, { duration: TAB_HOP_RISE_MS, easing: Easing.out(Easing.cubic) }),
+        withSpring(1, springs.tabHop),
+      );
+    }
+  }, [hopScale, hopY, isFocused, reduced]);
+
+  const iconAnimated = useAnimatedStyle(() => {
+    if (reduced) {
+      return { transform: [{ translateY: 0 }, { scale: 1 }] };
+    }
+    const hovered = hoveredIndex.value === index;
+    return {
+      transform: [
+        { translateY: hovered ? 0 : hopY.value },
+        { scale: hovered ? 1.09 : pressScale.value * hopScale.value },
+      ],
+    };
+  });
+
+  const activeColor = colors.emphasis;
+  const inactiveColor = colors.textSecondary;
+  const activeFill = scheme === 'dark' ? 'rgba(255, 188, 135, 0.25)' : '#FBE0BD';
 
   return (
     <Pressable
-      {...(props as object)}
-      onPressIn={(e) => {
-        onPressIn?.(e);
-        scale.value = withTiming(0.88, timing.press);
-        samplePress();
-        if (!isFocused) {
-          haptics.selection();
-        }
-      }}
-      onPressOut={(event) => {
-        scale.value = withTiming(1, timing.release);
-        onPressOut?.(event);
-      }}
-      onPress={(event) => {
-        if (!isFocused) startTrace();
-        onPress?.(event);
-      }}
       accessibilityRole="tab"
-      accessibilityState={{ selected: !!isFocused }}
-      accessibilityLabel={tabLabels[tab]}
+      accessibilityState={{ selected: isFocused }}
+      accessibilityLabel={`${tabLabels[item.key]}，第 ${index + 1} 项，共 ${total} 项`}
+      onPressIn={() => {
+        samplePress();
+        if (!reduced) pressScale.value = withTiming(0.92, { duration: 48 });
+      }}
+      onPressOut={() => {
+        if (!reduced) pressScale.value = withTiming(1, { duration: 120 });
+      }}
+      onPress={() => {
+        if (!isFocused) startTrace();
+        onSelect(index);
+      }}
       style={styles.item}
     >
-      <Animated.View style={[styles.iconBox, bounce]}>
-        <Icon
-          name={TAB_ICONS[tab]}
-          size={28}
-          active={!!isFocused}
-          accent={colors.onPrimary}
-          color={isFocused ? colors.accent : colors.textSecondary}
+      <Animated.View style={[styles.iconBox, iconAnimated]}>
+        <JournalIcon
+          name={TAB_ICONS[item.key]}
+          size={24}
+          color={isFocused ? activeColor : inactiveColor}
+          active={isFocused}
+          activeFill={activeFill}
         />
-        {tab === 'achievements' ? <AchievementsDot accent={colors.accent} card={colors.card} /> : null}
+        {item.key === 'achievements' ? <AchievementsDot color={colors.petal} border={colors.background} /> : null}
       </Animated.View>
       <AppText
         variant="micro"
-        color={isFocused ? colors.link : colors.textSecondary}
-        style={isFocused && styles.focusedLabel}
+        color={isFocused ? activeColor : inactiveColor}
+        style={isFocused ? styles.focusedLabel : undefined}
+        numberOfLines={1}
       >
-        {tabLabels[tab]}
+        {tabLabels[item.key]}
       </AppText>
     </Pressable>
   );
 });
 
+export interface FloatingTabBarProps {
+  tabs: readonly FloatingTabItem[];
+  activeIndex: number;
+  onSwitchTab: (tab: FloatingTabItem) => void;
+}
+
+export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBarProps) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useMotionReduced();
+  const triggerScrollTop = useTabNavigation((s) => s.triggerScrollTop);
+  const [innerWidth, setInnerWidth] = useState(0);
+
+  const count = Math.max(1, tabs.length);
+  const slotWidth = innerWidth > 0 ? innerWidth / count : 0;
+
+  const pillX = useSharedValue(0);
+  const dragging = useSharedValue(0);
+  const hoveredIndex = useSharedValue(-1);
+  const widthRef = useSharedValue(0);
+  const countRef = useSharedValue(count);
+  const activeRef = useSharedValue(activeIndex);
+
+  useEffect(() => {
+    widthRef.value = innerWidth;
+    countRef.value = count;
+    activeRef.value = activeIndex;
+    if (slotWidth <= 0) return;
+    const target = activeIndex * slotWidth;
+    pillX.value = reduced ? target : withTiming(target, { duration: 220, easing: Easing.out(Easing.cubic) });
+  }, [activeIndex, activeRef, count, countRef, innerWidth, pillX, reduced, slotWidth, widthRef]);
+
+  const commitIndex = useCallback(
+    (nextIndex: number) => {
+      const target = tabs[nextIndex];
+      if (!target) return;
+      if (nextIndex === activeIndex) {
+        triggerScrollTop(target.key);
+        return;
+      }
+      feedback.tabSwitch();
+      onSwitchTab(target);
+    },
+    [activeIndex, onSwitchTab, tabs, triggerScrollTop],
+  );
+
+  const commitDragIndex = useCallback(
+    (nextIndex: number) => {
+      const target = tabs[nextIndex];
+      if (!target || nextIndex === activeIndex) return;
+      feedback.tabSwitch();
+      onSwitchTab(target);
+    },
+    [activeIndex, onSwitchTab, tabs],
+  );
+
+  const pan = usePanGesture({
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-14, 14],
+    onActivate: (event) => {
+      'worklet';
+      const w = widthRef.value;
+      const c = countRef.value;
+      if (w <= 0 || c <= 1) return;
+      dragging.value = 1;
+      const slot = w / c;
+      const localX = event.x - DOCK_PADDING;
+      const idx = Math.max(0, Math.min(c - 1, Math.floor(localX / slot)));
+      hoveredIndex.value = idx;
+      if (!reduced) {
+        pillX.value = withTiming(idx * slot, { duration: 110, easing: Easing.out(Easing.quad) });
+      } else {
+        pillX.value = idx * slot;
+      }
+    },
+    onUpdate: (event) => {
+      'worklet';
+      const w = widthRef.value;
+      const c = countRef.value;
+      if (w <= 0 || c <= 1) return;
+      const inside =
+        event.y >= -22 && event.y <= TAB_BAR_HEIGHT + 22 && event.x >= -14 && event.x <= w + DOCK_PADDING * 2 + 14;
+      const slot = w / c;
+      if (!inside) {
+        hoveredIndex.value = -1;
+        pillX.value = reduced ? activeRef.value * slot : withTiming(activeRef.value * slot, { duration: 150 });
+        return;
+      }
+      const localX = Math.max(0, Math.min(w - 1, event.x - DOCK_PADDING));
+      const idx = Math.max(0, Math.min(c - 1, Math.floor(localX / slot)));
+      hoveredIndex.value = idx;
+      if (reduced) {
+        pillX.value = idx * slot;
+      } else {
+        const clampedCenter = Math.max(0, Math.min(w - slot, localX - slot / 2));
+        pillX.value = clampedCenter;
+      }
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      const w = widthRef.value;
+      const c = countRef.value;
+      const finalHover = hoveredIndex.value;
+      dragging.value = 0;
+      hoveredIndex.value = -1;
+      if (w <= 0 || c <= 1) return;
+      const slot = w / c;
+      const validCommit = !event.canceled && finalHover >= 0 && finalHover < c && finalHover !== activeRef.value;
+      if (validCommit) {
+        pillX.value = reduced
+          ? finalHover * slot
+          : withTiming(finalHover * slot, { duration: 190, easing: Easing.out(Easing.cubic) });
+        scheduleOnRN(commitDragIndex, finalHover);
+      } else {
+        pillX.value = reduced
+          ? activeRef.value * slot
+          : withTiming(activeRef.value * slot, { duration: 190, easing: Easing.out(Easing.cubic) });
+      }
+    },
+  });
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.value }],
+  }));
+
+  const bottomOffset = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_BOTTOM_GAP;
+
+  return (
+    <View pointerEvents="box-none" style={[styles.anchor, { bottom: bottomOffset }]}>
+      <GestureDetector gesture={pan}>
+        <View>
+          <GlassSurface variant="dock" borderRadius={DOCK_RADIUS} isInteractive style={styles.dock}>
+            <View
+              style={styles.inner}
+              onLayout={(e) => setInnerWidth(e.nativeEvent.layout.width)}
+              accessibilityRole="tablist"
+            >
+              {slotWidth > 0 ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.pill,
+                    {
+                      width: slotWidth,
+                      backgroundColor: colors.tabPill,
+                    },
+                    pillStyle,
+                  ]}
+                />
+              ) : null}
+              {tabs.map((item, idx) => (
+                <DockTabButton
+                  key={item.key}
+                  item={item}
+                  index={idx}
+                  total={tabs.length}
+                  isFocused={idx === activeIndex}
+                  hoveredIndex={hoveredIndex}
+                  onSelect={commitIndex}
+                />
+              ))}
+            </View>
+          </GlassSurface>
+        </View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+/** 兼容旧导出名，避免外部组件引用断裂 */
 export function TabBarShell({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <View
       style={[
-        styles.bar,
+        styles.legacyBar,
         {
           height: TAB_BAR_HEIGHT + insets.bottom,
           paddingBottom: insets.bottom,
@@ -124,18 +365,56 @@ export function TabBarShell({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  bar: {
+  anchor: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 10,
+  },
+  dock: {
+    height: TAB_BAR_HEIGHT,
+    padding: DOCK_PADDING,
+  },
+  inner: {
+    flex: 1,
+    flexDirection: 'row',
+    position: 'relative',
+  },
+  pill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: PILL_RADIUS,
+  },
+  item: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 48,
+  },
+  iconBox: {
+    width: 28,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusedLabel: {
+    fontWeight: '700',
+  },
+  badgeDot: {
+    position: 'absolute',
+    right: -1,
+    top: -1,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
+  legacyBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 6,
   },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  iconBox: {
-    width: 34,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  focusedLabel: { fontWeight: '700' },
-  badgeDot: { position: 'absolute', right: 1, top: 0, width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
 });

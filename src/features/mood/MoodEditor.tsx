@@ -1,18 +1,19 @@
 /**
  * 心情编辑器（第 3 期 3-8）：表情、关联项目、文字、照片与草稿。
  * - 表情、文字、照片至少有一项才能保存；点选表情播放 M30，再点取消选择；
- * - 关联项目（可选）：横向展示当天有安排的项目，已打卡排在最前，支持多选；
+ * - 关联项目（可选）：环形选择当天有安排的项目，已打卡排在最前，支持多选；
  * - 粘贴超长文字截断到 500 字并提示；到上限后无法继续输入；
  * - 照片最多 5 张：相册多选上限为剩余张数，压缩处理中显示花瓣转圈，失败可重试；
  * - 草稿每 2 秒与切到后台时保存，再次进入恢复并提示"接着上次写"；
  * - 有未保存内容时离开先确认"放弃这次心情吗"；已有心情时标题栏提供删除。
  */
 import { usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AppState, Keyboard, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  MAX_MOOD_PHOTOS,
   MOOD_TEXT_MAX_LENGTH,
   canSaveMood,
   editSession,
@@ -27,35 +28,30 @@ import {
 } from '@/domain/mood';
 import type { LocalDate } from '@/domain/types';
 import { moodCopy } from '@/copy/phase3';
+import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
-import { playSound } from '@/platform/sound';
 import { kv } from '@/platform/kv';
 import { media } from '@/platform/media';
 import { getDayView, getProject } from '@/services/queries';
 import { moodService } from '@/services/moodService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { Chip } from '@/ui/components/Chip';
 import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
-import { RoundIconButton } from '@/ui/components/TopBar';
-import { TextField } from '@/ui/components/TextField';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space } from '@/ui/tokens';
+import { inset, space, type } from '@/ui/tokens';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
+import { MoodProjectPicker, type ProjectOption } from './MoodProjectPicker';
 import { MoodFacePicker } from './MoodFacePicker';
 import { MoodPhotoGrid, type AnchorRect, type PhotoTile } from './MoodPhotoGrid';
 import { PhotoViewer } from './PhotoViewer';
-import { moodHeading, moodProjectLabel } from './heading';
+import { formatMonthDay } from '@/domain/date';
+import { Icon } from '@/ui/icons/Icon';
+import { moodProjectLabel } from './heading';
 
 export interface MoodEditorProps {
   date: LocalDate;
   saved: MoodEntity | null;
-}
-
-interface ProjectOption {
-  id: string;
-  label: string;
-  checkedIn: boolean;
 }
 
 /** KV 适配层：键与 moodService 的草稿键一致 */
@@ -75,6 +71,7 @@ function readyTiles(photos: readonly { id: string; fileName: string; width: numb
 export function MoodEditor({ date, saved }: MoodEditorProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { colors } = useTheme();
   const moodId = saved?.id ?? null;
   const didSave = useRef(false);
@@ -99,6 +96,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
     const projectOptions: ProjectOption[] = sortedDayItems.map((item) => ({
       id: item.project.id,
       label: item.project.name,
+      iconId: item.project.iconId,
       checkedIn: item.state.count > 0 || item.state.dayCompleted,
     }));
     const seen = new Set(projectOptions.map((option) => option.id));
@@ -108,14 +106,26 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
       const live = getProject(ref.projectId);
       projectOptions.push({
         id: ref.projectId,
+        iconId: live?.iconId,
         label: moodProjectLabel(live?.name ?? ref.projectNameSnapshot, live !== null),
         checkedIn: false,
       });
     }
 
+    // 草稿恢复时，已关联的项目可能已移出当天的计划。
+    if (usable) {
+      for (const id of draft.projectIds) {
+        if (seen.has(id)) continue;
+        const live = getProject(id);
+        if (!live) continue;
+        seen.add(id);
+        projectOptions.push({ id, label: live.name, iconId: live.iconId, checkedIn: false });
+      }
+    }
+
     return {
       savedContent,
-      draft: usable ? draft : null,
+      draft: usable ? { ...draft, projectIds: draft.projectIds.filter((id) => seen.has(id)) } : null,
       projectOptions,
     };
   });
@@ -127,10 +137,30 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
     ...(initial.draft?.projectIds ?? initial.savedContent?.projectIds ?? []),
   ]);
   const [tiles, setTiles] = useState<PhotoTile[]>(() => readyTiles(initial.draft?.photos ?? saved?.photos ?? []));
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<{ index: number; sourceRect: AnchorRect | null } | null>(null);
   const sessionRef = useRef<ReturnType<typeof editSession> | null>(null);
-  const gridAnchor = useRef<ComponentRef<typeof View>>(null);
   const moreAnchor = useRef<ComponentRef<typeof View>>(null);
+  const photoCellRefs = useRef<Map<number, ComponentRef<typeof View>>>(new Map());
+
+  const registerPhotoCell = useCallback((readyIndex: number, node: ComponentRef<typeof View> | null) => {
+    if (node) photoCellRefs.current.set(readyIndex, node);
+    else photoCellRefs.current.delete(readyIndex);
+  }, []);
+
+  const resolvePhotoCellRect = useCallback(
+    (readyIndex: number, onResolved: (rect: AnchorRect | null) => void) => {
+      const node = photoCellRefs.current.get(readyIndex);
+      if (!node?.measureInWindow) {
+        onResolved(null);
+        return;
+      }
+      node.measureInWindow((x, y, w, h) => {
+        const visible = w > 0 && h > 0 && y + h > 0 && y < windowHeight;
+        onResolved(visible ? { x, y, width: w, height: h } : null);
+      });
+    },
+    [windowHeight],
+  );
 
   const photos = useMemo(() => tiles.flatMap((tile) => (tile.status === 'ready' ? [tile.photo] : [])), [tiles]);
   const processing = tiles.some((tile) => tile.status === 'processing');
@@ -166,6 +196,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
   }, [face, text, photos, projectIds]);
 
   const toggleProject = (id: string) => {
+    haptics.selection();
     setProjectIds((list) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]));
   };
 
@@ -206,18 +237,37 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
     else if (result.kind === 'picked') addUris(result.uris);
   };
 
-  const openAddMenu = (anchor?: AnchorRect) => {
-    const items = [
-      { label: moodCopy.library, icon: 'photo' as const, onPress: () => void addFromLibrary() },
-      { label: moodCopy.camera, icon: 'camera' as const, onPress: () => void addFromCamera() },
-    ];
-    if (anchor && anchor.width > 0) {
-      overlay.openMenu(items, anchor.y, { anchorX: anchor.x, anchorHeight: anchor.height });
-      return;
-    }
-    gridAnchor.current?.measureInWindow((x: number, y: number, _w: number, h: number) => {
-      overlay.openMenu(items, y, { anchorX: x, anchorHeight: h });
-    });
+  const openAddMenu = () => {
+    let pick: (() => Promise<void>) | undefined;
+    const actions = [
+      { label: moodCopy.library, spot: 'landscape', run: addFromLibrary },
+      { label: moodCopy.camera, spot: 'camera', run: addFromCamera },
+    ] as const;
+    overlay.openSheet(
+      (close) => (
+        <View style={styles.photoActions}>
+          {actions.map(({ label, spot, run }) => (
+            <Pressable
+              key={spot}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.photoAction, pressed && styles.dim]}
+              onPress={() => {
+                pick = run;
+                close();
+              }}
+            >
+              <SpotIllustration spot={spot} size={40} />
+              <AppText>{label}</AppText>
+            </Pressable>
+          ))}
+        </View>
+      ),
+      {
+        onClosed: () => {
+          void pick?.();
+        },
+      },
+    );
   };
 
   /** 放弃或保存前：清掉草稿；放弃时把新加的照片文件也删掉 */
@@ -264,13 +314,13 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
       projectIds,
     });
     if (!result) {
+      feedback.error('mood-save');
       overlay.toast(moodCopy.saveConflict);
       return;
     }
     didSave.current = true;
-    void playSound('primary');
     sessionRef.current?.saved();
-    haptics.success();
+    feedback.mutateSuccess();
     disablePrevention();
     overlay.toast(moodCopy.saved);
     router.back();
@@ -293,7 +343,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
         for (const tile of tiles) {
           if (tile.status === 'ready' && !savedPhotoIds.current.has(tile.photo.id)) media.remove(tile.photo.fileName);
         }
-        haptics.warning();
+        feedback.softState();
         disablePrevention();
         overlay.toast(moodCopy.deleted);
         router.back();
@@ -311,7 +361,11 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
     });
   };
 
-  const title = moodHeading(date);
+  const title = formatMonthDay(date);
+  const [showLinks, setShowLinks] = useState(false);
+  const photosFull = tiles.length >= MAX_MOOD_PHOTOS;
+  const firstProject = initial.projectOptions.find((item) => item.id === projectIds[0]);
+  const textLen = [...text].length;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -321,13 +375,20 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
             {moodCopy.cancel}
           </AppText>
         </Pressable>
-        <AppText variant="title3" numberOfLines={1} style={styles.title}>
+        <AppText variant="title2" numberOfLines={1} style={styles.title}>
           {title}
         </AppText>
         <View style={[styles.titleSide, styles.titleRight]}>
           {saved ? (
             <View ref={moreAnchor} collapsable={false}>
-              <RoundIconButton icon="more" label={moodCopy.more} onPress={onMore} />
+              <Pressable
+                accessibilityLabel={moodCopy.more}
+                accessibilityRole="button"
+                onPress={onMore}
+                style={styles.more}
+              >
+                <Icon name="more" color={colors.textSecondary} size={22} />
+              </Pressable>
             </View>
           ) : null}
           <Pressable accessibilityRole="button" hitSlop={8} disabled={!canSave} onPress={save}>
@@ -341,42 +402,29 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
         <KeyboardScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}>
           <AppText variant="title2">{saved ? moodCopy.editDay : moodCopy.question}</AppText>
           <MoodFacePicker value={face} onChange={setFace} />
-          {initial.projectOptions.length > 0 ? (
-            <View style={styles.projectsSection}>
-              <AppText variant="caption" tone="secondary">
-                {moodCopy.linkProjects}
+          <View>
+            <TextInput
+              value={text}
+              onChangeText={(next) => {
+                const result = truncateMoodText(next, MOOD_TEXT_MAX_LENGTH);
+                setText(result.text);
+                if (result.wasTruncated) overlay.toast(moodCopy.maxLength);
+              }}
+              maxLength={MOOD_TEXT_MAX_LENGTH * 4}
+              placeholder="想记下什么？"
+              placeholderTextColor={colors.textMuted}
+              selectionColor={colors.accent}
+              multiline
+              textAlignVertical="top"
+              style={[type.body, styles.journalInput, { color: colors.text }]}
+            />
+            {textLen >= 400 ? (
+              <AppText align="right" variant="micro" tone={textLen >= MOOD_TEXT_MAX_LENGTH - 10 ? 'warning' : 'muted'}>
+                {textLen}/{MOOD_TEXT_MAX_LENGTH}
               </AppText>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.projectChips}
-                keyboardShouldPersistTaps="handled"
-              >
-                {initial.projectOptions.map((option) => (
-                  <Chip
-                    key={option.id}
-                    label={option.checkedIn ? `✓ ${option.label}` : option.label}
-                    selected={projectIds.includes(option.id)}
-                    onPress={() => toggleProject(option.id)}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-          <TextField
-            value={text}
-            onChangeText={(next) => {
-              const result = truncateMoodText(next, MOOD_TEXT_MAX_LENGTH);
-              setText(result.text);
-              if (result.wasTruncated) overlay.toast(moodCopy.maxLength);
-            }}
-            maxLength={MOOD_TEXT_MAX_LENGTH}
-            nativeMaxLength={MOOD_TEXT_MAX_LENGTH * 4}
-            countFrom={400}
-            placeholder={moodCopy.placeholder}
-            multiline
-          />
-          <View ref={gridAnchor} collapsable={false}>
+            ) : null}
+          </View>
+          {tiles.length > 0 ? (
             <MoodPhotoGrid
               tiles={tiles}
               onAdd={openAddMenu}
@@ -388,21 +436,82 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
                 void runProcess(key, tile.sourceUri);
               }}
               onReorder={(from, to) => {
+                if (from !== to) feedback.dragSlot();
                 setTiles((list) => movePhoto(list, from, to));
               }}
-              onOpen={(index) => {
+              onRegisterReadyRef={registerPhotoCell}
+              onOpen={(index, rect) => {
                 Keyboard.dismiss();
-                setViewerIndex(index);
+                setViewer({ index, sourceRect: rect ?? null });
               }}
             />
-          </View>
+          ) : null}
         </KeyboardScrollView>
+        <View style={[styles.toolbar, { borderTopColor: colors.hairline, paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.tool, (photosFull || pressed) && styles.dim]}
+            disabled={photosFull}
+            onPress={openAddMenu}
+          >
+            <SpotIllustration spot="camera" size={30} />
+            <AppText variant="callout" tone="secondary">
+              照片 {tiles.length}/{MAX_MOOD_PHOTOS}
+            </AppText>
+          </Pressable>
+          {initial.projectOptions.length ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showLinks }}
+              accessibilityLabel={projectIds.length ? '关联项目，已选 ' + projectIds.length + ' 项' : '关联项目'}
+              style={({ pressed }) => [styles.tool, styles.links, pressed && styles.dim]}
+              onPress={() => {
+                Keyboard.dismiss();
+                haptics.selection();
+                setShowLinks(true);
+              }}
+            >
+              {firstProject ? (
+                <SpotIllustration iconId={firstProject.iconId} name={firstProject.label} size={30} />
+              ) : (
+                <SpotIllustration spot="folder" size={30} />
+              )}
+              <AppText
+                variant="callout"
+                tone={projectIds.length ? 'link' : 'secondary'}
+                numberOfLines={1}
+                style={{ flexShrink: 1 }}
+              >
+                {firstProject?.label ?? '关联项目'}
+              </AppText>
+              {projectIds.length > 1 ? (
+                <AppText variant="callout" tone="link">
+                  +{projectIds.length - 1}
+                </AppText>
+              ) : null}
+            </Pressable>
+          ) : null}
+        </View>
       </KeyboardForm>
-      {viewerIndex !== null ? (
+      {showLinks ? (
+        <MoodProjectPicker
+          options={initial.projectOptions}
+          selected={projectIds}
+          onToggle={toggleProject}
+          onClose={() => setShowLinks(false)}
+        />
+      ) : null}
+      {viewer !== null ? (
         <PhotoViewer
-          photos={photos.map((photo) => ({ fileName: photo.fileName }))}
-          initialIndex={viewerIndex}
-          onClose={() => setViewerIndex(null)}
+          photos={photos.map((photo) => ({
+            fileName: photo.fileName,
+            width: photo.width,
+            height: photo.height,
+          }))}
+          initialIndex={viewer.index}
+          sourceRect={viewer.sourceRect}
+          resolveSourceRect={resolvePhotoCellRect}
+          onClose={() => setViewer(null)}
         />
       ) : null}
     </View>
@@ -418,10 +527,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: inset.page,
     gap: space.sm,
   },
-  titleSide: { minWidth: 84, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginHorizontal: inset.page,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  tool: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  links: { flex: 1, justifyContent: 'flex-end' },
+  more: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  photoActions: { paddingHorizontal: inset.page, paddingBottom: space.md },
+  photoAction: { flexDirection: 'row', alignItems: 'center', minHeight: 64, gap: space.md },
+  dim: { opacity: 0.55 },
+  titleSide: { width: 86, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   titleRight: { justifyContent: 'flex-end' },
   title: { flex: 1, textAlign: 'center' },
   content: { padding: inset.page, gap: space.lg, paddingTop: space.sm },
-  projectsSection: { gap: space.sm },
-  projectChips: { gap: space.sm, paddingVertical: 2 },
+  journalInput: { minHeight: 108, padding: 0, margin: 0, lineHeight: 26 },
 });

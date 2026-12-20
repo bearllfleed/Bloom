@@ -36,7 +36,7 @@ function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
             onClose();
             router.push(readMoodPath(mood.id));
           }}
-          style={[styles.dayMoodRow, { backgroundColor: colors.background }]}
+          style={[styles.dayMoodRow, { backgroundColor: colors.journalBg }]}
         >
           {mood.face ? (
             <MoodFaceIcon face={mood.face} size={20} />

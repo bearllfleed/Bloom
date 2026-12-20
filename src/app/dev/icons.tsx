@@ -26,7 +26,7 @@ export default function IconsGalleryScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <TopBar title="图标陈列" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <AppText variant="title3">界面图标（{UI_NAMES.length}）</AppText>
         <View style={styles.grid}>
           {UI_NAMES.map((name) => (

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 export function openDaziDatabase(dbPath: string): DatabaseSync {
@@ -268,8 +268,21 @@ export function initSchema(db: DatabaseSync): void {
       sync_state: "TEXT NOT NULL DEFAULT 'active'",
       confirmed_members: 'TEXT',
       expected_unit: 'TEXT',
+      audience_scope: "TEXT NOT NULL DEFAULT 'confirmed'",
     })) {
       if (!existing.some((c) => c.name === name)) db.exec(`ALTER TABLE nest_participants ADD COLUMN ${name} ${type}`);
+    }
+    const rowCols = db.prepare('PRAGMA table_info(nest_rows)').all();
+    if (!rowCols.some((c) => c.name === 'template_json')) {
+      db.exec('ALTER TABLE nest_rows ADD COLUMN template_json TEXT;');
+    }
+    const memberCols = db.prepare('PRAGMA table_info(nest_members)').all();
+    if (!memberCols.some((c) => c.name === 'nickname')) {
+      db.exec('ALTER TABLE nest_members ADD COLUMN nickname TEXT;');
+    }
+    const msgCols = db.prepare('PRAGMA table_info(nest_messages)').all();
+    if (!msgCols.some((c) => c.name === 'text')) {
+      db.exec('ALTER TABLE nest_messages ADD COLUMN text TEXT;');
     }
     db.exec(`
       UPDATE nest_participants SET grant_id='grant_'||id WHERE grant_id IS NULL;
@@ -278,16 +291,22 @@ export function initSchema(db: DatabaseSync): void {
         UPDATE nest_participants SET grant_id='grant_'||NEW.id WHERE id=NEW.id;
       END;
       CREATE TABLE IF NOT EXISTS sync_owners(account_id TEXT PRIMARY KEY, device_id TEXT, epoch INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-      CREATE TRIGGER IF NOT EXISTS recovery_member_added AFTER INSERT ON nest_members BEGIN
+      DROP TRIGGER IF EXISTS recovery_member_added;
+      CREATE TRIGGER recovery_member_added AFTER INSERT ON nest_members BEGIN
         UPDATE nest_participants SET grant_version=grant_version+1,
           sync_state=CASE WHEN accepted_epoch>0 THEN 'paused' ELSE sync_state END
-        WHERE nest_id=NEW.nest_id;
+        WHERE nest_id=NEW.nest_id AND audience_scope!='nest';
       END;
-      CREATE TRIGGER IF NOT EXISTS recovery_member_removed AFTER DELETE ON nest_members BEGIN
+      DROP TRIGGER IF EXISTS recovery_member_removed;
+      CREATE TRIGGER recovery_member_removed AFTER DELETE ON nest_members BEGIN
         UPDATE nest_participants SET grant_version=grant_version+1,
           sync_state=CASE WHEN accepted_epoch>0 THEN 'paused' ELSE sync_state END
-        WHERE nest_id=OLD.nest_id;
+        WHERE nest_id=OLD.nest_id AND audience_scope!='nest';
       END;
+      UPDATE nest_invites
+        SET revoked_at = created_at
+        WHERE revoked_at IS NULL AND consumed_at IS NULL
+          AND created_by != COALESCE((SELECT owner_account_id FROM nests WHERE id = nest_invites.nest_id), '');
       CREATE TABLE IF NOT EXISTS match_keys(
        account_id TEXT NOT NULL REFERENCES accounts(id), version INTEGER NOT NULL,
        sealed TEXT NOT NULL, expires INTEGER, PRIMARY KEY(account_id,version));
@@ -328,6 +347,17 @@ export function randomId(prefix: string, bytes = 12): string {
 
 export function randomToken(prefix: string, bytes = 24): string {
   return `${prefix}_${randomBytes(bytes).toString('base64url')}`;
+}
+
+const INVITE_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+/** 8 位大写英文字母与数字邀请码，约 41 bit 随机空间。 */
+export function randomInviteCode(length = 8): string {
+  let result = '';
+  for (let index = 0; index < length; index += 1) {
+    result += INVITE_CODE_ALPHABET[randomInt(INVITE_CODE_ALPHABET.length)];
+  }
+  return result;
 }
 
 export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {

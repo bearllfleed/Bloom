@@ -1,28 +1,29 @@
 /**
  * 创建搭子小窝页面（/dazi/create）：
- * - 支持先给团队和猫/狗宠物命名（带随机命名与字数限制）；
- * - 若携带 projectId 且创建成功，导航到新建小窝并调用 openNestProjects({ mode: 'add', nestId, projectId })；
- * - 未配置/未连接时允许先在本机草拟名称与宠物，不假造已联网创建。
+ * - 自动预填默认小窝名、小猫和宠物名，零必填即可创建并邀请；
+ * - 未登录时按需弹出统一登录窗，登录后自动继续创建；
+ * - 创建成功后自动发起邀请并拉起系统分享，取消分享仍保留小窝。
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
+import { feedback } from '@/platform/feedback';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
+import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
-import { StickerCard } from '@/ui/components/StickerCard';
 import { TopBar } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 
-import { getLocalNestDraft, resetLocalNestDraft, setLocalNestDraft } from './localDraft';
-import { NestProfileForm } from './NestForms';
-import { NestIdentityCard } from './NestIdentityCard';
+import { inviteShareContent } from './copy';
+import { NestProfileForm, type NestProfileFormValue } from './NestForms';
 import { openNestInviteSheet } from './NestSheets';
 import { useNestState } from './useNestClient';
 
@@ -35,26 +36,29 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const state = useNestState();
-  const draft = getLocalNestDraft();
+  const nickname = usePrefs((s) => s.nickname).trim();
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCreate = async (value: {
-    name: string;
-    pet: 'cat' | 'dog';
-    petName: string;
-    alias: typeof draft.alias;
-  }) => {
-    if (!state.connected) {
-      setLocalNestDraft(value);
-      overlay.toast('已在本机保存草拟小窝，连接测试身份后可正式创建');
-      router.back();
+  const executeCreate = async (value: NestProfileFormValue) => {
+    const currentState = nestClient.getState();
+    if (!currentState.connected) {
+      if (currentState.accountMode) {
+        openAccountAuthSheet({
+          title: '登录后创建小窝',
+          onAuthenticated: () => {
+            void executeCreate(value);
+          },
+        });
+        return;
+      }
+      setError('请先登录搭子账号');
       return;
     }
 
-    if (state.offline) {
-      setError('当前处于离线状态，连网后才能创建小窝');
+    if (currentState.offline) {
+      setError('当前离线，联网后才能创建小窝');
       return;
     }
 
@@ -63,12 +67,12 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
     try {
       const reply = await nestClient.send({
         type: 'create',
-        alias: value.alias,
         name: value.name,
         pet: value.pet,
         petName: value.petName,
+        ...(nickname ? { nickname } : {}),
       });
-      resetLocalNestDraft();
+      feedback.mutateSuccess();
       const createdId = reply.nestId;
       if (createdId) {
         router.replace({ pathname: '/dazi/[id]', params: { id: createdId } });
@@ -80,7 +84,26 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
             onInvite: openNestInviteSheet,
           });
         } else {
-          overlay.toast(`小窝「${value.name}」已建好`);
+          const retryInvite = () => {
+            const current = nestClient.getState();
+            const nest = current.nests.find((item) => item.id === createdId);
+            if (nest) openNestInviteSheet(nest, current.offline);
+            else overlay.toast('请在小窝的更多菜单中重新邀请');
+          };
+          try {
+            const inviteReply = await nestClient.send({ type: 'invite', nestId: createdId });
+            if (!inviteReply.token) throw new Error('邀请暂时不可用');
+            const result = await Share.share({
+              ...inviteShareContent({ name: value.name, petName: value.petName }, inviteReply.token, Platform.OS),
+            });
+            if (result?.action === Share.dismissedAction) overlay.toast('小窝「' + value.name + '」已建好');
+          } catch {
+            overlay.toast('小窝已建好，邀请未发出', {
+              actionLabel: '重新邀请',
+              onAction: retryInvite,
+              durationMs: 6000,
+            });
+          }
         }
       } else {
         router.replace('/dazi');
@@ -94,47 +117,27 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="创建搭子" onBack={() => router.back()} />
+      <TopBar plain title="创建小窝" onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.scrollContent}>
-            {!state.connected && state.configured ? <NestIdentityCard busy={state.busy} error={state.error} /> : null}
+            <View style={styles.cardBody}>
+              {error ? (
+                <View style={[styles.errorBox, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
+                  <AppText variant="caption" tone="danger">
+                    {error}
+                  </AppText>
+                </View>
+              ) : null}
 
-            {!state.configured ? (
-              <StickerCard>
-                <AppText variant="callout" tone="secondary">
-                  当前未配置搭子测试服务，可先在本机草拟小窝名称与宠物形象。
-                </AppText>
-              </StickerCard>
-            ) : null}
-
-            <StickerCard>
-              <View style={styles.cardBody}>
-                {error ? (
-                  <View style={[styles.errorBox, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
-                    <AppText variant="caption" tone="danger">
-                      {error}
-                    </AppText>
-                  </View>
-                ) : null}
-
-                <NestProfileForm
-                  initialName={draft.customized ? draft.name : ''}
-                  initialPet={draft.pet}
-                  initialPetName={draft.petName}
-                  initialAlias={draft.alias}
-                  submitLabel={state.connected ? '创建小窝' : '保存本机草稿'}
-                  busy={busy}
-                  disabled={state.connected && state.offline}
-                  helperText={
-                    initialProjectId
-                      ? '建好小窝后，你可以预览确认再分享所选的个人项目。'
-                      : '不必先选项目，创建后可随时邀请朋友或自行添加项目。'
-                  }
-                  onSubmit={handleCreate}
-                />
-              </View>
-            </StickerCard>
+              <NestProfileForm
+                fullPage
+                submitLabel={initialProjectId ? '创建并分享项目' : '创建并邀请'}
+                busy={busy}
+                disabled={state.connected && state.offline}
+                onSubmit={executeCreate}
+              />
+            </View>
           </KeyboardScrollView>
         </KeyboardForm>
       </DotPaper>
@@ -145,11 +148,12 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scrollContent: {
-    padding: inset.page,
+    flexGrow: 1,
+    paddingHorizontal: inset.page,
     gap: space.md,
-    paddingBottom: space.giant,
+    paddingBottom: space.md,
   },
-  cardBody: { gap: space.md },
+  cardBody: { flexGrow: 1, gap: space.md },
   errorBox: {
     padding: space.sm,
     borderRadius: 10,

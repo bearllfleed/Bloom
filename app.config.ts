@@ -13,13 +13,36 @@ type Variant = 'development' | 'preview' | 'production';
 const variant: Variant = (process.env.EXPO_PUBLIC_APP_VARIANT as Variant | undefined) ?? 'development';
 const BASE_ID = 'com.bloom.habit';
 const suffix = variant === 'production' ? '' : `.${variant === 'development' ? 'dev' : 'preview'}`;
-const displayName = variant === 'production' ? 'Bloom' : variant === 'preview' ? 'Bloom 内测' : 'Bloom 开发';
+const displayName = variant === 'production' ? '日芽' : variant === 'preview' ? '日芽 内测' : '日芽 开发';
 
-const PAPER = '#F5F6F4';
-const NIGHT = '#121413';
-const ACCENT = '#2F6F5E';
+const PAPER = '#FFFAF0';
+const NIGHT = '#15282B';
+const ACCENT = '#405B3F';
 const enableRemoteNotifications = process.env.BLOOM_LOCAL_IOS_PERSONAL_TEAM !== '1';
 const enableHealthKit = process.env.BLOOM_ENABLE_HEALTHKIT === '1' && enableRemoteNotifications;
+
+function inviteLinkUrl(): URL | null {
+  const raw = process.env.EXPO_PUBLIC_INVITE_ORIGIN?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      (url.pathname !== '/' && url.pathname !== '')
+    ) {
+      return null;
+    }
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+const inviteLink = inviteLinkUrl();
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -36,13 +59,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: BASE_ID + suffix,
     buildNumber: '2',
     appleTeamId: '9849JR8DZU',
+    ...(inviteLink ? { associatedDomains: [`applinks:${inviteLink.host}`] } : {}),
     ...(enableHealthKit ? { entitlements: { 'com.apple.developer.healthkit': true } } : {}),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
-      ...(enableHealthKit ? { NSHealthShareUsageDescription: 'Bloom 仅读取饮水量，用于你选择的饮水项目。' } : {}),
+      ...(enableHealthKit ? { NSHealthShareUsageDescription: '日芽仅读取饮水量，用于你选择的饮水项目。' } : {}),
       CFBundleDocumentTypes: [
         {
-          CFBundleTypeName: 'Bloom Backup',
+          CFBundleTypeName: '日芽备份',
           CFBundleTypeRole: 'Editor',
           LSHandlerRank: 'Owner',
           LSItemContentTypes: ['com.bloom.habit.backup'],
@@ -51,7 +75,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       UTExportedTypeDeclarations: [
         {
           UTTypeIdentifier: 'com.bloom.habit.backup',
-          UTTypeDescription: 'Bloom backup',
+          UTTypeDescription: '日芽备份',
           UTTypeConformsTo: ['public.data', 'public.archive'],
           UTTypeTagSpecification: {
             'public.filename-extension': ['bloom'],
@@ -73,6 +97,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.USE_EXACT_ALARM',
     ],
     intentFilters: [
+      ...(inviteLink
+        ? [
+            {
+              action: 'VIEW' as const,
+              autoVerify: true,
+              data: [{ scheme: 'https', host: inviteLink.hostname, pathPrefix: '/invite' }],
+              category: ['DEFAULT' as const, 'BROWSABLE' as const],
+            },
+          ]
+        : []),
       {
         action: 'VIEW',
         autoVerify: false,
@@ -86,7 +120,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     adaptiveIcon: {
-      backgroundColor: ACCENT,
+      backgroundColor: '#567054',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -102,7 +136,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableBackgroundPlayback: false,
       },
     ],
+    'expo-asset',
     'expo-router',
+    'expo-status-bar',
     'expo-sqlite',
     [
       'expo-secure-store',
@@ -123,6 +159,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-localization',
     [
+      'expo-media-library',
+      {
+        photosPermission: false,
+        savePhotosPermission: '允许日芽将年度回顾保存到相册。',
+        isAccessMediaLocationEnabled: false,
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         image: './assets/images/splash-icon.png',
@@ -135,8 +179,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-image-picker',
       {
-        photosPermission: '允许 Bloom 访问相册，给心情配上照片。',
-        cameraPermission: '允许 Bloom 使用相机，拍一张照片记下此刻的心情。',
+        photosPermission: '允许日芽访问相册，给心情配上照片。',
+        cameraPermission: '允许日芽使用相机，拍一张照片记下此刻的心情。',
         microphonePermission: false,
       },
     ],
@@ -153,6 +197,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     typedRoutes: true,
   },
   extra: {
+    ...config.extra,
+    enableRemoteNotifications,
     appVariant: variant,
     enableHealthKit,
   },

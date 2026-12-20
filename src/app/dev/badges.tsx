@@ -34,7 +34,10 @@ export default function DevBadgesScreen() {
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <TopBar title="徽章陈列" onBack={() => router.back()} />
       <DotPaper style={styles.body}>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}
+        >
           <SegmentedControl options={MODES} value={mode} onChange={setMode} />
           <Section title="全部徽章（已获得）">
             {ACHIEVEMENTS.map((def) => (

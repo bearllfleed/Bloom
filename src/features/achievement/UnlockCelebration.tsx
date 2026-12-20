@@ -11,8 +11,6 @@ import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated'
 
 import { achievementById } from '@/domain/achievement/catalog';
 import { achievementCopy } from '@/copy/phase3';
-import { haptics } from '@/platform/haptics';
-import { playSound } from '@/platform/sound';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -49,11 +47,6 @@ export function UnlockCelebration({
   const reduced = useMotionReduced();
   const { width } = useWindowDimensions();
   const def = achievementById(id);
-
-  useEffect(() => {
-    haptics.success();
-    void playSound('badge');
-  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

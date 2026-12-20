@@ -6,7 +6,7 @@ import type { ProjectEntity } from '@/domain/types';
 import { graduationCopy } from '@/copy/phase2';
 import { confirmCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
-import { haptics } from '@/platform/haptics';
+import { feedback } from '@/platform/feedback';
 import { useFocusSession } from '@/services/focusService';
 import { projectService } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
@@ -21,16 +21,19 @@ const DELETE_UNDO_MS = 5000;
 export function pauseProject(project: ProjectEntity): void {
   if (activeFocus(project.id)) return;
   if (!projectService.pause(project.id)) return;
-  haptics.soft();
+  feedback.softState();
   overlay.toast(toastCopy.paused(project.name), {
     actionLabel: toastCopy.undo,
-    onAction: () => projectService.resume(project.id),
+    onAction: () => {
+      projectService.resume(project.id);
+      feedback.softState();
+    },
   });
 }
 
 export function resumeProject(project: ProjectEntity): void {
   if (!projectService.resume(project.id)) return;
-  haptics.soft();
+  feedback.softState();
   overlay.toast(toastCopy.resumed(project.name));
 }
 
@@ -44,8 +47,9 @@ export async function graduateEarly(project: ProjectEntity): Promise<boolean> {
     cancelLabel: graduationCopy.earlyCancel,
   });
   if (!confirmed) return false;
-  haptics.success();
-  return projectService.graduateNow(project.id);
+  const ok = projectService.graduateNow(project.id);
+  if (ok) feedback.graduateManual();
+  return ok;
 }
 
 /** 删除：确认后返回 true（调用方可据此离开详情页） */
@@ -60,11 +64,14 @@ export async function deleteProject(project: ProjectEntity): Promise<boolean> {
     destructive: true,
   });
   if (!confirmed) return false;
-  haptics.warning();
+  feedback.softState();
   projectService.softDelete(project.id);
   overlay.toast(toastCopy.deletedProject(project.name), {
     actionLabel: toastCopy.undo,
-    onAction: () => projectService.undoDelete(project.id),
+    onAction: () => {
+      projectService.undoDelete(project.id);
+      feedback.mutateSuccess();
+    },
     durationMs: DELETE_UNDO_MS,
   });
   return true;

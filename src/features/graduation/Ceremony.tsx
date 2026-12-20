@@ -15,9 +15,9 @@ import { getProjectSummary } from '@/services/queries';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
+import { CountUpText } from '@/ui/components/CountUpText';
 import { DotPaper } from '@/ui/components/DotPaper';
-import { ProjectIcon } from '@/ui/icons/ProjectIcon';
-import { Duoduo } from '@/ui/illustrations/Duoduo';
+import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { radius, space, spring } from '@/ui/tokens';
@@ -88,7 +88,7 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
                   .mass(spring.gentle.mass)
           }
         >
-          <Duoduo size={120} mood="cheer" pose="seed" accessory="gradCap" />
+          <SpotIllustration spot="landscape" size={120} />
         </Animated.View>
         <Animated.View
           entering={
@@ -105,7 +105,7 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
           <AppText variant="title2" align="center">
             {graduationCopy.certificate}
           </AppText>
-          <ProjectIcon id={project.iconId} size={64} sticker />
+          <SpotIllustration iconId={project.iconId} name={project.name} size={64} />
           <AppText variant="title3" align="center" numberOfLines={1}>
             {project.name}
           </AppText>
@@ -115,10 +115,15 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
           <View style={styles.stats}>
             <Stat
               label={graduationCopy.doneDays}
-              value={`${total.value}${total.unit === 'times' ? project.unit : '天'}`}
+              value={total.value}
+              format={(n) => `${n}${total.unit === 'times' ? project.unit : '天'}`}
             />
-            <Stat label={graduationCopy.rate} value={rate.rate === null ? '—' : `${Math.round(rate.rate * 100)}%`} />
-            <Stat label={graduationCopy.best} value={`${streak.best}${unit}`} />
+            <Stat
+              label={graduationCopy.rate}
+              value={rate.rate === null ? null : Math.round(rate.rate * 100)}
+              format={(n) => `${n}%`}
+            />
+            <Stat label={graduationCopy.best} value={streak.best} format={(n) => `${n}${unit}`} />
           </View>
           <AppText variant="callout" align="center">
             {comment(rate.rate)}
@@ -166,13 +171,17 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, format }: { label: string; value: number | null; format: (n: number) => string }) {
   return (
     <View style={styles.stat}>
       <AppText variant="caption" tone="secondary">
         {label}
       </AppText>
-      <AppText variant="numberS">{value}</AppText>
+      {value === null ? (
+        <AppText variant="numberS">—</AppText>
+      ) : (
+        <CountUpText variant="numberS" value={value} format={format} delayMs={700} durationMs={1000} />
+      )}
     </View>
   );
 }

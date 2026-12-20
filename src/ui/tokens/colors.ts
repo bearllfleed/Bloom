@@ -2,12 +2,12 @@
  * 语义颜色：每个变量都有浅色、深色两个取值。
  * 组件只能用这里的语义名，不能直接写色值。
  */
-import { ink, night, semantic } from './palette';
+import { focusPalette, ink, night, paper, persimmon, semantic } from './palette';
 
 export type ColorScheme = 'light' | 'dark';
 
 export interface SemanticColors {
-  /** 全局背景 */
+  /** 全局背景（暖纸 / 夜青） */
   background: string;
   /** 保留向后兼容的弱点色 */
   dot: string;
@@ -19,7 +19,7 @@ export interface SemanticColors {
   textSecondary: string;
   textMuted: string;
   hairline: string;
-  /** 弱底：未完成热力格、禁用底、分段控件底 */
+  /** 弱底：次按钮、未完成热力格、分段控件底 */
   weak: string;
   /** 链接与强调文字 */
   link: string;
@@ -36,6 +36,24 @@ export interface SemanticColors {
   accentSoft: string;
   accentSofter: string;
   focusRing: string;
+  /** 选中标签、今日柱、送花等暖柿强调色 */
+  emphasis: string;
+  /** 橙花图形色 */
+  petal: string;
+  /** 悬浮底栏选中胶囊衬底 */
+  tabPill: string;
+  /** 心情轻条底色 */
+  journalBg: string;
+  /** 周历有记录圆点 */
+  recordDot: string;
+  /** 专注页专属色 */
+  focusBg: string;
+  focusSheet: string;
+  focusText: string;
+  focusSecondary: string;
+  focusGold: string;
+  focusOnGold: string;
+  focusHairline: string;
   /** 撤销条 */
   toast: string;
   onToast: string;
@@ -57,37 +75,63 @@ export interface SemanticColors {
 }
 
 const light = {
-  dot: 'rgba(26,29,28,0.03)',
+  dot: 'rgba(53,45,38,0.03)',
   text: ink[900],
   textSecondary: ink[600],
-  textMuted: '#676F6B',
-  toast: 'rgba(26,29,28,0.92)',
-  onToast: '#FFFFFF',
-  scrim: 'rgba(17,21,20,0.32)',
+  textMuted: ink[400],
+  emphasis: persimmon.light,
+  petal: persimmon.petalLight,
+  tabPill: persimmon.pillLight,
+  journalBg: paper.journal,
+  recordDot: persimmon.dotLight,
+  focusBg: focusPalette.bg,
+  focusSheet: focusPalette.sheet,
+  focusText: focusPalette.text,
+  focusSecondary: focusPalette.secondary,
+  focusGold: focusPalette.gold,
+  focusOnGold: focusPalette.onGold,
+  focusHairline: focusPalette.hairline,
+  toast: '#FFFDF7',
+  onToast: '#352D26',
+  toastAction: '#AC471C',
+  scrim: 'rgba(33,28,23,0.38)',
   success: semantic.success.graphic,
   successText: semantic.success.text,
   warning: semantic.warning.graphic,
   warningText: semantic.warning.text,
   danger: semantic.danger.graphic,
   dangerText: semantic.danger.text,
-  missedDot: '#CBD1CE',
+  missedDot: '#D6CCB8',
 };
 
 const dark = {
-  dot: 'rgba(255,255,255,0.04)',
+  dot: 'rgba(255,242,213,0.04)',
   text: night.text,
   textSecondary: night.textSecondary,
   textMuted: night.textMuted,
-  toast: night.text,
-  onToast: '#121413',
-  scrim: 'rgba(0,0,0,0.62)',
-  success: '#4CC29E',
-  successText: '#7EDCC2',
-  warning: '#E6AE4C',
-  warningText: '#F2C97D',
-  danger: '#E86F73',
-  dangerText: '#F59B9E',
-  missedDot: '#3B423F',
+  emphasis: persimmon.dark,
+  petal: persimmon.petalDark,
+  tabPill: persimmon.pillDark,
+  journalBg: night.journal,
+  recordDot: persimmon.dotDark,
+  focusBg: focusPalette.bg,
+  focusSheet: focusPalette.sheet,
+  focusText: focusPalette.text,
+  focusSecondary: focusPalette.secondary,
+  focusGold: focusPalette.gold,
+  focusOnGold: focusPalette.onGold,
+  focusHairline: focusPalette.hairline,
+  toast: '#213B40',
+  onToast: '#FFF2D5',
+  toastAction: '#F6CF87',
+  scrim: 'rgba(8,18,20,0.68)',
+  success: '#8ED09E',
+  successText: '#AEE4BA',
+  warning: '#F0BC68',
+  warningText: '#F8D495',
+  danger: '#EB7D7A',
+  dangerText: '#F8ABA8',
+  missedDot: '#3C5459',
 };
 
 export const colorSchemes = { light, dark };

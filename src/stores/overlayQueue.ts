@@ -37,6 +37,8 @@ export interface SheetSpec {
   canDismiss?: () => boolean;
   /** 面板被关掉后回调：点按钮、下滑、点遮罩，最终都会走 closeSheet */
   onClosed?: () => void;
+  /** 面板底面材质：默认随系统纸面/深青，focus 专属使用专注夜窗深青 */
+  surface?: 'default' | 'focus';
 }
 
 export interface MenuItem {
@@ -85,6 +87,7 @@ interface OverlayState {
   dialog: DialogSpec | null;
   sheets: SheetSpec[];
   menu: MenuSpec | null;
+  modal: { id: number; render: (close: () => void) => ReactNode; selfAnimated?: boolean } | null;
   queue: QueuedOverlay[];
   active: QueuedOverlay | null;
 }
@@ -94,6 +97,7 @@ export const useOverlayStore = create<OverlayState>(() => ({
   dialog: null,
   sheets: [],
   menu: null,
+  modal: null,
   queue: [],
   active: null,
 }));
@@ -105,7 +109,15 @@ let gapTimer: ReturnType<typeof setTimeout> | null = null;
 /** 用户主动的弹层都关闭后，从队列取下一个 */
 function pump() {
   const state = useOverlayStore.getState();
-  if (state.active || state.dialog || state.sheets.length > 0 || state.menu || state.queue.length === 0 || gapTimer)
+  if (
+    state.active ||
+    state.dialog ||
+    state.sheets.length > 0 ||
+    state.menu ||
+    state.modal ||
+    state.queue.length === 0 ||
+    gapTimer
+  )
     return;
   const [next, ...rest] = [...state.queue].sort(
     (a, b) => QUEUE_PRIORITY[a.kind] - QUEUE_PRIORITY[b.kind] || a.id - b.id,
@@ -147,7 +159,10 @@ export const overlay = {
   },
 
   /** 打开底部面板，返回关闭函数 */
-  openSheet(render: SheetSpec['render'], options: Pick<SheetSpec, 'canDismiss' | 'onClosed'> = {}): () => void {
+  openSheet(
+    render: SheetSpec['render'],
+    options: Pick<SheetSpec, 'canDismiss' | 'onClosed' | 'surface'> = {},
+  ): () => void {
     Keyboard.dismiss();
     const id = nextId++;
     useOverlayStore.setState((s) => ({ sheets: [...s.sheets, { id, render, ...options }] }));
@@ -181,6 +196,19 @@ export const overlay = {
     const menu = useOverlayStore.getState().menu;
     useOverlayStore.setState({ menu: null });
     menu?.onClose?.();
+    schedulePump();
+  },
+
+  openModal(render: (close: () => void) => ReactNode, options?: { selfAnimated?: boolean }): () => void {
+    Keyboard.dismiss();
+    const id = nextId++;
+    useOverlayStore.setState({ modal: { id, render, selfAnimated: options?.selfAnimated } });
+    return () => overlay.closeModal(id);
+  },
+
+  closeModal(id?: number) {
+    if (id !== undefined && useOverlayStore.getState().modal?.id !== id) return;
+    useOverlayStore.setState({ modal: null });
     schedulePump();
   },
 

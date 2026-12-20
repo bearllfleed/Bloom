@@ -9,5 +9,10 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 export default function DaziLayout() {
   const { colors } = useTheme();
   if (!isDaziEnabled()) return <Redirect href="/" />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="index" options={{ fullScreenGestureEnabled: false }} />
+      <Stack.Screen name="[id]" options={{ fullScreenGestureEnabled: false }} />
+    </Stack>
+  );
 }

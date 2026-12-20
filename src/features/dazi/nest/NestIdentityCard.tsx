@@ -2,6 +2,7 @@
  * 搭子 V2 测试身份连接卡片：
  * 说明本机个人数据与小窝汇总分享边界，支持安全输入测试身份码并调用 nestClient.connect。
  */
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
@@ -28,6 +29,18 @@ export function NestIdentityCard({ busy, error, compact = false, onConnected }: 
   const [hidden, setHidden] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  if (nestClient.getState().accountMode)
+    return (
+      <StickerCard>
+        <View style={styles.root}>
+          <AppText variant="title3">和朋友一起坚持</AppText>
+          <AppText variant="callout" tone="secondary">
+            登录后可以创建或加入小窝。只有你选定的项目汇总会分享给搭子。
+          </AppText>
+          <CandyButton label="登录或注册搭子账号" onPress={() => router.push('/dazi/account')} />
+        </View>
+      </StickerCard>
+    );
   const submit = async () => {
     const trimmed = code.trim();
     if (!trimmed || busy) return;

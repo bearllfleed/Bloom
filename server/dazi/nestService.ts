@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Alias, Pet } from '../../src/domain/dazi/contract';
+import type { Pet } from '../../src/domain/dazi/contract';
 import type {
+  AudienceScope,
   Nest,
   NestCommand,
   NestInvite,
@@ -13,12 +14,14 @@ import type {
   ProjectKind,
   PublishItem,
   Reaction,
+  SharedProjectTemplate,
   ShareInfo,
   Snapshot,
   Visibility,
 } from '../../src/domain/dazi/nest';
 import { beijingDate } from '../../src/domain/dazi/rules';
-import { hashDigest, randomId, randomToken, withTransaction } from './db';
+import { hashDigest, randomId, randomInviteCode, randomToken, withTransaction } from './db';
+import { validateSharedProjectTemplate } from './nestValidate';
 
 export type NestTier = 'free' | 'pro';
 
@@ -48,7 +51,8 @@ type NestMemberRow = {
   id: string;
   nest_id: string;
   account_id: string;
-  alias: Alias;
+  alias: string;
+  nickname?: string | null;
   owner: number;
   joined_at: number;
 };
@@ -67,6 +71,7 @@ type NestInviteRow = {
 
 type NestParticipantRow = {
   sync_state?: string;
+  audience_scope?: string;
   id: string;
   nest_id: string;
   row_id: string;
@@ -94,6 +99,7 @@ type NestMessageRow = {
   row_id: string;
   reaction: Reaction;
   phrase: number | null;
+  text?: string | null;
   day: string;
   created_at: number;
 };
@@ -127,7 +133,7 @@ function stableStringify(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
 }
 
-function isQuietHoursBeijing(now: number): boolean {
+export function isQuietHoursBeijing(now: number): boolean {
   const shifted = new Date(now + 8 * 3_600_000);
   const hour = shifted.getUTCHours();
   return hour >= 22 || hour < 8;
@@ -247,84 +253,78 @@ export class NestService {
   }
 
   execute(account: NestAccount, body: NestRequest): NestServiceResult {
+    return withTransaction(this.db, () => this.executeInTransaction(account, body, false));
+  }
+
+  // V3 authenticates and checks the device, epoch and audience under this same write lock.
+  executeInTransaction(account: NestAccount, body: NestRequest, authenticated: boolean): NestServiceResult {
     const now = this.now();
-
-    return withTransaction(this.db, () => {
-      if (body.command.type === 'list') {
-        return {
-          ok: true,
-          status: 200,
-          reply: this.buildReply(account, now),
-        };
+    if (body.command.type === 'list') {
+      return {
+        ok: true,
+        status: 200,
+        reply: this.buildReply(account, now),
+      };
+    }
+    if (body.command.type === 'preview') {
+      const previewRes = this.handlePreview(body.command.token, now);
+      if (!previewRes.ok) {
+        return { ok: false, status: previewRes.status, error: previewRes.error };
       }
-
-      if (body.command.type === 'preview') {
-        const previewRes = this.handlePreview(body.command.token, now);
-        if (!previewRes.ok) {
-          return { ok: false, status: previewRes.status, error: previewRes.error };
-        }
-        return {
-          ok: true,
-          status: 200,
-          reply: this.buildReply(account, now, { preview: previewRes.preview }),
-        };
-      }
-
-      if (this.db.prepare('SELECT 1 FROM sync_owners WHERE account_id=? AND epoch>0').get(account.id)) {
-        return { ok: false, status: 426, error: 'V2_UPGRADE_REQUIRED' };
-      }
-      const commandHash = hashDigest(stableStringify(body.command));
-      const existing = this.db
-        .prepare('SELECT * FROM nest_idempotency WHERE account_id = ? AND request_id = ?')
-        .get(account.id, body.requestId) as IdempotencyRow | undefined;
-
-      if (existing) {
-        return this.handleIdempotentRetry(account, body, commandHash, existing, now);
-      }
-
-      const outcome = this.dispatchCommand(account, body.command, body.requestId, now);
-
-      if (body.command.type !== 'deleteAccount') {
-        const nestId =
-          outcome.ok && outcome.nestIdForIdem !== undefined
-            ? outcome.nestIdForIdem
-            : 'nestId' in body.command
-              ? body.command.nestId
-              : null;
-        this.db
-          .prepare(
-            'INSERT INTO nest_idempotency (account_id, request_id, command_hash, status, nest_id, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          )
-          .run(account.id, body.requestId, commandHash, outcome.status, nestId, outcome.ok ? null : outcome.error, now);
-      }
-
-      if (!outcome.ok) {
-        return { ok: false, status: outcome.status, error: outcome.error };
-      }
-
-      if (body.command.type === 'deleteAccount') {
-        return {
-          ok: true,
-          status: outcome.status,
-          reply: {
-            subject: account.subject,
-            pro: account.tier === 'pro',
-            allowReminders: true,
-            nests: [],
-            ownKeys: [],
-          },
-        };
-      }
-
+      return {
+        ok: true,
+        status: 200,
+        reply: this.buildReply(account, now, { preview: previewRes.preview }),
+      };
+    }
+    if (!authenticated && this.db.prepare('SELECT 1 FROM sync_owners WHERE account_id=? AND epoch>0').get(account.id)) {
+      return { ok: false, status: 426, error: 'V2_UPGRADE_REQUIRED' };
+    }
+    const commandHash = hashDigest(stableStringify(body.command));
+    const existing = this.db
+      .prepare('SELECT * FROM nest_idempotency WHERE account_id = ? AND request_id = ?')
+      .get(account.id, body.requestId) as IdempotencyRow | undefined;
+    if (existing) {
+      return this.handleIdempotentRetry(account, body, commandHash, existing, now);
+    }
+    const outcome = this.dispatchCommand(account, body.command, body.requestId, now);
+    if (body.command.type !== 'deleteAccount') {
+      const nestId =
+        outcome.ok && outcome.nestIdForIdem !== undefined
+          ? outcome.nestIdForIdem
+          : 'nestId' in body.command
+            ? body.command.nestId
+            : null;
+      this.db
+        .prepare(
+          'INSERT INTO nest_idempotency (account_id, request_id, command_hash, status, nest_id, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(account.id, body.requestId, commandHash, outcome.status, nestId, outcome.ok ? null : outcome.error, now);
+    }
+    if (!outcome.ok) {
+      return { ok: false, status: outcome.status, error: outcome.error };
+    }
+    if (body.command.type === 'deleteAccount') {
       return {
         ok: true,
         status: outcome.status,
-        reply: this.buildReply(account, now, {
-          ...(outcome.replyNestId !== undefined ? { nestId: outcome.replyNestId } : {}),
-          ...(outcome.token !== undefined ? { token: outcome.token } : {}),
-        }),
+        reply: {
+          subject: account.subject,
+          pro: account.tier === 'pro',
+          allowReminders: true,
+          nests: [],
+          ownKeys: [],
+        },
       };
-    });
+    }
+    return {
+      ok: true,
+      status: outcome.status,
+      reply: this.buildReply(account, now, {
+        ...(outcome.replyNestId !== undefined ? { nestId: outcome.replyNestId } : {}),
+        ...(outcome.token !== undefined ? { token: outcome.token } : {}),
+      }),
+    };
   }
 
   private handleIdempotentRetry(
@@ -364,8 +364,9 @@ export class NestService {
         };
       }
       case 'invite': {
-        if (!this.isActiveMember(cmd.nestId, account.id)) {
-          return { ok: false, status: 403, error: '你已不在该小窝或小窝已解散' };
+        const me = this.getMemberRow(cmd.nestId, account.id);
+        if (!this.isActiveMember(cmd.nestId, account.id) || !me || me.owner !== 1) {
+          return { ok: false, status: 403, error: '只有小窝创建者可以邀请朋友' };
         }
         const eph = this.ephemeralInvites.get(`${account.id}:${body.requestId}`);
         if (!eph) {
@@ -433,7 +434,7 @@ export class NestService {
     | { ok: false; status: number; error: string } {
     switch (cmd.type) {
       case 'create':
-        return this.handleCreate(account, cmd.alias, cmd.name, cmd.pet, cmd.petName, now);
+        return this.handleCreate(account, cmd.alias, cmd.nickname, cmd.name, cmd.pet, cmd.petName, now);
       case 'edit':
         return this.handleEdit(account.id, cmd.nestId, cmd.name, cmd.pet, cmd.petName, now);
       case 'invite':
@@ -441,7 +442,7 @@ export class NestService {
       case 'revokeInvite':
         return this.handleRevokeInvite(account.id, cmd.nestId, now);
       case 'join':
-        return this.handleJoin(account.id, cmd.token, cmd.alias, now);
+        return this.handleJoin(account.id, cmd.token, cmd.alias, cmd.nickname, now);
       case 'removeMember':
         return this.handleRemoveMember(account.id, cmd.nestId, cmd.memberId, now);
       case 'leave':
@@ -451,13 +452,22 @@ export class NestService {
       case 'publish':
         return this.handlePublish(account, cmd.nestId, cmd.items, now);
       case 'visibility':
-        return this.handleVisibility(account.id, cmd.nestId, cmd.rowId, cmd.info, now);
+        return this.handleVisibility(account.id, cmd.nestId, cmd.rowId, cmd.info, cmd.audienceScope, now);
       case 'unshare':
         return this.handleUnshare(account.id, cmd.nestId, cmd.rowId, now);
       case 'sync':
         return this.handleSync(account.id, cmd.nestId, cmd.rowId, cmd.revision, cmd.progress, now);
       case 'react':
-        return this.handleReact(account.id, cmd.nestId, cmd.rowId, cmd.memberId, cmd.reaction, cmd.phrase, now);
+        return this.handleReact(
+          account.id,
+          cmd.nestId,
+          cmd.rowId,
+          cmd.memberId,
+          cmd.reaction,
+          cmd.phrase,
+          cmd.text,
+          now,
+        );
       case 'preferences':
         return this.handlePreferences(account.id, cmd.allowReminders, now);
       case 'deleteAccount':
@@ -472,16 +482,25 @@ export class NestService {
     const tokenHash = hashDigest(token);
     const invite = this.db.prepare('SELECT * FROM nest_invites WHERE token_hash = ?').get(tokenHash) as
       NestInviteRow | undefined;
-    if (!invite || invite.revoked_at !== null || invite.consumed_at !== null || invite.expires_at <= now) {
+    if (!invite) {
       return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
     }
+    if (invite.revoked_at !== null) {
+      return { ok: false, status: 410, error: '这份邀请已被撤回，请让朋友重新邀请' };
+    }
+    if (invite.consumed_at !== null) {
+      return { ok: false, status: 410, error: '这份邀请已被使用，请让朋友重新邀请' };
+    }
+    if (invite.expires_at <= now) {
+      return { ok: false, status: 410, error: '这份邀请已过期，请让朋友重新邀请' };
+    }
     const nest = this.getActiveNestRow(invite.nest_id);
-    if (!nest) {
+    if (!nest || invite.created_by !== nest.owner_account_id) {
       return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
     }
     const members = this.listMembers(nest.id);
     if (members.length >= MAX_NEST_MEMBERS) {
-      return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
+      return { ok: false, status: 410, error: '小窝成员人数已满' };
     }
     const owner = members.find((m) => m.owner === 1);
     if (!owner) {
@@ -494,7 +513,8 @@ export class NestService {
         name: nest.name,
         pet: nest.pet,
         petName: nest.pet_name,
-        ownerAlias: owner.alias,
+        ownerAlias: owner.nickname || owner.alias || '小窝创建者',
+        memberCount: members.length,
         expiresAt: invite.expires_at,
       },
     };
@@ -502,7 +522,8 @@ export class NestService {
 
   private handleCreate(
     account: NestAccount,
-    alias: Alias,
+    alias: string | undefined,
+    nickname: string | undefined,
     name: string,
     pet: Pet,
     petName: string,
@@ -515,6 +536,8 @@ export class NestService {
     }
     const nestId = randomId('nest', 10);
     const memberId = randomId('nmem', 10);
+    const storedNickname = nickname?.trim() || null;
+    const storedAlias = storedNickname ?? alias ?? '';
 
     this.db
       .prepare(
@@ -524,8 +547,10 @@ export class NestService {
       .run(nestId, account.id, name, pet, petName, now, now);
 
     this.db
-      .prepare('INSERT INTO nest_members (id, nest_id, account_id, alias, owner, joined_at) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(memberId, nestId, account.id, alias, now);
+      .prepare(
+        'INSERT INTO nest_members (id, nest_id, account_id, alias, nickname, owner, joined_at) VALUES (?, ?, ?, ?, ?, 1, ?)',
+      )
+      .run(memberId, nestId, account.id, storedAlias, storedNickname, now);
 
     return { ok: true, status: 200, replyNestId: nestId, nestIdForIdem: nestId };
   }
@@ -560,18 +585,31 @@ export class NestService {
   ): { ok: true; status: 200; token: string } | { ok: false; status: number; error: string } {
     const nest = this.getActiveNestRow(nestId);
     const me = this.getMemberRow(nestId, accountId);
-    if (!nest || !me) {
-      return { ok: false, status: 403, error: '只有小窝当前成员可以生成邀请' };
+    if (!nest || !me || me.owner !== 1) {
+      return { ok: false, status: 403, error: '只有小窝创建者可以邀请朋友' };
     }
     if (this.listMembers(nestId).length >= MAX_NEST_MEMBERS) {
       return { ok: false, status: 409, error: '小窝成员人数已满' };
     }
 
-    this.revokeActiveInvitesForMember(nestId, accountId, now);
+    this.revokeAllActiveInvitesForNest(nestId, now);
 
     const inviteId = randomId('ninv', 10);
-    const token = randomToken('dazi_ninv', 24);
-    const tokenHash = hashDigest(token);
+    let token = '';
+    let tokenHash = '';
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate = randomInviteCode();
+      const candidateHash = hashDigest(candidate);
+      const exists = this.db.prepare('SELECT 1 FROM nest_invites WHERE token_hash = ?').get(candidateHash);
+      if (!exists) {
+        token = candidate;
+        tokenHash = candidateHash;
+        break;
+      }
+    }
+    if (!token) {
+      return { ok: false, status: 503, error: '邀请码生成失败，请稍后重试' };
+    }
     const expiresAt = now + INVITE_TTL_MS;
 
     this.db
@@ -592,37 +630,18 @@ export class NestService {
   ): { ok: true; status: 200 } | { ok: false; status: number; error: string } {
     const nest = this.getActiveNestRow(nestId);
     const me = this.getMemberRow(nestId, accountId);
-    if (!nest || !me) {
-      return { ok: false, status: 403, error: '只有小窝当前成员可以撤回邀请' };
+    if (!nest || !me || me.owner !== 1) {
+      return { ok: false, status: 403, error: '只有小窝创建者可以撤回邀请' };
     }
-    if (me.owner === 1) {
-      this.revokeAllActiveInvitesForNest(nestId, now);
-      return { ok: true, status: 200 };
-    }
-    const ownActive = this.db
-      .prepare(
-        'SELECT 1 AS ok FROM nest_invites WHERE nest_id = ? AND created_by = ? AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at > ? LIMIT 1',
-      )
-      .get(nestId, accountId, now) as { ok: number } | undefined;
-    if (ownActive) {
-      this.revokeActiveInvitesForMember(nestId, accountId, now);
-      return { ok: true, status: 200 };
-    }
-    const othersActive = this.db
-      .prepare(
-        'SELECT 1 AS ok FROM nest_invites WHERE nest_id = ? AND created_by != ? AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at > ? LIMIT 1',
-      )
-      .get(nestId, accountId, now) as { ok: number } | undefined;
-    if (othersActive) {
-      return { ok: false, status: 403, error: '只有队主或邀请发起人可以撤回邀请' };
-    }
+    this.revokeAllActiveInvitesForNest(nestId, now);
     return { ok: true, status: 200 };
   }
 
   private handleJoin(
     accountId: string,
     token: string,
-    alias: Alias,
+    alias: string | undefined,
+    nickname: string | undefined,
     now: number,
   ):
     | { ok: true; status: 200; replyNestId: string; nestIdForIdem: string }
@@ -630,8 +649,14 @@ export class NestService {
     const tokenHash = hashDigest(token);
     const invite = this.db.prepare('SELECT * FROM nest_invites WHERE token_hash = ?').get(tokenHash) as
       NestInviteRow | undefined;
-    if (!invite || invite.revoked_at !== null || invite.expires_at <= now) {
+    if (!invite) {
       return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
+    }
+    if (invite.revoked_at !== null) {
+      return { ok: false, status: 410, error: '这份邀请已被撤回，请让朋友重新邀请' };
+    }
+    if (invite.expires_at <= now) {
+      return { ok: false, status: 410, error: '这份邀请已过期，请让朋友重新邀请' };
     }
     if (invite.consumed_at !== null) {
       if (invite.consumed_by === accountId && this.isActiveMember(invite.nest_id, accountId)) {
@@ -641,7 +666,7 @@ export class NestService {
     }
 
     const nest = this.getActiveNestRow(invite.nest_id);
-    if (!nest) {
+    if (!nest || invite.created_by !== nest.owner_account_id) {
       return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
     }
     const existingMember = this.getMemberRow(nest.id, accountId);
@@ -650,9 +675,9 @@ export class NestService {
     }
     const members = this.listMembers(nest.id);
     if (members.length >= MAX_NEST_MEMBERS) {
-      return { ok: false, status: 410, error: '这份邀请已不可用，请让朋友重新邀请' };
+      return { ok: false, status: 410, error: '小窝成员人数已满' };
     }
-    if (members.some((m) => m.alias === alias)) {
+    if (alias !== undefined && nickname === undefined && members.some((m) => m.alias === alias)) {
       return { ok: false, status: 409, error: '小窝内已有成员使用该代称，请更换其他代称后再加入' };
     }
     if (this.countParticipatingNests(accountId) >= MAX_PARTICIPATING_NESTS) {
@@ -670,9 +695,13 @@ export class NestService {
     this.purgeEphemeralByInviteId(invite.id);
 
     const memberId = randomId('nmem', 10);
+    const storedNickname = nickname?.trim() || null;
+    const storedAlias = storedNickname ?? alias ?? '';
     this.db
-      .prepare('INSERT INTO nest_members (id, nest_id, account_id, alias, owner, joined_at) VALUES (?, ?, ?, ?, 0, ?)')
-      .run(memberId, nest.id, accountId, alias, now);
+      .prepare(
+        'INSERT INTO nest_members (id, nest_id, account_id, alias, nickname, owner, joined_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+      )
+      .run(memberId, nest.id, accountId, storedAlias, storedNickname, now);
     this.db.prepare('UPDATE nests SET updated_at = ? WHERE id = ?').run(now, nest.id);
 
     return { ok: true, status: 200, replyNestId: nest.id, nestIdForIdem: nest.id };
@@ -795,8 +824,8 @@ export class NestService {
 
       if (item.rowId !== undefined) {
         const rowExists = this.db
-          .prepare('SELECT id FROM nest_rows WHERE id = ? AND nest_id = ?')
-          .get(item.rowId, nestId) as { id: string } | undefined;
+          .prepare('SELECT id, template_json FROM nest_rows WHERE id = ? AND nest_id = ?')
+          .get(item.rowId, nestId) as { id: string; template_json: string | null } | undefined;
         if (!rowExists) {
           return { ok: false, status: 404, error: '未找到要参加的分享项目' };
         }
@@ -812,7 +841,23 @@ export class NestService {
         if (publicParticipants.length === 0) {
           return { ok: false, status: 403, error: '仅分享比例的私人项目不开放加入' };
         }
-        if (item.info.visibility !== 'private' && item.info.kind !== publicParticipants[0]!.info_kind) {
+        let expectedKind: ProjectKind = publicParticipants[0]!.info_kind!;
+        if (rowExists.template_json) {
+          try {
+            const parsed = validateSharedProjectTemplate(JSON.parse(rowExists.template_json));
+            if (parsed.ok) {
+              expectedKind =
+                parsed.value.rule.measure?.mode === 'duration'
+                  ? 'seconds'
+                  : parsed.value.rule.measure?.mode === 'amount'
+                    ? 'amount'
+                    : 'count';
+            }
+          } catch {
+            // 回退首个公开参与者类型
+          }
+        }
+        if (item.info.visibility !== 'private' && item.info.kind !== expectedKind) {
           return { ok: false, status: 400, error: '只能使用同类型的项目加入该分享' };
         }
       }
@@ -824,14 +869,16 @@ export class NestService {
     }
 
     // 第二阶段：原子写入
-    const insertRow = this.db.prepare('INSERT INTO nest_rows (id, nest_id, created_at) VALUES (?, ?, ?)');
+    const insertRow = this.db.prepare(
+      'INSERT INTO nest_rows (id, nest_id, created_at, template_json) VALUES (?, ?, ?, ?)',
+    );
     const insertPart = this.db.prepare(
       `INSERT INTO nest_participants (
          id, nest_id, row_id, member_id, account_id, project_key,
          visibility, info_name, info_kind, revision,
          progress_date, progress_percent, detail_value, detail_target, detail_unit,
-         joined_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         joined_at, updated_at, audience_scope
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     const touchedCompletedRowIds: string[] = [];
@@ -839,7 +886,8 @@ export class NestService {
       const item = items[i]!;
       const rowId = item.rowId ?? randomId('nrow', 10);
       if (item.rowId === undefined) {
-        insertRow.run(rowId, nestId, now + i);
+        const tplJson = item.template && item.info.visibility !== 'private' ? JSON.stringify(item.template) : null;
+        insertRow.run(rowId, nestId, now + i, tplJson);
       }
 
       const partId = randomId('npart', 10);
@@ -849,6 +897,7 @@ export class NestService {
       const pDate = item.progress ? item.progress.date : null;
       const pPercent = item.progress ? item.progress.percent : null;
       const detail = item.info.visibility === 'detail' ? item.progress?.detail : undefined;
+      const audienceScope: AudienceScope = item.audienceScope ?? 'confirmed';
 
       insertPart.run(
         partId,
@@ -868,6 +917,7 @@ export class NestService {
         detail ? detail.unit : null,
         now + i,
         now,
+        audienceScope,
       );
 
       if (item.progress && item.progress.percent === 100 && item.progress.date === today) {
@@ -888,6 +938,7 @@ export class NestService {
     nestId: string,
     rowId: string,
     info: ShareInfo,
+    audienceScope: AudienceScope | undefined,
     now: number,
   ): { ok: true; status: 200 } | { ok: false; status: number; error: string } {
     const nest = this.getActiveNestRow(nestId);
@@ -930,13 +981,24 @@ export class NestService {
         )
         .run(info.name, info.kind, now, part.id);
     } else {
-      this.db
-        .prepare(
-          `UPDATE nest_participants
-           SET visibility = 'detail', info_name = ?, info_kind = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(info.name, info.kind, now, part.id);
+      if (audienceScope === 'nest') {
+        this.db
+          .prepare(
+            `UPDATE nest_participants
+             SET visibility = 'detail', info_name = ?, info_kind = ?, audience_scope = 'nest',
+                 confirmed_members = NULL, sync_state = 'active', updated_at = ?
+             WHERE id = ?`,
+          )
+          .run(info.name, info.kind, now, part.id);
+      } else {
+        this.db
+          .prepare(
+            `UPDATE nest_participants
+             SET visibility = 'detail', info_name = ?, info_kind = ?, updated_at = ?
+             WHERE id = ?`,
+          )
+          .run(info.name, info.kind, now, part.id);
+      }
     }
 
     this.db.prepare('UPDATE nests SET updated_at = ? WHERE id = ?').run(now, nestId);
@@ -1047,6 +1109,7 @@ export class NestService {
     targetMemberId: string,
     reaction: Reaction,
     phrase: number | undefined,
+    text: string | undefined,
     now: number,
   ): { ok: true; status: 200 } | { ok: false; status: number; error: string } {
     const nest = this.getActiveNestRow(nestId);
@@ -1094,10 +1157,10 @@ export class NestService {
     this.db
       .prepare(
         `INSERT INTO nest_messages
-           (id, nest_id, from_member_id, to_member_id, row_id, reaction, phrase, day, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, nest_id, from_member_id, to_member_id, row_id, reaction, phrase, text, day, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(msgId, nestId, me.id, target.id, rowId, reaction, phrase ?? null, today, now);
+      .run(msgId, nestId, me.id, target.id, rowId, reaction, phrase ?? null, text ?? null, today, now);
 
     return { ok: true, status: 200 };
   }
@@ -1209,13 +1272,14 @@ export class NestService {
 
       const members: NestMember[] = memberRows.map((m) => ({
         id: m.id,
-        alias: m.alias,
+        alias: m.nickname || m.alias,
         owner: m.owner === 1,
+        ...(m.nickname ? { nickname: m.nickname } : {}),
       }));
 
       const rowDefs = this.db
-        .prepare('SELECT id FROM nest_rows WHERE nest_id = ? ORDER BY created_at ASC, id ASC')
-        .all(nestRow.id) as { id: string }[];
+        .prepare('SELECT id, template_json FROM nest_rows WHERE nest_id = ? ORDER BY created_at ASC, id ASC')
+        .all(nestRow.id) as { id: string; template_json: string | null }[];
 
       const allParticipants = this.db
         .prepare('SELECT * FROM nest_participants WHERE nest_id = ? ORDER BY joined_at ASC, id ASC')
@@ -1233,7 +1297,17 @@ export class NestService {
         const partRows = participantsByRow.get(r.id) ?? [];
         if (partRows.length === 0) continue;
         const participants: Participant[] = partRows.map((p) => this.serializeParticipant(p, today));
-        rows.push({ id: r.id, participants });
+        let template: SharedProjectTemplate | undefined;
+        const hasPublicActive = partRows.some((p) => p.sync_state !== 'paused' && p.visibility !== 'private');
+        if (hasPublicActive && r.template_json) {
+          try {
+            const validated = validateSharedProjectTemplate(JSON.parse(r.template_json));
+            if (validated.ok) template = validated.value;
+          } catch {
+            // 忽略非法历史模板
+          }
+        }
+        rows.push({ id: r.id, ...(template ? { template } : {}), participants });
       }
 
       const footprints = (
@@ -1257,6 +1331,7 @@ export class NestService {
         rowId: m.row_id,
         reaction: m.reaction,
         ...(m.reaction === 'encourage' && m.phrase !== null ? { phrase: m.phrase } : {}),
+        ...(m.text ? { text: m.text } : {}),
         date: m.day,
       }));
 

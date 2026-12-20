@@ -21,7 +21,7 @@ import { achievementService } from '@/services/achievementService';
 import { moodService } from '@/services/moodService';
 import { getProject, getProjectRecords, getProjectSummary } from '@/services/queries';
 import { usePrefs } from '@/stores/prefsStore';
-import { Badge } from '@/ui/badges';
+import { ALBUM_PRINTS } from '@/ui/windowJournal/assets';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
@@ -63,7 +63,7 @@ export default function ReviewScreen() {
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar title={graduationCopy.journey(project.name)} onBack={() => router.back()} />
       <DotPaper>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <Pressable onPress={() => router.push(`/project/${project.id}`)}>
             <StickerCard>
               <AppText variant="title3">{graduationCopy.certificate}</AppText>
@@ -107,7 +107,10 @@ export default function ReviewScreen() {
                         onPress={() => openBadgeDetail(badgeId)}
                         style={styles.badgeCell}
                       >
-                        <Badge id={badgeId} size={44} mode="static" rays={false} />
+                        <Image
+                          source={ALBUM_PRINTS[badgeId]?.source}
+                          style={{ width: 44, height: 44, borderRadius: 8 }}
+                        />
                       </Pressable>
                     ))}
                   </View>

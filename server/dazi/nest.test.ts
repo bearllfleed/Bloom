@@ -187,6 +187,7 @@ describe('Bloom 搭子小窝 V2 (/v2/dazi) HTTP + SQLite 联调测试', () => {
       const invRes = await postNest(srv.url, alice.token, { type: 'invite', nestId });
       assert.equal(invRes.status, 200);
       const inviteToken = invRes.body.token!;
+      assert.match(inviteToken, /^[A-Z0-9]{8}$/);
 
       await postNest(srv.url, alice.token, { type: 'list' });
       await postNest(srv.url, alice.token, { type: 'preview', token: inviteToken });
@@ -273,7 +274,7 @@ describe('Bloom 搭子小窝 V2 (/v2/dazi) HTTP + SQLite 联调测试', () => {
       assert.equal(bobNest.rows.length, 1);
       assert.equal(bobNest.rows[0]?.participants.length, 1); // 小雨未自动参加喝水
 
-      // 非队主不能编辑资料，但任意成员可以生成并撤回自己的邀请
+      // 非队主不能编辑资料，也不能生成或撤回邀请
       const bobEdit = await postNest(srv.url, bob.token, {
         type: 'edit',
         nestId,
@@ -284,8 +285,13 @@ describe('Bloom 搭子小窝 V2 (/v2/dazi) HTTP + SQLite 联调测试', () => {
       assert.equal(bobEdit.status, 403);
 
       const bobInv = await postNest(srv.url, bob.token, { type: 'invite', nestId });
-      assert.equal(bobInv.status, 200);
-      const tok4 = bobInv.body.token!;
+      assert.equal(bobInv.status, 403);
+      const bobRevoke = await postNest(srv.url, bob.token, { type: 'revokeInvite', nestId });
+      assert.equal(bobRevoke.status, 403);
+
+      const aliceInv4 = await postNest(srv.url, alice.token, { type: 'invite', nestId });
+      assert.equal(aliceInv4.status, 200);
+      const tok4 = aliceInv4.body.token!;
 
       // 并发抢同一个一次一码，仅一人成功
       const [r1, r2] = await Promise.all([
@@ -342,7 +348,7 @@ describe('Bloom 搭子小窝 V2 (/v2/dazi) HTTP + SQLite 联调测试', () => {
       const nest1 = n1Res.body.nestId!;
       const inv1Bob = (await postNest(srv.url, alice.token, { type: 'invite', nestId: nest1 })).body.token!;
       await postNest(srv.url, bob.token, { type: 'join', token: inv1Bob, alias: '小雨' });
-      const inv1Carol = (await postNest(srv.url, bob.token, { type: 'invite', nestId: nest1 })).body.token!;
+      const inv1Carol = (await postNest(srv.url, alice.token, { type: 'invite', nestId: nest1 })).body.token!;
       await postNest(srv.url, carol.token, { type: 'join', token: inv1Carol, alias: '小熊' });
 
       const n2Res = await postNest(srv.url, carol.token, {

@@ -1,3 +1,4 @@
+import { startNestNotifications } from '@/services/dazi/nestNotifications';
 import { startRecoverySync } from '@/services/dazi/recoveryRuntime';
 /**
  * 根布局：加载字体、启动数据库迁移、挂主题与全局弹层宿主。
@@ -99,6 +100,7 @@ function BootFailure({ result }: { result: Extract<BootResult, { ok: false }> })
 
 /** 前后台切换与零点翻日 */
 function useLifecycle() {
+  useEffect(() => (isDaziEnabled() ? startNestNotifications() : undefined), []);
   useEffect(() => (isDaziEnabled() ? startRecoverySync() : undefined), []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -159,6 +161,10 @@ function RootNavigator() {
   useEffect(() => {
     void notifications.prepare();
     return notifications.onResponse((data) => {
+      if (data.kind === 'dazi') {
+        if (isDaziEnabled()) router.navigate({ pathname: '/dazi', params: { inbox: '1' } });
+        return;
+      }
       if (data.kind === 'focus' && typeof data.projectId === 'string') {
         focusService.refresh();
         router.navigate(focusLink(data.projectId));
@@ -176,7 +182,6 @@ function RootNavigator() {
   }, [router]);
 
   useEffect(() => {
-    if (!onboarded) return;
     presentPendingGraduations();
     presentPendingUnlocks();
     const stop = events.subscribe((event) => {
@@ -184,9 +189,8 @@ function RootNavigator() {
         presentPendingGraduations();
       }
     });
-    // 新徽章停手 1.2 秒后才通知；启动时也要补弹上次没看完的
     const stopUnlocks = achievementService.onUnlocked(() => presentPendingUnlocks());
-    const entry = pendingChangelog();
+    const entry = onboarded ? pendingChangelog() : null;
     const timer = entry ? setTimeout(() => openChangelog(entry, markChangelogSeen), 600) : null;
     return () => {
       stop();
@@ -218,12 +222,16 @@ function RootNavigator() {
         screenLayout={focusGateLayout}
       >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="projects" />
+        <Stack.Screen name="me" />
         <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="project/new" options={formScreenOptions} />
         <Stack.Screen name="project/[id]/index" />
         <Stack.Screen name="project/[id]/edit" options={formScreenOptions} />
+        <Stack.Screen name="focus/[id]" options={{ animation: 'fade', gestureEnabled: true }} />
         <Stack.Screen name="history" />
         <Stack.Screen name="annual-review" />
+        <Stack.Screen name="invite" />
         <Stack.Screen name="mood/index" />
         <Stack.Screen name="mood/[id]" />
         <Stack.Screen name="mood/editor" options={formScreenOptions} />
@@ -234,7 +242,8 @@ function RootNavigator() {
         <Stack.Screen name="settings/import" />
         <Stack.Screen name="settings/preferences" />
         {isDevToolsEnabled ? <Stack.Screen name="dev" /> : null}
-        {isDaziEnabled() ? <Stack.Screen name="dazi" /> : null}
+        {/* iOS 26 的全屏右滑返回会取消小窝的横抚。保留屏幕边缘返回。 */}
+        {isDaziEnabled() ? <Stack.Screen name="dazi" options={{ fullScreenGestureEnabled: false }} /> : null}
       </Stack>
       <OverlayHost />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

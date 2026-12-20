@@ -142,7 +142,7 @@ export function createDaziNoticeTransformer(getSnapshot: () => ReminderTransform
       replacedDays.add(wallDay);
       return {
         ...notice,
-        title: 'Bloom',
+        title: '日芽',
         body: '有空的话，给自己留几分钟。',
       };
     });

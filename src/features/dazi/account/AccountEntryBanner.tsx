@@ -28,12 +28,18 @@ export function AccountEntryBanner({ onPress, compact = false }: AccountEntryBan
     void accountClient.restore();
   }, []);
 
-  const title = state.identity ? `搭子账号 · ${state.identity.maskedEmail}` : state.restoring ? '搭子账号' : '找回小窝';
+  const title = state.identity
+    ? `搭子账号 · ${state.identity.maskedEmail}`
+    : state.restoring
+      ? '搭子账号'
+      : state.configured
+        ? '登录或注册搭子账号'
+        : '找回小窝';
 
   const subtitle = state.identity
     ? state.overview
-      ? `已找回 ${state.overview.nests.length} 个小窝 · 查看小窝与设备`
-      : '查看找回的小窝与登录设备'
+      ? `共 ${state.overview.nests.length} 个小窝 · 管理分享与设备`
+      : '查看小窝与登录设备'
     : state.restoring
       ? accountCopy.restoringLabel
       : !state.configured

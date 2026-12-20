@@ -488,6 +488,38 @@ const ACCOUNT_MIGRATIONS: readonly AccountMigration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'm3_v3_unified_auth_purpose',
+    apply: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS email_challenges_v3 (
+          id TEXT PRIMARY KEY,
+          account_id TEXT REFERENCES accounts(id),
+          purpose TEXT NOT NULL CHECK (purpose IN ('auth', 'login', 'register', 'recover', 'revoke')),
+          email_hmac TEXT NOT NULL,
+          masked_email TEXT NOT NULL DEFAULT '***',
+          salt TEXT NOT NULL DEFAULT '',
+          code_hmac TEXT NOT NULL,
+          is_decoy INTEGER NOT NULL DEFAULT 0 CHECK (is_decoy IN (0, 1)),
+          attempts INTEGER NOT NULL DEFAULT 0,
+          max_attempts INTEGER NOT NULL DEFAULT 5,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          consumed_at INTEGER,
+          invalidated_at INTEGER
+        );
+        INSERT INTO email_challenges_v3
+          (id, account_id, purpose, email_hmac, masked_email, salt, code_hmac, is_decoy, attempts, max_attempts, created_at, expires_at, consumed_at, invalidated_at)
+        SELECT id, account_id, purpose, email_hmac, masked_email, salt, code_hmac, is_decoy, attempts, max_attempts, created_at, expires_at, consumed_at, invalidated_at
+        FROM email_challenges;
+        DROP TABLE email_challenges;
+        ALTER TABLE email_challenges_v3 RENAME TO email_challenges;
+        CREATE INDEX IF NOT EXISTS idx_email_challenges_lookup
+          ON email_challenges(email_hmac, purpose);
+      `);
+    },
+  },
 ];
 
 export function ensureAccountSchema(db: DatabaseSync, now: number): void {

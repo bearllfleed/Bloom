@@ -1,17 +1,14 @@
 /**
- * 页面背景容器：统一消费语义背景色（已移除点阵手账纹理，保留组件名以兼容各页面引用）。
+ * 页面背景容器：统一消费窗边纸色（日间 #FFFAF0 / 夜间 #15282B）。
  */
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 export function DotPaper({ style, children, ...rest }: ViewProps) {
-  const { colors, surfaces } = useTheme();
+  const { colors } = useTheme();
   return (
-    <View
-      style={[styles.root, { backgroundColor: colors.background, backgroundImage: surfaces.paper }, style]}
-      {...rest}
-    >
+    <View style={[styles.root, { backgroundColor: colors.background }, style]} {...rest}>
       {children}
     </View>
   );
