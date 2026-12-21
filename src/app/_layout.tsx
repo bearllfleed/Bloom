@@ -255,6 +255,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_500Medium,
     Inter_600SemiBold,
+    FormSerif: require('../../assets/fonts/NotoSerifSC-Form.ttf'),
   });
   const [fontWaitExpired, setFontWaitExpired] = useState(false);
   const [boot, setBoot] = useState<BootResult | null>(null);

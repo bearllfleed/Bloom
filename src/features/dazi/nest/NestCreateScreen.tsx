@@ -117,7 +117,7 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar plain title="创建小窝" onBack={() => router.back()} />
+      <TopBar title="创建小窝" onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.scrollContent}>

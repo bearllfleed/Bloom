@@ -38,7 +38,7 @@ export interface SheetSpec {
   /** 面板被关掉后回调：点按钮、下滑、点遮罩，最终都会走 closeSheet */
   onClosed?: () => void;
   /** 面板底面材质：默认随系统纸面/深青，focus 专属使用专注夜窗深青 */
-  surface?: 'default' | 'focus';
+  surface?: 'default' | 'focus' | 'measurement';
 }
 
 export interface MenuItem {

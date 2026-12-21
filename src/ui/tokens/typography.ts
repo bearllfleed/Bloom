@@ -10,6 +10,8 @@ const serifFamily = Platform?.OS === 'ios' ? 'Songti SC' : Platform?.OS === 'and
 
 export const fontFamily = {
   display: serifFamily,
+  /** 仅含表单固定标题和数字的 Noto Serif SC 子集。动态文案使用系统字体。 */
+  form: 'FormSerif',
   /** 与 @expo-google-fonts/inter 的 useFonts 键名一致 */
   numeric: 'Inter_600SemiBold',
   numericMedium: 'Inter_500Medium',

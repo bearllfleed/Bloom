@@ -1,35 +1,20 @@
-/**
- * 开始和时长面板（手绘水彩手账版）：从哪天开始 + 坚持多久 + 暖纸预览句。
- * - 开始日期可选过去任意日期（补录），未来最多 1 年；编辑时不能晚于最早一条记录；
- * - 截止日期必须 ≥ 今天且 ≥ 开始日期；按所选开始日期算出的截止日期已过去的时长芯片置灰。
- */
-import { useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-
-import { addDays, addMonths, formatMonthDay, weekdayOf } from '@/domain/date';
-import {
-  DURATION_PRESETS,
-  describeDuration,
-  endDateForPreset,
-  isPresetAvailable,
-  type DurationPreset,
-} from '@/domain/project';
+/** 开始日期与坚持周期分别编辑，确认时一起回传联动后的日期。 */
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { addDays, addMonths, diffDays, formatMonthDay, formatYearMonth, weekdayChar, weekdayOf } from '@/domain/date';
+import { DURATION_PRESETS, endDateForPreset, isPresetAvailable, type DurationPreset } from '@/domain/project';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { formCopy, scheduleCopy } from '@/copy/project';
 import { haptics } from '@/platform/haptics';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { MonthPicker } from '@/ui/components/MonthPicker';
-import { SheetTitle } from '@/ui/components/SheetTitle';
+import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { space } from '@/ui/tokens';
-import {
-  SketchBox,
-  SketchButton,
-  SketchChip,
-  SketchUnderline,
-  useSketchPalette,
-} from '@/ui/windowJournal/SketchPrimitives';
+import { fontFamily } from '@/ui/tokens';
+import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
+import { SketchRadio } from '@/ui/windowJournal/SketchPrimitives';
+import { ProjectSheet, SheetHero, SheetChoice } from './ProjectSheet';
 
 type StartChoice = 'today' | 'tomorrow' | 'nextMonday' | 'pick';
 
@@ -49,6 +34,8 @@ interface ScheduleSheetProps {
   onDone: (value: ScheduleValue) => void;
 }
 
+const choices = DURATION_PRESETS.filter((p) => p.id !== 'forever');
+
 function nextMonday(today: LocalDate): LocalDate {
   const wd = weekdayOf(today);
   return addDays(today, wd === 1 ? 7 : 8 - wd);
@@ -63,9 +50,7 @@ function startChoiceOf(start: LocalDate, today: LocalDate): StartChoice {
 
 export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, onDone }: ScheduleSheetProps) {
   const { colors } = useTheme();
-  const sketch = useSketchPalette();
-  const { height } = useWindowDimensions();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [adjustEnd, setAdjustEnd] = useState(false);
   const [start, setStart] = useState(value.startDate);
   const [preset, setPreset] = useState<DurationPreset>(value.durationPreset);
   const [customEnd, setCustomEnd] = useState<LocalDate | null>(
@@ -89,8 +74,10 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
     }
     haptics.selection();
     setStartChoice(choice);
-    if (date) setStart(date);
-    if (date && preset !== 'custom' && !isPresetAvailable(preset, date, today)) setPreset('forever');
+    if (date) {
+      setStart(date);
+      if (preset === 'custom' && customEnd && date > customEnd) setAdjustEnd(true);
+    }
   };
 
   const startChips: { id: StartChoice; label: string; date?: LocalDate }[] = [
@@ -100,109 +87,154 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
     { id: 'pick', label: scheduleCopy.pickDate },
   ];
 
+  const startMode = focus === 'start';
+  const expired = preset !== 'custom' && !isPresetAvailable(preset, start, today);
+  const minimum = start > today ? start : today;
+  const divider = { borderBottomColor: colors.hairline, borderBottomWidth: StyleSheet.hairlineWidth };
+
+  const [calendarKey, resetCalendar] = useState(0);
+  const endPicker = (
+    <MonthPicker
+      key={minimum}
+      value={customEnd && customEnd >= minimum ? customEnd : null}
+      today={today}
+      min={minimum}
+      weekStart={weekStart}
+      onChange={setCustomEnd}
+      onDisabledPress={() => overlay.toast('截止日期不能早于今天或开始日期')}
+    />
+  );
+
   return (
-    <View style={{ maxHeight: height * 0.82 }}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        ref={scroll}
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
-      >
-        <SheetTitle title={scheduleCopy.startTitle} />
-        <View style={styles.chips}>
-          {startChips.map((c) => (
-            <SketchChip
-              key={c.id}
-              size="md"
-              label={c.label}
-              active={startChoice === c.id}
-              disabled={c.date !== undefined && c.date > maxStart}
-              onPress={() => chooseStart(c.id, c.date)}
-              onDisabledPress={() => chooseStart(c.id, c.date)}
-            />
-          ))}
-        </View>
-        {startChoice === 'pick' ? (
+    <ProjectSheet
+      title={startMode ? formCopy.startDate : scheduleCopy.durationTitle}
+      disabled={!valid || expired}
+      onDone={() => onDone({ startDate: start, endDate: end, durationPreset: preset })}
+    >
+      {startMode ? (
+        <>
+          <View style={styles.row}>
+            {startChips.map((c) => (
+              <SheetChoice
+                key={c.id}
+                label={c.label}
+                selected={startChoice === c.id}
+                disabled={!!c.date && c.date > maxStart}
+                onPress={() => {
+                  chooseStart(c.id, c.date);
+                  resetCalendar((n) => n + 1);
+                }}
+              />
+            ))}
+          </View>
+          <SheetHero
+            picture="date"
+            label={formatYearMonth(start)}
+            value={String(Number(start.slice(8)))}
+            unit={'日 · 周' + weekdayChar(weekdayOf(start))}
+          />
           <MonthPicker
+            key={calendarKey}
             value={start}
             today={today}
             max={maxStart}
             weekStart={weekStart}
-            onChange={(d) => chooseStart('pick', d)}
-            onDisabledPress={(d) => chooseStart('pick', d)}
+            onChange={(date) => chooseStart('pick', date)}
+            onDisabledPress={(date) => chooseStart('pick', date)}
           />
-        ) : null}
-
-        <View
-          style={styles.dividerWrap}
-          onLayout={(e) => {
-            if (focus === 'duration') scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
-          }}
-        >
-          <SketchUnderline dashed seed={65} strokeWidth={1} />
-        </View>
-
-        <SheetTitle title={scheduleCopy.durationTitle} />
-        <View style={styles.chips}>
-          {DURATION_PRESETS.map((p) => {
-            const available = isPresetAvailable(p.id, start, today);
-            return (
-              <SketchChip
-                key={p.id}
-                size="md"
-                label={p.label}
-                active={preset === p.id}
-                disabled={!available}
-                onPress={() => {
-                  haptics.selection();
-                  setPreset(p.id);
-                }}
-                onDisabledPress={() => overlay.toast(scheduleCopy.passed)}
-              />
-            );
-          })}
-          <SketchChip
-            size="md"
-            label={scheduleCopy.pickEnd}
-            active={preset === 'custom'}
+          {expired ? (
+            <Pressable style={styles.action} onPress={() => setPreset('forever')}>
+              <AppText tone="link">原周期已结束，改为一直坚持</AppText>
+            </Pressable>
+          ) : null}
+          {preset === 'custom' && (!valid || adjustEnd) ? (
+            <>
+              <AppText tone="secondary" style={styles.endHint}>
+                {valid ? '截止日期' : '请重新选择截止日期'}
+              </AppText>
+              {endPicker}
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <SheetHero
+            picture="seedling"
+            label="计划坚持"
+            value={end ? String(diffDays(start, end) + 1) : preset === 'forever' ? '一直' : '自定义'}
+            unit={end ? '天' : undefined}
+          />
+          <View style={divider}>
+            {[0, 3].map((i) => (
+              <View key={i} style={styles.row}>
+                {choices.slice(i, i + 3).map((p) => {
+                  const available = isPresetAvailable(p.id, start, today);
+                  return (
+                    <SheetChoice
+                      key={p.id}
+                      selected={preset === p.id}
+                      label={p.label}
+                      disabled={!available}
+                      onPress={() => {
+                        if (!available) return overlay.toast(scheduleCopy.passed);
+                        haptics.selection();
+                        setPreset(p.id);
+                      }}
+                    />
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+          <View style={[styles.action, divider]}>
+            <SketchRadio selected={preset === 'forever'} label="一直坚持" onPress={() => setPreset('forever')} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: preset === 'custom' }}
+            style={[styles.action, styles.row]}
             onPress={() => {
               haptics.selection();
               setPreset('custom');
             }}
-          />
-        </View>
-        {preset === 'custom' ? (
-          <MonthPicker
-            value={customEnd}
-            today={today}
-            min={start > today ? start : today}
-            weekStart={weekStart}
-            onChange={setCustomEnd}
-            onDisabledPress={() => overlay.toast(scheduleCopy.passed)}
-          />
-        ) : null}
-
-        <SketchBox radius={16} seed={66} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.preview}>
-          <AppText variant="title3" color={colors.primary} align="center">
-            {describeDuration(start, end)}
-          </AppText>
-        </SketchBox>
-      </ScrollView>
-      <SketchButton
-        label={scheduleCopy.done}
-        disabled={!valid}
-        onPress={() => onDone({ startDate: start, endDate: end, durationPreset: preset })}
-        style={styles.done}
-      />
-    </View>
+          >
+            <AppText>自定义截止日期</AppText>
+            <Icon
+              name={preset === 'custom' ? 'chevron-down' : 'chevron-right'}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+          {preset === 'custom' ? endPicker : null}
+          <View style={[styles.row, styles.range]}>
+            <View>
+              <AppText align="center" variant="caption" tone="secondary">
+                开始
+              </AppText>
+              <AppText style={styles.date}>{start.replaceAll('-', '.')}</AppText>
+            </View>
+            <View style={[styles.track, { borderColor: colors.hairline }]} />
+            <PoppyMark size={18} color={colors.petal} />
+            <View style={[styles.track, { borderColor: colors.hairline }]} />
+            <View>
+              <AppText align="center" variant="caption" tone="secondary">
+                结束
+              </AppText>
+              <AppText style={styles.date}>
+                {end ? end.replaceAll('-', '.') : preset === 'forever' ? '不限' : '请选择'}
+              </AppText>
+            </View>
+          </View>
+        </>
+      )}
+    </ProjectSheet>
   );
 }
-
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
-  body: { gap: space.md, paddingBottom: space.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  dividerWrap: { marginVertical: space.xs },
-  preview: { paddingHorizontal: 16, paddingVertical: 15 },
-  done: { marginTop: space.sm },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  action: { minHeight: 51, justifyContent: 'center' },
+  range: { gap: 6, paddingVertical: 18 },
+  track: { flex: 1, borderTopWidth: 1, borderStyle: 'dashed' },
+  date: { fontFamily: fontFamily.form, marginTop: 4 },
+  endHint: { marginVertical: 12 },
 });

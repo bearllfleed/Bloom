@@ -67,7 +67,7 @@ export default function MeScreen() {
 
   return (
     <DotPaper>
-      <TopBar plain title="我的" onBack={() => router.back()} />
+      <TopBar title="我的" onBack={() => router.back()} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[

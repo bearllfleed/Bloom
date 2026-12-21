@@ -181,7 +181,6 @@ export function MoodDetail({ id }: { id: string }) {
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <View ref={moreAnchor} collapsable={false} style={styles.topWrap}>
         <TopBar
-          plain
           title={moodCopy.title}
           onBack={() => router.back()}
           right={

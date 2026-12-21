@@ -1,7 +1,7 @@
 /**
  * 搜索图标原位展开顶栏（方案 5）：
- * - 常规态右侧展示与 TopBar 一致的 40pt 液态玻璃圆形搜索钮，完全不占用纸面留白；
- * - 点击后由同一个玻璃圆钮平滑横向伸展为完整圆角胶囊输入框并自动聚焦，标题与返回渐隐退让；
+ * - 常规态右侧展示无底色搜索图标，完全不占用纸面留白；
+ * - 点击后由搜索图标平滑横向伸展为完整圆角胶囊输入框并自动聚焦，标题与返回渐隐退让；
  * - 点「取消」或系统返回键清空并收回为原位搜索图标，遵守系统减弱动态设置。
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -31,7 +31,6 @@ import { RoundIconButton } from '@/ui/components/TopBar';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset } from '@/ui/tokens';
-import { GlassSurface } from '@/ui/windowJournal/GlassSurface';
 import { JournalIcon } from '@/ui/windowJournal/NavIcons';
 
 const CIRCLE_SIZE = 40;
@@ -176,15 +175,15 @@ export function ExpandableSearchTopBar({
               {title}
             </AppText>
             <View style={[styles.side, styles.right]}>
-              {/* 为右侧液态搜索圆钮预留位置 */}
+              {/* 为右侧搜索图标预留位置 */}
               <View style={styles.searchSpacer} />
               {rightExtra}
             </View>
           </Animated.View>
 
-          {/* 同一个液态玻璃圆钮原位变形为搜索输入框 */}
+          {/* 搜索图标原位展开为实底输入框 */}
           <Animated.View style={[styles.morphAnchor, pillContainerStyle]}>
-            <GlassSurface variant="pill" borderRadius={20} isInteractive style={styles.morphGlass}>
+            <View style={[styles.searchField, expanded && { backgroundColor: colors.sunken }]}>
               {!expanded ? (
                 <Pressable
                   accessibilityRole="button"
@@ -227,7 +226,7 @@ export function ExpandableSearchTopBar({
                   ) : null}
                 </View>
               )}
-            </GlassSurface>
+            </View>
           </Animated.View>
 
           {/* 展开态右侧取消按钮 */}
@@ -292,7 +291,9 @@ const styles = StyleSheet.create({
     height: CIRCLE_SIZE,
     zIndex: 2,
   },
-  morphGlass: {
+  searchField: {
+    borderRadius: CIRCLE_SIZE / 2,
+    overflow: 'hidden',
     flex: 1,
     height: CIRCLE_SIZE,
     justifyContent: 'center',

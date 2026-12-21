@@ -302,6 +302,7 @@ describe('方案 5：搜索图标原位展开与过滤逻辑', () => {
       );
 
     await act(async () => renderBar());
+    expect(root.container.queryAll((n) => n.type === 'GlassSurface')).toHaveLength(0);
     expect(root.container.queryAll((n) => n.type === 'TextInput')).toHaveLength(0);
 
     // 点搜索图标：触发弹簧展开，出现输入框与取消按钮
@@ -311,6 +312,7 @@ describe('方案 5：搜索图标原位展开与过滤逻辑', () => {
     await act(async () => trigger.props.onPress());
     expect(mockSelectFeedback).toHaveBeenCalledTimes(1);
     expect(mockWithSpring).toHaveBeenCalledWith(1, expect.any(Object));
+    expect(root.container.queryAll((n) => n.type === 'GlassSurface')).toHaveLength(0);
     expect(root.container.queryAll((n) => n.type === 'TextInput')).toHaveLength(1);
 
     // 输入关键词并点清空按钮：清空文本但保持展开

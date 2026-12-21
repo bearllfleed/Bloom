@@ -23,6 +23,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { BlurView } from 'expo-blur';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
+import { useReduceTransparency } from '@/ui/windowJournal/GlassSurface';
 import { overlay, useOverlayStore, type SheetSpec } from '@/stores/overlayQueue';
 import { dismissOnBlank, KeyboardDismissBar } from '@/ui/components/KeyboardForm';
 import { curves, springs, timing, useMotionReduced } from '@/ui/motion';
@@ -33,6 +36,8 @@ import { focusPalette, radius } from '@/ui/tokens';
 
 export function SheetView({ sheet }: { sheet: SheetSpec }) {
   const { colors, scheme, surfaces } = useTheme();
+  const reduceTransparency = useReduceTransparency();
+  const frost = sheet.surface === 'measurement' && !reduceTransparency;
   const isFocus = sheet.surface === 'focus';
   const panelBg = isFocus ? focusPalette.sheet : scheme === 'dark' ? colors.card : colors.background;
   const panelEdge = isFocus ? focusPalette.hairline : colors.cardEdge;
@@ -149,14 +154,39 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
         style={[
           styles.panel,
           {
-            backgroundColor: panelBg,
+            backgroundColor: frost ? 'transparent' : panelBg,
             boxShadow: surfaces.dock,
-            borderTopColor: panelEdge,
+            borderTopColor: frost ? '#ffffff65' : panelEdge,
             paddingBottom: keyboardVisible ? 0 : insets.bottom + 16,
           },
           panelStyle,
         ]}
       >
+        {frost && (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { overflow: 'hidden', borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+            ]}
+          >
+            <BlurView
+              style={[StyleSheet.absoluteFill, { height: 120 }]}
+              intensity={28}
+              tint={scheme === 'dark' ? 'dark' : 'light'}
+            />
+            <Svg width="100%" height="120">
+              <Defs>
+                <LinearGradient id="paperFade" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0%" stopColor={panelBg} stopOpacity={0.9} />
+                  <Stop offset="100%" stopColor={panelBg} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#paperFade)" />
+            </Svg>
+            <View style={{ flex: 1, backgroundColor: panelBg }} />
+          </View>
+        )}
         <GestureDetector gesture={pan}>
           <View style={styles.handleArea}>
             <View style={[styles.handle, { backgroundColor: handleBg }]} />

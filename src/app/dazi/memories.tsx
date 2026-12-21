@@ -49,7 +49,7 @@ export default function NestMemories() {
   if (!nest)
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <TopBar plain title="共同回忆" onBack={() => router.back()} />
+        <TopBar title="共同回忆" onBack={() => router.back()} />
         <AppText align="center">{state.busy ? '正在读取…' : '暂时无法查看这个小窝'}</AppText>
       </View>
     );
@@ -89,7 +89,7 @@ export default function NestMemories() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <TopBar plain title="共同回忆" onBack={() => router.back()} />
+      <TopBar title="共同回忆" onBack={() => router.back()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <WindowScene
           kind={nest.pet === 'dog' ? 'dog' : 'memory'}

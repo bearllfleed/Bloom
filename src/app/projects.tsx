@@ -80,6 +80,7 @@ export default function ProjectsScreen() {
   return (
     <DotPaper>
       <TopBar
+        wideActions
         title="全部项目"
         onBack={() => router.back()}
         right={

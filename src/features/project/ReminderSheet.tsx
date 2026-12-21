@@ -18,21 +18,13 @@ import type { ReminderDraft } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandySwitch } from '@/ui/components/CandySwitch';
-import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
-import { SheetTitle } from '@/ui/components/SheetTitle';
+import { DisclosureIcon } from '@/ui/components/DisclosureIcon';
 import { SwipeToDelete } from '@/ui/components/SwipeToDelete';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { space, type } from '@/ui/tokens';
-import {
-  SketchBox,
-  SketchButton,
-  SketchInputBox,
-  SketchStepper,
-  SketchTabs,
-  SketchUnderline,
-  useSketchPalette,
-} from '@/ui/windowJournal/SketchPrimitives';
+import { type } from '@/ui/tokens';
+import { SketchStepper } from '@/ui/windowJournal/SketchPrimitives';
+import { ProjectSheet, SheetHero, SheetChoice } from './ProjectSheet';
 
 const PRIMER_KEY = 'notificationPrimerSeen';
 const MAX = 8;
@@ -69,13 +61,13 @@ export function ReminderSheet({
   onOpenCheck: () => void;
 }) {
   const { colors } = useTheme();
-  const sketch = useSketchPalette();
+
   const [items, setItems] = useState(reminders);
   const [done, setDone] = useState(skipDone);
   const [period, setPeriod] = useState(skipPeriodMet);
   const [adding, setAdding] = useState<{ hour: number; minute: number } | null>(null);
   const [text, setText] = useState(options?.reminderText ?? '');
-  const [textFocused, setTextFocused] = useState(false);
+  const [expanded, setExpanded] = useState<'repeat' | 'sound' | null>(null);
   const [sound, setSound] = useState(options?.reminderSound ?? 'default');
   const [repeat, setRepeat] = useState(String(options?.repeatMinutes ?? 0));
   const periodKind = periodTypeOf(rule);
@@ -107,21 +99,56 @@ export function ReminderSheet({
   };
 
   const hint =
-    rule.kind === 'weekdays' && rule.weekdays.length < 7
+    'weekdays' in rule && rule.weekdays && rule.weekdays.length < 7
       ? reminderCopy.weekdays(describeWeekdays(rule.weekdays))
       : rule.kind === 'monthDates'
         ? reminderCopy.monthDates(describeMonthDates(rule.dates))
-        : null;
-
+        : undefined;
+  const activeTime = items.find((item) => item.enabled)?.time;
+  const previewTime = adding ? pad(adding.hour) + ':' + pad(adding.minute) : activeTime;
+  const divider = { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline };
+  const toggle = (key: 'repeat' | 'sound', label: string, summary: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: expanded === key }}
+      onPress={() => setExpanded(expanded === key ? null : key)}
+      style={[styles.row, divider]}
+    >
+      <AppText style={styles.flex}>{label}</AppText>
+      <AppText tone="secondary">{summary}</AppText>
+      <DisclosureIcon name="chevron-right" degrees={90} open={expanded === key} />
+    </Pressable>
+  );
   return (
-    <KeyboardScrollView contentContainerStyle={styles.root}>
-      <SheetTitle title={reminderCopy.title} />
-      {items.map((item, idx) => (
-        <View key={item.time}>
-          {idx > 0 ? <SketchUnderline dashed seed={70 + idx} strokeWidth={1} /> : null}
+    <ProjectSheet
+      title={reminderCopy.title}
+      disabled={!!adding}
+      onDone={() =>
+        onDone({
+          options: {
+            ...options,
+            reminderText: text.trim() || undefined,
+            reminderSound: sound,
+            repeatMinutes: repeat === '0' ? undefined : (Number(repeat) as 10 | 20 | 30),
+          },
+          reminders: items,
+          skipDone: done,
+          skipPeriodMet: period,
+        })
+      }
+    >
+      <SheetHero
+        picture="reminder"
+        label={adding ? '添加提醒' : items.filter((i) => i.enabled).length > 1 ? '首次提醒' : '提醒时间'}
+        value={previewTime ?? (items.length ? '已关闭' : '未设置')}
+        hint={hint}
+      />
+      {items.map((item) => (
+        <View key={item.time} style={divider}>
           <SwipeToDelete label="删除" onDelete={() => setItems((list) => list.filter((row) => row.time !== item.time))}>
-            <View style={[styles.row, { backgroundColor: colors.card }]}>
-              <AppText variant="numberS">{item.time}</AppText>
+            <View style={[styles.row, { backgroundColor: colors.background }]}>
+              <AppText style={styles.flex}>提醒时间</AppText>
+              <AppText tone="secondary">{item.time}</AppText>
               <View style={styles.rowTail}>
                 <CandySwitch
                   value={item.enabled}
@@ -136,7 +163,7 @@ export function ReminderSheet({
         </View>
       ))}
       {items.length < MAX && !adding ? (
-        <Pressable accessibilityRole="button" onPress={() => void add()} style={styles.add}>
+        <Pressable accessibilityRole="button" onPress={() => void add()} style={[styles.add, divider]}>
           <Icon name="plus" size={17} color={colors.primary} />
           <AppText variant="callout" color={colors.primary} style={styles.bold}>
             {reminderCopy.add}
@@ -144,7 +171,7 @@ export function ReminderSheet({
         </Pressable>
       ) : null}
       {adding ? (
-        <SketchBox radius={14} seed={68} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.picker}>
+        <View style={[styles.picker, divider]}>
           <View style={styles.pickerRow}>
             <AppText variant="callout" tone="secondary">
               {reminderCopy.hour}
@@ -171,117 +198,103 @@ export function ReminderSheet({
               onChange={(minute) => setAdding({ ...adding, minute })}
             />
           </View>
-          <SketchButton label={reminderCopy.addThis} onPress={confirmAdd} size="md" />
-        </SketchBox>
-      ) : null}
-
-      <SketchUnderline dashed seed={69} strokeWidth={1} />
-      <View style={styles.flags}>
-        {!(rule.measure && periodKind !== 'day') ? (
-          <View style={styles.flag}>
-            <AppText variant="body" style={styles.flex}>
-              {reminderCopy.skipDone}
-            </AppText>
-            <CandySwitch value={done} onValueChange={setDone} accessibilityLabel={reminderCopy.skipDone} />
+          <View style={styles.pickerRow}>
+            <Pressable accessibilityRole="button" style={styles.action} onPress={() => setAdding(null)}>
+              <AppText tone="secondary">取消</AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.action} onPress={confirmAdd}>
+              <AppText tone="link">{reminderCopy.addThis}</AppText>
+            </Pressable>
           </View>
-        ) : null}
-        {periodKind !== 'day' ? (
-          <View style={styles.flag}>
-            <AppText variant="body" style={styles.flex}>
-              {periodKind === 'month' ? reminderCopy.skipPeriodMonth : reminderCopy.skipPeriod}
-            </AppText>
-            <CandySwitch value={period} onValueChange={setPeriod} accessibilityLabel={reminderCopy.skipPeriod} />
-          </View>
-        ) : null}
-      </View>
-      {hint ? (
-        <AppText variant="caption" tone="secondary">
-          {hint}
-        </AppText>
+        </View>
       ) : null}
-      <Pressable onPress={onOpenCheck} hitSlop={6}>
-        <AppText variant="caption" tone="link">
-          {reminderCopy.checkTitle}
-        </AppText>
-      </Pressable>
-      <SketchInputBox focused={textFocused} seed={71}>
+      {!(rule.measure && periodKind !== 'day') ? (
+        <View style={[styles.row, divider]}>
+          <AppText variant="body" style={styles.flex}>
+            {reminderCopy.skipDone}
+          </AppText>
+          <CandySwitch value={done} onValueChange={setDone} accessibilityLabel={reminderCopy.skipDone} />
+        </View>
+      ) : null}
+      {periodKind !== 'day' ? (
+        <View style={[styles.row, divider]}>
+          <AppText variant="body" style={styles.flex}>
+            {periodKind === 'month' ? reminderCopy.skipPeriodMonth : reminderCopy.skipPeriod}
+          </AppText>
+          <CandySwitch value={period} onValueChange={setPeriod} accessibilityLabel={reminderCopy.skipPeriod} />
+        </View>
+      ) : null}
+      <View style={[styles.row, divider]}>
+        <AppText>提醒文案</AppText>
         <TextInput
-          placeholder="提醒文案（留空使用默认）"
+          accessibilityLabel="提醒文案"
+          placeholder="默认"
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}
           value={text}
           onChangeText={setText}
           maxLength={60}
-          onFocus={() => setTextFocused(true)}
-          onBlur={() => setTextFocused(false)}
+
           style={[type.callout, styles.textInput, { color: colors.text }]}
         />
-      </SketchInputBox>
-      <AppText variant="caption" tone="secondary">
-        未完成再提醒
-      </AppText>
-      <SketchTabs
-        options={[
-          { value: '0', label: '关闭' },
-          { value: '10', label: '10 分钟' },
-          { value: '20', label: '20 分钟' },
-          { value: '30', label: '30 分钟' },
-        ]}
-        value={repeat}
-        onChange={setRepeat}
-      />
-      <AppText variant="caption" tone="secondary">
-        {Platform.OS === 'ios' ? '通知铃声' : '此设备使用系统默认通知铃声'}
-      </AppText>
-      {Platform.OS === 'ios' ? (
-        <SketchTabs
-          options={[
-            { value: 'default', label: '系统默认' },
-            { value: 'soft', label: '轻音' },
-          ]}
-          value={sound}
-          onChange={(next) => {
-            setSound(next);
-            if (next === 'soft') void playSound('softReminder', { bypassThrottle: true, bypassFocusMute: true });
-          }}
-        />
+      </View>
+      {toggle('repeat', '未完成再提醒', repeat === '0' ? '关闭' : repeat + ' 分钟')}
+      {expanded === 'repeat' ? (
+        <View style={[styles.row, divider]}>
+          {['0', '10', '20', '30'].map((m) => (
+            <SheetChoice
+              key={m}
+              selected={m === repeat}
+              label={m === '0' ? '关闭' : m + ' 分钟'}
+              onPress={() => {
+                setRepeat(m);
+                setExpanded(null);
+              }}
+            />
+          ))}
+        </View>
       ) : null}
-      <SketchButton
-        label={reminderCopy.done}
-        onPress={() =>
-          onDone({
-            options: {
-              ...options,
-              reminderText: text.trim() || undefined,
-              reminderSound: sound,
-              repeatMinutes: repeat === '0' ? undefined : (Number(repeat) as 10 | 20 | 30),
-            },
-            reminders: items,
-            skipDone: done,
-            skipPeriodMet: period,
-          })
-        }
-      />
-    </KeyboardScrollView>
+      {Platform.OS === 'ios' ? (
+        <>
+          {toggle('sound', '通知铃声', sound === 'soft' ? '轻音' : '系统默认')}
+          {expanded === 'sound' ? (
+            <View style={[styles.row, divider]}>
+              {(['default', 'soft'] as const).map((v) => (
+                <SheetChoice
+                  key={v}
+                  label={v === 'soft' ? '轻音' : '系统默认'}
+                  selected={sound === v}
+                  onPress={() => {
+                    setSound(v);
+                    setExpanded(null);
+                    if (v === 'soft') void playSound('softReminder', { bypassThrottle: true, bypassFocusMute: true });
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <AppText tone="secondary" variant="caption">
+          此设备使用系统默认通知铃声
+        </AppText>
+      )}
+      <Pressable accessibilityRole="button" style={styles.action} onPress={onOpenCheck}>
+        <AppText variant="caption" tone="link">
+          {reminderCopy.checkTitle}
+        </AppText>
+      </Pressable>
+    </ProjectSheet>
   );
 }
-
 const styles = StyleSheet.create({
-  root: { gap: space.md, paddingBottom: space.sm },
-  row: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  rowTail: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
-  picker: { padding: 14, gap: 12 },
-  pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  flags: { gap: space.md },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  textInput: { flex: 1, padding: 0, margin: 0 },
-  bold: { fontWeight: '600' },
+  row: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowTail: { marginLeft: 4 },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 46 },
+  action: { minHeight: 44, justifyContent: 'center' },
+  picker: { paddingTop: 8, gap: 4 },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 42 },
+  textInput: { flex: 1, padding: 0, minHeight: 44, textAlign: 'right' },
+  bold: { fontWeight: '500' },
   flex: { flex: 1 },
 });

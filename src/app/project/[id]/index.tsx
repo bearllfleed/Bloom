@@ -56,7 +56,6 @@ import { useMotionReduced } from '@/ui/motion';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, radius, screenLayer, space } from '@/ui/tokens';
-import { GlassGroup } from '@/ui/windowJournal/GlassSurface';
 import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
 import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
@@ -334,7 +333,7 @@ export default function ProjectDetailScreen() {
                 </AppText>
               </Animated.View>
             </View>
-            <GlassGroup spacing={8} style={[styles.floatingSide, styles.floatingRight]}>
+            <View style={[styles.floatingSide, styles.floatingRight]}>
               <RoundIconButton
                 icon="edit"
                 label={projectsCopy.edit}
@@ -343,7 +342,7 @@ export default function ProjectDetailScreen() {
               <View ref={moreAnchor} collapsable={false}>
                 <RoundIconButton icon="more" label={detailCopy.more} onPress={openMore} />
               </View>
-            </GlassGroup>
+            </View>
           </View>
           <Animated.View
             pointerEvents="none"

@@ -1,35 +1,27 @@
-/**
- * 数值 / 时长目标设置面板（日系绘本水彩手账版）：
- * - 顶部水彩圆晕手绘物件 + 标题 + 实时规则预览；
- * - 柔和亚麻手绘分段（日目标 / 周累计 / 月累计）+ 暖象牙细墨框输入框（内嵌单位与手绘小物件）；
- * - 7 枚分层苔绿水彩手绘任务日圆章（一～日）与快捷切换；
- * - 底部水彩苔绿细墨线主按钮「完成」。
- */
-import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+/** 日、周、月共用的目标编辑页。时长以分钟编辑、秒保存。 */
+import { type ComponentRef, useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
+import { describeWeekdays } from '@/domain/project';
 import { formatValue, parseValue } from '@/domain/quantity';
 import type { Weekday } from '@/domain/types';
 import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import type { ProjectDraft } from '@/services/projectService';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
 import { AppText } from '@/ui/components/AppText';
 import { Collapsible } from '@/ui/components/Collapsible';
 import { DisclosureIcon } from '@/ui/components/DisclosureIcon';
 import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { space, type } from '@/ui/tokens';
+import { fontFamily, space, type } from '@/ui/tokens';
 import { JournalIcon } from '@/ui/windowJournal/NavIcons';
-import {
-  SketchButton,
-  SketchChip,
-  SketchDayCircle,
-  SketchInputBox,
-  SketchTabs,
-  SketchUnderline,
-  useSketchPalette,
-} from '@/ui/windowJournal/SketchPrimitives';
-import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
+import { SketchChip, SketchDayCircle, SketchInputBox, useSketchPalette } from '@/ui/windowJournal/SketchPrimitives';
+import { Icon } from '@/ui/icons/Icon';
+
+import { FormAction, FormTabs } from './FormGlass';
+import { groupTargetDigits } from './groupTargetDigits';
+import { FormArtwork, presentationForUnit } from './FormArtwork';
 
 const QUICK_UNIT_PRESETS: readonly { unit: string; target: string; quick: string; presets: readonly string[] }[] = [
   { unit: '毫升', target: '2000', quick: '250', presets: ['250', '500'] },
@@ -39,7 +31,11 @@ const QUICK_UNIT_PRESETS: readonly { unit: string; target: string; quick: string
   { unit: '步', target: '8000', quick: '1000', presets: ['2000', '5000'] },
 ];
 
-const QUICK_DURATION_TARGETS = ['15', '25', '30', '45', '60'] as const;
+const QUICK_DURATION_TARGETS = {
+  day: ['15', '25', '30', '45', '60'],
+  week: ['90', '150', '210', '300', '420'],
+  month: ['450', '750', '900', '1200', '1800'],
+};
 const ALL_WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
 const WORKDAYS: Weekday[] = [1, 2, 3, 4, 5];
 
@@ -47,12 +43,26 @@ function arraysMatch(a: readonly Weekday[], b: readonly Weekday[]): boolean {
   return a.length === b.length && a.every((v) => b.includes(v));
 }
 
-function spotForUnit(unit: string, duration: boolean): 'water' | 'book' | 'footprints' {
-  if (duration) return 'book';
-  const trimmed = unit.trim();
-  if (trimmed.includes('页') || trimmed.includes('章') || trimmed.includes('词')) return 'book';
-  if (trimmed.includes('公里') || trimmed.includes('步') || trimmed.includes('米')) return 'footprints';
-  return 'water';
+function PresetChoice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      hitSlop={{ top: 5, bottom: 5 }}
+      style={[styles.dayPreset, active && label.endsWith('分') && { backgroundColor: colors.weak }]}
+    >
+      <AppText
+        variant="caption"
+        color={active ? colors.primary : colors.textSecondary}
+        style={active ? { fontWeight: '600' } : undefined}
+      >
+        {label}
+      </AppText>
+    </Pressable>
+  );
 }
 
 export function MeasurementSheet({
@@ -89,7 +99,7 @@ export function MeasurementSheet({
   const [presetDraft, setPresetDraft] = useState('');
   const [presetError, setPresetError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [focusedField, setFocusedField] = useState<'unit' | 'target' | 'quick' | 'preset' | null>(null);
+  const [focusedField, setFocusedField] = useState<'unit' | 'quick' | 'preset' | null>(null);
   const [days, setDays] = useState<Weekday[]>(
     ('weekdays' in rule ? rule.weekdays : undefined) ?? [1, 2, 3, 4, 5, 6, 7],
   );
@@ -101,14 +111,14 @@ export function MeasurementSheet({
   const step = parseValue(quick, precision);
 
   const periodLabel = period === 'day' ? '每天' : period === 'week' ? '每周' : '每月';
-  const summaryLine = locked
-    ? '已有记录，单位和精度不可修改'
-    : goal && unit.trim()
-      ? `${periodLabel} ${target.trim()} ${unit.trim()}${!duration && step ? ` · 轻点 +${quick.trim()}` : ''}`
-      : duration
-        ? '专注计时或补时累计，例如每天 30 分钟'
-        : '按实际数量累计，例如每天喝水 2000 毫升';
-
+  const [showUnits, setShowUnits] = useState(false);
+  const quickInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const { width, height } = useWindowDimensions();
+  const artSize = Math.min(98, width * 0.26, height * 0.12);
+  const targetInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const [editingTarget, setEditingTarget] = useState(false);
+  const shownTarget = editingTarget ? target : groupTargetDigits(target);
+  const numberSize = Math.max(22, Math.min(52, (width - 132) / (Math.max(4, shownTarget.length) * 0.63)));
   const handleAddPreset = () => {
     const cleaned = presetDraft.trim();
     if (!cleaned) return;
@@ -134,75 +144,122 @@ export function MeasurementSheet({
 
   const isEveryDay = arraysMatch(days, ALL_WEEKDAYS);
   const isWorkdays = arraysMatch(days, WORKDAYS);
-  const unitSpot = spotForUnit(unit, duration);
+  const presentation = presentationForUnit(unit);
+  const subject = draft.name.trim() || (duration ? '专注' : presentation.subject);
+  const fixedDays = period === 'day' && !isEveryDay;
+  const heading = fixedDays
+    ? days.length
+      ? '每周' + describeWeekdays(days)
+      : '请选择任务日'
+    : period === 'day'
+      ? '每天达成'
+      : periodLabel + '累计达成';
+  const divider = { borderBottomColor: colors.hairline, borderBottomWidth: StyleSheet.hairlineWidth };
 
   return (
     <KeyboardScrollView contentContainerStyle={styles.body}>
-      {/* 暖沙圆底手绘物件头卡 + 实时摘要 */}
       <View style={styles.heroRow}>
-        <View style={[styles.heroIconWrap, { backgroundColor: colors.sunken }]}>
-          <SpotIllustration
-            iconId={draft.iconId}
-            spot={!draft.iconId ? unitSpot : undefined}
-            name={draft.name || (duration ? '专注' : '喝水')}
-            size={38}
-          />
-        </View>
         <View style={styles.heroText}>
-          <AppText variant="title2" accessibilityRole="header">
+          <AppText variant="title2" style={styles.heading} accessibilityRole="header">
             {duration ? '时长目标' : '数值目标'}
           </AppText>
           <AppText variant="caption" tone="secondary" numberOfLines={2}>
-            {summaryLine}
+            {subject} · {heading}
           </AppText>
         </View>
-      </View>
-
-      {/* 1. 周期与手绘输入框 */}
-      <View style={styles.section}>
-        <SketchTabs
-          options={[
-            { value: 'day', label: '日目标' },
-            { value: 'week', label: '周累计' },
-            { value: 'month', label: '月累计' },
-          ]}
-          value={period}
-          onChange={setPeriod}
+        <FormArtwork
+          iconId={draft.iconId}
+          name={draft.name}
+          mode={duration ? 'duration' : 'amount'}
+          unit={unit}
+          size={artSize}
         />
+      </View>
+      <FormTabs
+        options={[
+          { value: 'day', label: '日目标' },
+          { value: 'week', label: '周累计' },
+          { value: 'month', label: '月累计' },
+        ]}
+        value={period}
+        onChange={setPeriod}
+      />
 
-        {!duration ? (
-          <View style={styles.unitSection}>
-            <View style={styles.labelRow}>
-              <AppText variant="caption" tone="secondary">
-                计量单位
-              </AppText>
-              {!locked ? (
-                <View style={styles.quickUnits}>
-                  {QUICK_UNIT_PRESETS.map((preset) => (
-                    <SketchChip
-                      key={preset.unit}
-                      label={preset.unit}
-                      active={unit.trim() === preset.unit}
-                      onPress={() => {
-                        feedback.select();
-                        setUnit(preset.unit);
-                        if (!target || QUICK_UNIT_PRESETS.some((p) => p.target === target)) {
-                          setTarget(preset.target);
-                        }
-                        if (!quick || QUICK_UNIT_PRESETS.some((p) => p.quick === quick)) {
-                          setQuick(preset.quick);
-                        }
-                        if (presetChips.length === 0) {
-                          setPresetChips([...preset.presets]);
-                        }
-                      }}
-                    />
-                  ))}
-                </View>
-              ) : null}
+      <View style={[styles.numberRow, divider]}>
+        <TextInput
+          ref={targetInput}
+          accessibilityLabel={fixedDays ? '任务日目标' : periodLabel + '目标'}
+          value={shownTarget}
+          onFocus={() => setEditingTarget(true)}
+          onBlur={() => setEditingTarget(false)}
+          onChangeText={setTarget}
+          maxLength={12}
+          keyboardType="decimal-pad"
+          placeholder="0"
+          selectTextOnFocus
+          maxFontSizeMultiplier={1.1}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.accent}
+          style={[styles.number, { fontSize: numberSize, color: colors.primary }]}
+        />
+        <AppText style={styles.unitSuffix} numberOfLines={1}>
+          {unit.trim() || '单位'}
+        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="编辑目标"
+          style={styles.edit}
+          onPress={() => targetInput.current?.focus()}
+        >
+          <Icon name="edit" size={15} color={colors.primary} />
+        </Pressable>
+      </View>
+      {locked || period !== 'day' ? (
+        <AppText variant="caption" tone="secondary">
+          {[locked ? '已有记录，单位和精度不可修改' : '', period !== 'day' ? '首尾周期不折算目标' : '']
+            .filter(Boolean)
+            .join(' · ')}
+        </AppText>
+      ) : null}
+      {!duration ? (
+        <View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showUnits, disabled: locked }}
+            disabled={locked}
+            onPress={() => setShowUnits((v) => !v)}
+            style={styles.setting}
+          >
+            <AppText style={styles.flex}>计量单位</AppText>
+            <AppText tone="secondary">{unit.trim() || '选择单位'}</AppText>
+            {!locked ? <DisclosureIcon name="chevron-right" degrees={90} open={showUnits} /> : null}
+          </Pressable>
+          <Collapsible open={showUnits && !locked} contentStyle={styles.unitSection}>
+            <View style={styles.quickUnits}>
+              {QUICK_UNIT_PRESETS.map((preset) => (
+                <SketchChip
+                  key={preset.unit}
+                  label={preset.unit}
+                  active={unit.trim() === preset.unit}
+                  onPress={() => {
+                    feedback.select();
+                    setUnit(preset.unit);
+                    if (!target || QUICK_UNIT_PRESETS.some((p) => p.target === target)) {
+                      setTarget(preset.target);
+                    }
+                    if (!quick || QUICK_UNIT_PRESETS.some((p) => p.quick === quick)) {
+                      setQuick(preset.quick);
+                    }
+                    if (presetChips.length === 0) {
+                      setPresetChips([...preset.presets]);
+                    }
+                  }}
+                />
+              ))}
             </View>
             <SketchInputBox focused={focusedField === 'unit'} disabled={locked} seed={31}>
               <TextInput
+                accessibilityLabel="自定义计量单位"
                 editable={!locked}
                 value={unit}
                 onChangeText={setUnit}
@@ -214,103 +271,80 @@ export function MeasurementSheet({
                 onBlur={() => setFocusedField((f) => (f === 'unit' ? null : f))}
                 style={[type.callout, styles.inlineInput, { color: colors.text }]}
               />
-              <SpotIllustration spot={unitSpot} size={24} />
             </SketchInputBox>
-          </View>
-        ) : null}
-
-        <View style={styles.fieldBlock}>
-          <View style={styles.labelRow}>
-            <AppText variant="caption" tone="secondary">
-              {periodLabel}目标{period === 'day' ? '' : '（不因首尾周期折算）'}
-            </AppText>
-            {duration ? (
-              <View style={styles.quickUnits}>
-                {QUICK_DURATION_TARGETS.map((mins) => (
-                  <SketchChip
-                    key={mins}
-                    label={`${mins}分`}
-                    active={target.trim() === mins}
-                    onPress={() => {
-                      feedback.select();
-                      setTarget(mins);
-                    }}
-                  />
-                ))}
-              </View>
-            ) : null}
-          </View>
-          <SketchInputBox focused={focusedField === 'target'} seed={32}>
+          </Collapsible>
+          <View style={[styles.setting, divider]}>
+            <Pressable style={styles.flex} onPress={() => quickInput.current?.focus()}>
+              <AppText>轻点打卡增加</AppText>
+            </Pressable>
+            {quick ? <AppText>+</AppText> : null}
             <TextInput
-              value={target}
-              onChangeText={setTarget}
+              accessibilityLabel="轻点打卡增加"
+              accessibilityHint="留空则每次手动输入"
+              ref={quickInput}
+              value={quick}
+              onChangeText={setQuick}
               maxLength={12}
               keyboardType="decimal-pad"
-              placeholder="输入目标值"
+              placeholder="手动输入"
               placeholderTextColor={colors.textMuted}
+              selectTextOnFocus
               selectionColor={colors.accent}
-              onFocus={() => setFocusedField('target')}
-              onBlur={() => setFocusedField((f) => (f === 'target' ? null : f))}
-              style={[type.numberM, styles.inlineInput, { color: colors.text }]}
+              onFocus={() => setFocusedField('quick')}
+              onBlur={() => setFocusedField(null)}
+              style={[type.body, styles.quickInput, { color: colors.textSecondary }]}
             />
-            <AppText variant="callout" tone="secondary" style={styles.unitSuffix}>
-              {unit.trim() || (duration ? '分钟' : '单位')}
-            </AppText>
-          </SketchInputBox>
-        </View>
-
-        {!duration ? (
-          <View style={styles.fieldBlock}>
-            <AppText variant="caption" tone="secondary">
-              轻点打卡增加（留空则每次手动输入）
-            </AppText>
-            <SketchInputBox focused={focusedField === 'quick'} seed={33}>
-              <AppText variant="callout" tone="secondary">
-                ＋
+            {quick ? (
+              <AppText tone="secondary" numberOfLines={1} style={styles.quickUnit}>
+                {unit.trim()}
               </AppText>
-              <TextInput
-                value={quick}
-                onChangeText={setQuick}
-                maxLength={12}
-                keyboardType="decimal-pad"
-                placeholder="可选，如 250"
-                placeholderTextColor={colors.textMuted}
-                selectionColor={colors.accent}
-                onFocus={() => setFocusedField('quick')}
-                onBlur={() => setFocusedField((f) => (f === 'quick' ? null : f))}
-                style={[type.numberS, styles.inlineInput, { color: colors.text }]}
-              />
-              <AppText variant="caption" tone="secondary" style={styles.unitSuffix}>
-                {unit.trim() || '单位'}
-              </AppText>
-            </SketchInputBox>
+            ) : null}
+            <Pressable hitSlop={10} accessibilityLabel="编辑每次记录量" onPress={() => quickInput.current?.focus()}>
+              <JournalIcon name="right" size={16} color={colors.textSecondary} />
+            </Pressable>
           </View>
-        ) : null}
-      </View>
-
-      {/* 2. 任务日（水彩苔绿手绘圆章） */}
-      <View style={styles.fieldBlock}>
+          {focusedField === 'quick' ? (
+            <AppText variant="caption" tone="secondary">
+              留空则每次手动输入
+            </AppText>
+          ) : null}
+        </View>
+      ) : (
+        <View style={[styles.durationRow, divider]}>
+          <AppText>常用时长</AppText>
+          <View style={[styles.quickUnits, { justifyContent: 'space-between' }]}>
+            {QUICK_DURATION_TARGETS[period].map((mins) => (
+              <PresetChoice
+                key={mins}
+                label={`${mins}分`}
+                active={target.trim() === mins}
+                onPress={() => {
+                  feedback.select();
+                  setTarget(mins);
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+      <View style={[styles.days, !duration && divider]}>
         <View style={styles.labelRow}>
-          <AppText variant="caption" tone="secondary">
-            任务日
-          </AppText>
+          <AppText>任务日</AppText>
           <View style={styles.quickUnits}>
-            <SketchChip
-              label="每天"
-              active={isEveryDay}
-              onPress={() => {
-                haptics.selection();
-                setDays(ALL_WEEKDAYS);
-              }}
-            />
-            <SketchChip
-              label="工作日"
-              active={isWorkdays}
-              onPress={() => {
-                haptics.selection();
-                setDays(WORKDAYS);
-              }}
-            />
+            {[
+              { label: '每天', active: isEveryDay, value: ALL_WEEKDAYS },
+              { label: '工作日', active: isWorkdays, value: WORKDAYS },
+            ].map((option) => (
+              <PresetChoice
+                key={option.label}
+                label={option.label}
+                active={option.active}
+                onPress={() => {
+                  haptics.selection();
+                  setDays(option.value);
+                }}
+              />
+            ))}
           </View>
         </View>
         <View style={styles.weekdayRow}>
@@ -319,6 +353,7 @@ export function MeasurementSheet({
             const active = days.includes(day);
             return (
               <SketchDayCircle
+                wash
                 key={day}
                 label={label}
                 active={active}
@@ -337,7 +372,6 @@ export function MeasurementSheet({
       {/* 3. 高级设置（小数精度 + 常用量胶囊，默认折叠） */}
       {!duration ? (
         <View style={styles.advancedWrap}>
-          <SketchUnderline dashed seed={39} strokeWidth={1.1} />
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: showAdvanced }}
@@ -347,9 +381,7 @@ export function MeasurementSheet({
             }}
             style={styles.advancedToggle}
           >
-            <AppText variant="caption" tone="secondary" style={styles.bold}>
-              更多计量设置（小数与常用量）
-            </AppText>
+            <AppText>更多计量设置</AppText>
             <DisclosureIcon open={showAdvanced} degrees={180} size={15} color={colors.textSecondary} />
           </Pressable>
           <Collapsible open={showAdvanced} contentStyle={styles.advancedBody}>
@@ -358,7 +390,10 @@ export function MeasurementSheet({
                 <AppText variant="caption" tone="secondary">
                   小数精度
                 </AppText>
-                <SketchTabs
+                <UnderlineTabs
+                  layout="equal"
+                  pencil
+                  haptic
                   options={[
                     { value: '0', label: '整数' },
                     { value: '1', label: '一位小数' },
@@ -452,7 +487,7 @@ export function MeasurementSheet({
         </AppText>
       ) : null}
 
-      <SketchButton
+      <FormAction
         label="完成"
         disabled={
           invalidPresets || !goal || (duration && goal > 99999999) || !unit.trim() || !days.length || (!!quick && !step)
@@ -487,18 +522,28 @@ export function MeasurementSheet({
 }
 
 const styles = StyleSheet.create({
-  body: { gap: space.md, paddingBottom: space.xs },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroIconWrap: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+  body: { gap: 12, paddingBottom: 15 },
+  flex: { flex: 1 },
+  heading: { fontFamily: fontFamily.form, fontWeight: '400', fontSize: 26, lineHeight: 37, letterSpacing: 1 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  heroText: { flex: 1, gap: 6 },
+  numberRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 95, paddingBottom: 12 },
+  number: { fontFamily: fontFamily.form, padding: 0, minHeight: 52, minWidth: 36, flexShrink: 1 },
+  edit: { flexGrow: 1, minWidth: 32, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' },
+  setting: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 6 },
+  durationRow: { gap: 6, paddingVertical: 8 },
+  quickInput: { padding: 0, textAlign: 'right', minWidth: 30, minHeight: 44, maxWidth: '34%' },
+  quickUnit: { maxWidth: '23%' },
+  days: { paddingBottom: 20, gap: 8 },
+  dayPreset: {
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 34,
+    minWidth: 44,
+    paddingHorizontal: 4,
+    borderRadius: 18,
   },
-  heroText: { flex: 1, gap: 2 },
-  section: { gap: space.md },
-  unitSection: { gap: 8 },
+  unitSection: { gap: 10, paddingVertical: 10 },
   fieldBlock: { gap: 8 },
   labelRow: {
     flexDirection: 'row',
@@ -518,18 +563,17 @@ const styles = StyleSheet.create({
     padding: 0,
     margin: 0,
   },
-  unitSuffix: { fontWeight: '500' },
+  unitSuffix: { maxWidth: '36%', marginTop: 22, fontFamily: fontFamily.form, fontSize: 17, lineHeight: 24 },
   weekdayRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 6,
   },
   advancedWrap: {
     gap: 2,
   },
   advancedToggle: {
-    minHeight: 38,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

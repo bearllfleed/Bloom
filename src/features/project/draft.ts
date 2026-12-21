@@ -5,7 +5,7 @@
 import { addDays, diffDays } from '@/domain/date';
 import { endDateForPreset, isSameRule, type DurationPreset } from '@/domain/project';
 import { ruleOn } from '@/domain/rule';
-import type { ProjectEntity } from '@/domain/types';
+import type { FrequencyRule, Measurement, ProjectEntity } from '@/domain/types';
 import { randomEncouragement } from '@/copy/encouragement';
 import type { ProjectTemplate } from '@/copy/templates';
 import type { ProjectDraft, ReminderDraft } from '@/services/projectService';
@@ -43,6 +43,36 @@ export function applyTemplate(draft: ProjectDraft, template: ProjectTemplate): P
     motto: template.motto,
     reminders: template.reminderTimes?.map((time) => ({ time, enabled: true })) ?? draft.reminders,
   };
+}
+
+function amountDefault({ name, iconId }: ProjectDraft) {
+  if (/跑步|慢跑|长跑|骑行/.test(name)) return { unit: '公里', target: 3, quick: 1 };
+  if (/散步|走路|步行/.test(name) || iconId === 'sport/sneaker') return { unit: '步', target: 8000, quick: 1000 };
+  if (/单词/.test(name) || iconId === 'study/word-card') return { unit: '词', target: 20, quick: 5 };
+  if (/阅读|读书|看书/.test(name) || iconId === 'study/book') return { unit: '页', target: 20, quick: 5 };
+  if (/喝水|饮水/.test(name) || iconId === 'health/water-cup' || (!name.trim() && iconId === 'collect/star'))
+    return { unit: '毫升', target: 2000, quick: 250 };
+  return { unit: '次', target: 1, quick: 1 };
+}
+
+/** 只在切换记录方式时生成新目标，已有目标直接打开原草稿。 */
+export function switchRecordMode(draft: ProjectDraft, mode: 'count' | Measurement['mode']): ProjectDraft {
+  const { rule } = draft;
+  if ((rule.measure?.mode ?? 'count') === mode) return draft;
+  const { unit, target, quick } =
+    mode === 'amount'
+      ? amountDefault(draft)
+      : mode === 'duration'
+        ? { unit: '分钟', target: draft.iconId === 'study/book' ? 1500 : 1800, quick: undefined }
+        : { unit: '次', target: 1, quick: undefined };
+  const measure: Measurement | undefined = mode === 'count' ? undefined : { mode, precision: 0, quick };
+  const next: FrequencyRule =
+    'times' in rule
+      ? { ...rule, times: target, measure }
+      : rule.kind === 'weekdays'
+        ? { ...rule, timesPerDay: target, measure }
+        : { kind: 'daily', timesPerDay: target, measure };
+  return { ...draft, unit, rule: next, options: { ...draft.options, presets: [] } };
 }
 
 export function draftFromProject(project: ProjectEntity, today: string): ProjectDraft {

@@ -26,6 +26,7 @@ export interface ListRowProps {
   hintTone?: TextTone;
   onHintPress?: () => void;
   showDivider?: boolean;
+  compact?: boolean;
 }
 
 export function ListRow({
@@ -42,17 +43,26 @@ export function ListRow({
   hintTone = 'link',
   onHintPress,
   showDivider = false,
+  compact = false,
 }: ListRowProps) {
   const { colors } = useTheme();
   const content = (
     <View
-      style={[styles.row, showDivider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline }]}
+      style={[
+        styles.row,
+        compact && styles.compact,
+        showDivider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+      ]}
     >
       <View style={styles.main}>
         {leading}
         {icon ? <Icon name={icon} size={22} color={disabled ? colors.textMuted : colors.text} /> : null}
         <View style={!value ? styles.label : { flexShrink: 1 }}>
-          <AppText variant={detail ? 'title3' : 'body'} tone={disabled ? 'muted' : 'primary'} numberOfLines={2}>
+          <AppText
+            variant={detail ? 'title3' : compact ? 'callout' : 'body'}
+            tone={disabled ? 'muted' : 'primary'}
+            numberOfLines={2}
+          >
             {label}
           </AppText>
           {detail ? (
@@ -72,7 +82,7 @@ export function ListRow({
         <AppText
           variant="caption"
           tone={hintTone}
-          style={styles.hint}
+          style={[styles.hint, !icon && !leading && { marginLeft: 0 }]}
           onPress={onHintPress}
           accessibilityRole={onHintPress ? 'button' : undefined}
         >
@@ -97,6 +107,7 @@ export function ListRow({
 
 const styles = StyleSheet.create({
   row: { paddingVertical: 14, minHeight: 56, justifyContent: 'center' },
+  compact: { minHeight: 44, paddingVertical: 9 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   label: { flex: 1 },
   value: { flex: 1, textAlign: 'right' },

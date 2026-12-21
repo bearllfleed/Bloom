@@ -622,7 +622,7 @@ test('项目详情卡片展示已分享小窝与分享入口，新建项目先�
   await act(async () => root.render(<NewProjectScreen />));
   const form = root.container.queryAll((n) => n.type === 'ProjectForm')[0];
   expect(form.props.extraSettings).toBeDefined();
-  const listRow = form.props.extraSettings.props.children;
+  const listRow = form.props.extraSettings;
   await act(async () => listRow.props.right.props.onValueChange(true));
 
   const updatedForm = root.container.queryAll((n) => n.type === 'ProjectForm')[0];

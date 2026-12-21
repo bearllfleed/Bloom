@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import type { TypeVariant } from '@/ui/tokens';
+import { fontFamily, type TypeVariant } from '@/ui/tokens';
 
 import { AppText } from './AppText';
 
@@ -21,6 +21,7 @@ const LABEL_VARIANT: Record<CandyButtonSize, TypeVariant> = { lg: 'title3', md: 
 
 export interface CandyButtonProps {
   label: string;
+  serif?: boolean;
   onPress?: () => void;
   variant?: CandyButtonVariant;
   size?: CandyButtonSize;
@@ -36,6 +37,7 @@ export interface CandyButtonProps {
 
 export function CandyButton({
   label,
+  serif = false,
   onPress,
   variant = 'primary',
   size = 'lg',
@@ -112,7 +114,12 @@ export function CandyButton({
         ) : (
           <>
             {icon}
-            <AppText variant={LABEL_VARIANT[size]} color={textColor} numberOfLines={1} style={styles.label}>
+            <AppText
+              variant={LABEL_VARIANT[size]}
+              color={textColor}
+              numberOfLines={1}
+              style={[styles.label, serif && styles.serif]}
+            >
               {label}
             </AppText>
           </>
@@ -124,5 +131,6 @@ export function CandyButton({
 
 const styles = StyleSheet.create({
   face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  serif: { fontFamily: fontFamily.form, fontSize: 19, lineHeight: 26, fontWeight: '400', letterSpacing: 1 },
   label: { fontWeight: '600' },
 });

@@ -1,36 +1,26 @@
-/**
- * 打卡频率面板（手绘水彩手账版）：每天 / 每周 / 每月 三个分段，各有固定、任选、累计三种方式。
- * - 切换分段时保留各自上次的选择；点任一周几或日期自动选中"固定"；
- * - 预览句随任何改动更新（旧句上淡出、新句下淡入），暖纸手账底卡搭配橙花/小圆点迷你预览；
- * - 固定几天/几号一个都没选时"确定"置灰并提示；选了 29–31 号提示月末规则。
- */
+/** 每天、每周、每月分别保留选择，确认前只修改面板草稿。 */
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { describeRule, hasMonthEndDates, isRuleValid } from '@/domain/project';
+import { describeWeekdays, hasMonthEndDates, isRuleValid } from '@/domain/project';
 import type { FrequencyRule, Weekday, WeekStart } from '@/domain/types';
 import { UNIT_OPTIONS, frequencyCopy } from '@/copy/project';
 import { haptics } from '@/platform/haptics';
 import { AppText } from '@/ui/components/AppText';
-import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
-import { SheetTitle } from '@/ui/components/SheetTitle';
+import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
+
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space, type } from '@/ui/tokens';
 import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
 import {
-  SketchBox,
-  SketchButton,
   SketchChip,
   SketchDayCircle,
   SketchInputBox,
   SketchRadio,
   SketchStepper,
-  SketchTabs,
-  SketchUnderline,
-  useSketchPalette,
 } from '@/ui/windowJournal/SketchPrimitives';
 
+import { ProjectSheet, SheetHero } from './ProjectSheet';
 type Period = 'day' | 'week' | 'month';
 type Mode = 'fixed' | 'anyDays' | 'times';
 
@@ -111,14 +101,13 @@ interface FrequencySheetProps {
 
 export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheetProps) {
   const { colors } = useTheme();
-  const sketch = useSketchPalette();
-  const { height } = useWindowDimensions();
+
   const [s, setS] = useState(() => initialState(rule, unit));
   const [customUnit, setCustomUnit] = useState(!(UNIT_OPTIONS as readonly string[]).includes(unit));
   const [unitFocused, setUnitFocused] = useState(false);
   const current = useMemo(() => ruleOf(s), [s]);
   const valid = isRuleValid(current);
-  const sentence = describeRule(current, s.unit || '次');
+
   const showUnit =
     (s.period === 'day' && s.dayTimes > 1) ||
     (s.period !== 'day' && (s[s.period].mode === 'times' || s[s.period].timesPerDay > 1));
@@ -137,24 +126,71 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
     setMonth({ mode: 'fixed', dates: list });
   };
 
-  const timesPerDayStepper = (value: number, onChange: (n: number) => void) => (
-    <View style={styles.stepRow}>
-      <AppText variant="body">{frequencyCopy.timesPerDay}</AppText>
-      <SketchStepper
-        value={value}
-        min={1}
-        max={20}
-        onChange={onChange}
-        unit={s.unit}
-        accessibilityLabel="每天打卡次数"
-      />
-    </View>
+  const weekly = s.period === 'week';
+  const config = weekly ? s.week : s.month;
+  const update = weekly ? setWeek : setMonth;
+  const unitName = s.unit || '次';
+  const divider = { borderBottomColor: colors.hairline, borderBottomWidth: StyleSheet.hairlineWidth };
+  const label =
+    current.kind === 'weekdays'
+      ? current.weekdays.length === 7
+        ? '每天打卡'
+        : current.weekdays.length
+          ? '每周' + describeWeekdays(current.weekdays)
+          : '请选择任务日'
+      : current.kind === 'weeklyDays' || current.kind === 'monthlyDays'
+        ? (weekly ? '每周' : '每月') + '任选' + current.days + '天'
+        : current.kind === 'monthDates'
+          ? '每月固定日期'
+          : current.kind === 'daily'
+            ? '每天打卡'
+            : weekly
+              ? '每周累计'
+              : '每月累计';
+  const perDay = (
+    <SketchStepper
+      value={config.timesPerDay}
+      min={1}
+      max={20}
+      unit={unitName}
+      accessibilityLabel="每天打卡次数"
+      onChange={(timesPerDay) => update({ timesPerDay })}
+    />
   );
-
+  const option = (mode: 'anyDays' | 'times') => {
+    const any = mode === 'anyDays';
+    const n = any ? config.days : config.times;
+    const suffix = any ? '天' : unitName;
+    return (
+      <View style={[styles.option, divider]}>
+        <SketchRadio
+          selected={config.mode === mode}
+          label={any ? frequencyCopy.anyDays : frequencyCopy.totalTimes}
+          onPress={() => update({ mode })}
+        />
+        {config.mode === mode ? (
+          <SketchStepper
+            value={n}
+            min={1}
+            max={weekly ? (any ? 7 : 99) : any ? 31 : 200}
+            unit={suffix}
+            accessibilityLabel={(weekly ? '每周' : '每月') + (any ? '任选天数' : '累计次数')}
+            onChange={(value) => update(any ? { days: value } : { times: value })}
+          />
+        ) : (
+          <AppText tone="secondary" onPress={() => update({ mode })}>
+            {n} {suffix}　›
+          </AppText>
+        )}
+      </View>
+    );
+  };
   return (
-    <View style={{ maxHeight: height * 0.82, flexShrink: 1 }}>
-      <SheetTitle title={frequencyCopy.title} />
-      <SketchTabs
+    <ProjectSheet title={frequencyCopy.title} disabled={!valid} onDone={() => onDone(current, unitName)}>
+      <UnderlineTabs
+        pencil
+        layout="equal"
+        haptic
         options={[
           { value: 'day', label: frequencyCopy.daily },
           { value: 'week', label: frequencyCopy.weekly },
@@ -163,283 +199,167 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
         value={s.period}
         onChange={(period) => setS((p) => ({ ...p, period }))}
       />
-      <KeyboardScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {s.period === 'day' ? timesPerDayStepper(s.dayTimes, (n) => setS((p) => ({ ...p, dayTimes: n }))) : null}
-
-        {s.period === 'week' ? (
-          <>
-            <SketchRadio
-              seed={1}
-              selected={s.week.mode === 'fixed'}
-              label={frequencyCopy.fixedWeekdays}
-              onPress={() => setWeek({ mode: 'fixed' })}
-            />
-            <View style={styles.weekdayRow}>
-              {WEEKDAY_ORDER[weekStart].map((d) => (
-                <SketchDayCircle
-                  key={d}
-                  seed={d + 50}
-                  label={WEEKDAY_CHAR[d] ?? ''}
-                  active={s.week.mode === 'fixed' && s.week.weekdays.includes(d)}
-                  accessibilityLabel={`周${WEEKDAY_CHAR[d] ?? ''}`}
-                  onPress={() => toggleWeekday(d)}
-                />
-              ))}
+      <SheetHero
+        picture="frequency"
+        label={label}
+        value={String('times' in current ? current.times : current.timesPerDay)}
+        unit={unitName + ('times' in current || current.kind === 'daily' ? '' : ' / 任务日')}
+      />
+      {s.period === 'day' ? (
+        <View style={[styles.option, divider]}>
+          <AppText>{frequencyCopy.timesPerDay}</AppText>
+          <SketchStepper
+            value={s.dayTimes}
+            min={1}
+            max={20}
+            unit={unitName}
+            accessibilityLabel="每天打卡次数"
+            onChange={(dayTimes) => setS((p) => ({ ...p, dayTimes }))}
+          />
+        </View>
+      ) : (
+        <>
+          <View style={divider}>
+            <View style={styles.option}>
+              <SketchRadio
+                selected={config.mode === 'fixed'}
+                label={weekly ? frequencyCopy.fixedWeekdays : frequencyCopy.fixedDates}
+                onPress={() => update({ mode: 'fixed' })}
+              />
+              {config.mode === 'fixed' ? perDay : null}
             </View>
-            <SketchRadio
-              seed={2}
-              selected={s.week.mode === 'anyDays'}
-              label={frequencyCopy.anyDays}
-              onPress={() => setWeek({ mode: 'anyDays' })}
-              right={
-                <SketchStepper
-                  value={s.week.days}
-                  min={1}
-                  max={7}
-                  unit="天"
-                  onChange={(n) => setWeek({ mode: 'anyDays', days: n })}
-                  accessibilityLabel="每周任选天数"
-                />
-              }
-            />
-            <SketchRadio
-              seed={3}
-              selected={s.week.mode === 'times'}
-              label={frequencyCopy.totalTimes}
-              onPress={() => setWeek({ mode: 'times' })}
-              right={
-                <SketchStepper
-                  value={s.week.times}
-                  min={1}
-                  max={99}
-                  unit={s.unit}
-                  onChange={(n) => setWeek({ mode: 'times', times: n })}
-                  accessibilityLabel="每周累计次数"
-                />
-              }
-            />
-            {s.week.mode !== 'times' ? (
-              <>
-                <SketchUnderline dashed seed={61} strokeWidth={1} />
-                {timesPerDayStepper(s.week.timesPerDay, (n) => setWeek({ timesPerDay: n }))}
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        {s.period === 'month' ? (
-          <>
-            <SketchRadio
-              seed={4}
-              selected={s.month.mode === 'fixed'}
-              label={frequencyCopy.fixedDates}
-              onPress={() => setMonth({ mode: 'fixed' })}
-            />
-            <View style={styles.dateGrid}>
-              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-                const on = s.month.mode === 'fixed' && s.month.dates.includes(d);
-                return (
-                  <View key={d} style={styles.dateSlot}>
+            {weekly ? (
+              <View style={styles.weekdayRow}>
+                {WEEKDAY_ORDER[weekStart].map((d) => {
+                  const active = s.week.mode === 'fixed' && s.week.weekdays.includes(d);
+                  return (
+                    <View key={d} style={styles.weekday}>
+                      <SketchDayCircle
+                        wash
+                        seed={d + 50}
+                        label={WEEKDAY_CHAR[d]}
+                        active={active}
+                        accessibilityLabel={'周' + WEEKDAY_CHAR[d]}
+                        onPress={() => toggleWeekday(d)}
+                      />
+                      <View pointerEvents="none" style={styles.mark}>
+                        {active ? (
+                          <PoppyMark size={17} color={colors.petal} />
+                        ) : (
+                          <View style={[styles.dot, { backgroundColor: colors.hairline }]} />
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.dateGrid}>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                  const active = s.month.mode === 'fixed' && s.month.dates.includes(d);
+                  return (
                     <Pressable
+                      key={d}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`${d} 号`}
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={d + ' 号'}
                       onPress={() => toggleDate(d)}
-                      style={({ pressed }) => [
-                        styles.dateCell,
-                        {
-                          backgroundColor: on ? sketch.mossMid : sketch.inputFill,
-                          borderColor: on ? sketch.inkButton : sketch.inkSoft,
-                        },
-                        pressed && styles.pressed,
-                      ]}
+                      style={styles.dateSlot}
                     >
                       <AppText
-                        variant="callout"
-                        color={on ? colors.onPrimary : colors.textSecondary}
-                        style={on ? styles.bold : undefined}
+                        align="center"
+                        color={active ? colors.primary : colors.textSecondary}
+                        style={[styles.date, active && { backgroundColor: colors.accentSoft }]}
                       >
                         {d}
                       </AppText>
                     </Pressable>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </View>
+            )}
+          </View>
+          {option('anyDays')}
+          {config.mode === 'anyDays' ? (
+            <View style={[styles.option, divider]}>
+              <AppText>{frequencyCopy.timesPerDay}</AppText>
+              {perDay}
             </View>
-            <SketchRadio
-              seed={5}
-              selected={s.month.mode === 'anyDays'}
-              label={frequencyCopy.anyDays}
-              onPress={() => setMonth({ mode: 'anyDays' })}
-              right={
-                <SketchStepper
-                  value={s.month.days}
-                  min={1}
-                  max={31}
-                  unit="天"
-                  onChange={(n) => setMonth({ mode: 'anyDays', days: n })}
-                  accessibilityLabel="每月任选天数"
-                />
-              }
-            />
-            <SketchRadio
-              seed={6}
-              selected={s.month.mode === 'times'}
-              label={frequencyCopy.totalTimes}
-              onPress={() => setMonth({ mode: 'times' })}
-              right={
-                <SketchStepper
-                  value={s.month.times}
-                  min={1}
-                  max={200}
-                  unit={s.unit}
-                  onChange={(n) => setMonth({ mode: 'times', times: n })}
-                  accessibilityLabel="每月累计次数"
-                />
-              }
-            />
-            {s.month.mode !== 'times' ? (
-              <>
-                <SketchUnderline dashed seed={62} strokeWidth={1} />
-                {timesPerDayStepper(s.month.timesPerDay, (n) => setMonth({ timesPerDay: n }))}
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        {showUnit ? (
-          <View style={styles.unitBlock}>
-            <AppText variant="caption" tone="secondary">
-              {frequencyCopy.unit}
-            </AppText>
-            <View style={styles.chipRow}>
-              {UNIT_OPTIONS.map((u) => (
-                <SketchChip
-                  key={u}
-                  size="md"
-                  label={u}
-                  active={!customUnit && s.unit === u}
-                  onPress={() => {
-                    haptics.selection();
-                    setCustomUnit(false);
-                    setS((p) => ({ ...p, unit: u }));
-                  }}
-                />
-              ))}
+          ) : null}
+          {option('times')}
+        </>
+      )}
+      {showUnit ? (
+        <View style={styles.unitBlock}>
+          <AppText variant="caption" tone="secondary">
+            {frequencyCopy.unit}
+          </AppText>
+          <View style={styles.chipRow}>
+            {UNIT_OPTIONS.map((u) => (
               <SketchChip
+                key={u}
                 size="md"
-                label={frequencyCopy.customUnit}
-                active={customUnit}
+                label={u}
+                active={!customUnit && s.unit === u}
                 onPress={() => {
                   haptics.selection();
-                  setCustomUnit(true);
+                  setCustomUnit(false);
+                  setS((p) => ({ ...p, unit: u }));
                 }}
               />
-            </View>
-            {customUnit ? (
-              <SketchInputBox focused={unitFocused} seed={63}>
-                <TextInput
-                  value={(UNIT_OPTIONS as readonly string[]).includes(s.unit) ? '' : s.unit}
-                  onChangeText={(t) => setS((p) => ({ ...p, unit: t.trim() }))}
-                  maxLength={frequencyCopy.customUnitMax}
-                  placeholder={frequencyCopy.customUnitTitle}
-                  placeholderTextColor={colors.textMuted}
-                  selectionColor={colors.accent}
-                  onFocus={() => setUnitFocused(true)}
-                  onBlur={() => setUnitFocused(false)}
-                  autoFocus
-                  style={[type.callout, styles.unitInput, { color: colors.text }]}
-                />
-              </SketchInputBox>
-            ) : null}
+            ))}
+            <SketchChip
+              size="md"
+              label={frequencyCopy.customUnit}
+              active={customUnit}
+              onPress={() => {
+                haptics.selection();
+                setCustomUnit(true);
+              }}
+            />
           </View>
-        ) : null}
+          {customUnit ? (
+            <SketchInputBox focused={unitFocused} seed={63}>
+              <TextInput
+                value={(UNIT_OPTIONS as readonly string[]).includes(s.unit) ? '' : s.unit}
+                onChangeText={(t) => setS((p) => ({ ...p, unit: t.trim() }))}
+                maxLength={frequencyCopy.customUnitMax}
+                placeholder={frequencyCopy.customUnitTitle}
+                placeholderTextColor={colors.textMuted}
+                selectionColor={colors.accent}
+                onFocus={() => setUnitFocused(true)}
+                onBlur={() => setUnitFocused(false)}
+                autoFocus
+                style={[type.callout, styles.unitInput, { color: colors.text }]}
+              />
+            </SketchInputBox>
+          ) : null}
+        </View>
+      ) : null}
 
-        {/* 暖纸手账实时预览卡 */}
-        <SketchBox radius={16} seed={64} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.preview}>
-          <Animated.View key={sentence} entering={FadeInUp.duration(180)} exiting={FadeOutUp.duration(120)}>
-            <AppText variant="title3" color={colors.primary} align="center">
-              {sentence}
-            </AppText>
-          </Animated.View>
-          {s.period === 'week' ? (
-            <View style={styles.miniWeek}>
-              {WEEKDAY_ORDER[weekStart].map((d) => {
-                const on = s.week.mode !== 'fixed' || s.week.weekdays.includes(d);
-                return (
-                  <View key={d} style={styles.miniDay}>
-                    <AppText variant="micro" tone="muted">
-                      {WEEKDAY_CHAR[d]}
-                    </AppText>
-                    {on ? (
-                      <PoppyMark size={16} color={colors.petal} />
-                    ) : (
-                      <View style={[styles.miniEmptyDot, { backgroundColor: sketch.inkSoft }]} />
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          ) : null}
-          {s.period === 'month' && s.month.mode === 'fixed' ? (
-            <View style={styles.miniMonth}>
-              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                <View
-                  key={d}
-                  style={[
-                    styles.miniDot,
-                    { backgroundColor: s.month.dates.includes(d) ? sketch.mossMid : sketch.inkSoft },
-                  ]}
-                />
-              ))}
-            </View>
-          ) : null}
-        </SketchBox>
-        {!valid ? (
-          <AppText variant="caption" tone="danger" align="center">
-            {frequencyCopy.needOneDay}
-          </AppText>
-        ) : null}
-        {hasMonthEndDates(current) ? (
-          <AppText variant="caption" tone="secondary" align="center">
-            {frequencyCopy.monthEnd}
-          </AppText>
-        ) : null}
-      </KeyboardScrollView>
-      <SketchButton
-        label={frequencyCopy.done}
-        disabled={!valid}
-        onPress={() => onDone(current, s.unit || '次')}
-        style={styles.done}
-      />
-    </View>
+      {!valid ? (
+        <AppText variant="caption" tone="danger" align="center">
+          {frequencyCopy.needOneDay}
+        </AppText>
+      ) : null}
+      {hasMonthEndDates(current) ? (
+        <AppText variant="caption" tone="secondary" align="center">
+          {frequencyCopy.monthEnd}
+        </AppText>
+      ) : null}
+    </ProjectSheet>
   );
 }
-
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
-  body: { gap: space.md, paddingTop: space.md, paddingBottom: space.md },
-  weekdayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 51 },
+  weekdayRow: { flexDirection: 'row', paddingBottom: 16 },
+  weekday: { flex: 1, height: 66, alignItems: 'center' },
+  mark: { height: 20, justifyContent: 'center' },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  dateGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 10 },
+  dateSlot: { width: '14.2857%', height: 39, justifyContent: 'center', alignItems: 'center' },
+  date: { width: 34, lineHeight: 34, borderRadius: 17, overflow: 'hidden' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
-  dateGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
-  dateSlot: { width: '14.2857%', padding: 3 },
-  dateCell: {
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  unitBlock: { gap: space.sm },
+  unitBlock: { gap: space.sm, paddingTop: 12 },
   unitInput: { flex: 1, padding: 0, margin: 0 },
-  preview: { paddingHorizontal: 16, paddingVertical: 15, gap: space.md },
-  miniWeek: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
-  miniDay: { alignItems: 'center', gap: 5, minHeight: 34 },
-  miniEmptyDot: { width: 7, height: 7, borderRadius: 3.5, marginTop: 4.5 },
-  miniMonth: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, justifyContent: 'center' },
-  miniDot: { width: 9, height: 9, borderRadius: 4.5 },
-  done: { marginTop: space.sm },
-  bold: { fontWeight: '600' },
-  pressed: { opacity: 0.72 },
 });

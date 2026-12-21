@@ -12,6 +12,9 @@ import { haptics } from '@/platform/haptics';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
+import { fontFamily } from '@/ui/tokens';
+import { PencilLine } from '@/ui/windowJournal/PencilLine';
+
 import { AppText } from './AppText';
 
 export interface UnderlineTabOption<T extends string> {
@@ -54,6 +57,7 @@ export interface UnderlineTabsProps<T extends string> {
   layout?: 'compact' | 'equal';
   /** 组件内部是否触发选中触感；调用方已通过 feedback.select 处理时保持 false */
   haptic?: boolean;
+  pencil?: boolean;
   disabled?: boolean;
   /** 需要面板确认的选项关闭预选，等外部 value 更新后再移动下划线。 */
   optimistic?: boolean;
@@ -68,6 +72,7 @@ export function UnderlineTabs<T extends string>({
   onChange,
   layout = 'compact',
   haptic = false,
+  pencil = false,
   disabled = false,
   optimistic = true,
   deferChange = false,
@@ -172,7 +177,12 @@ export function UnderlineTabs<T extends string>({
   return (
     <View
       accessibilityRole="tablist"
-      style={[styles.root, layout === 'compact' && styles.compactRoot, { borderBottomColor: colors.hairline }, style]}
+      style={[
+        styles.root,
+        layout === 'compact' && styles.compactRoot,
+        { borderBottomColor: pencil ? 'transparent' : colors.hairline },
+        style,
+      ]}
     >
       {options.map((option) => {
         const selected = option.value === visualValue;
@@ -203,7 +213,7 @@ export function UnderlineTabs<T extends string>({
             <AppText
               variant="callout"
               color={selected ? colors.primary : disabled ? colors.textMuted : colors.textSecondary}
-              style={selected ? styles.activeLabel : undefined}
+              style={[selected && styles.activeLabel, pencil && styles.bookLabel]}
               numberOfLines={1}
             >
               {option.label}
@@ -214,8 +224,14 @@ export function UnderlineTabs<T extends string>({
       {measured ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.indicator, { backgroundColor: colors.primary }, indicatorStyle]}
-        />
+          style={[styles.indicator, pencil ? styles.pencil : { backgroundColor: colors.primary }, indicatorStyle]}
+        >
+          {pencil ? (
+            <View style={{ width: '64%' }}>
+              <PencilLine color={colors.primary} />
+            </View>
+          ) : null}
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -247,6 +263,8 @@ const styles = StyleSheet.create({
   activeLabel: {
     fontWeight: '700',
   },
+  bookLabel: { fontFamily: fontFamily.form, fontSize: 17, lineHeight: 24, fontWeight: '400' },
+  pencil: { height: 8, paddingHorizontal: 0, alignItems: 'center' },
   indicator: {
     position: 'absolute',
     left: 0,

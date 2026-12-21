@@ -7,6 +7,8 @@ import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { TextField } from '@/ui/components/TextField';
 import { SheetView } from '@/ui/overlay/SheetView';
 
+jest.mock('expo-blur', () => ({ BlurView: 'BlurView' }));
+jest.mock('@/ui/windowJournal/GlassSurface', () => ({ useReduceTransparency: () => false }));
 jest.mock('react-native', () => ({
   Keyboard: { dismiss: jest.fn(), isVisible: jest.fn(), metrics: jest.fn(), addListener: jest.fn() },
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },

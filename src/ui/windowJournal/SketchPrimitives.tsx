@@ -19,7 +19,7 @@ import Svg, { Line, Path } from 'react-native-svg';
 
 import { haptics } from '@/platform/haptics';
 import { AppText } from '@/ui/components/AppText';
-import { RollingNumber } from '@/ui/components/RollingNumber';
+
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -625,12 +625,14 @@ export function SketchDayCircle({
   label,
   active,
   seed = 1,
+  wash = false,
   accessibilityLabel,
   onPress,
 }: {
   label: string;
   active: boolean;
   seed?: number;
+  wash?: boolean;
   accessibilityLabel: string;
   onPress: () => void;
 }) {
@@ -645,17 +647,24 @@ export function SketchDayCircle({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={({ pressed }) => [styles.dayCircle, pressed && styles.rowPressed]}
+      style={({ pressed }) => [styles.dayCircle, wash && { flex: 1, height: 44 }, pressed && styles.rowPressed]}
     >
-      <Svg pointerEvents="none" width={d} height={d} style={styles.daySvg}>
+      <Svg pointerEvents="none" width={d} height={d} style={wash ? { position: 'absolute' } : styles.daySvg}>
         <Path
           d={circlePath}
-          fill={active ? colors.primary : sketch.cardFill}
-          stroke={active ? 'none' : sketch.inkSoft}
+          fill={wash ? (active ? colors.accentSoft : 'none') : active ? colors.primary : sketch.cardFill}
+          stroke={active || wash ? 'none' : sketch.inkSoft}
           strokeWidth={1.1}
         />
+        {wash && active ? (
+          <Path d={sketchCirclePath(18, 20, 15.5, seed + 4, 1.2)} fill={colors.primary} opacity={0.08} />
+        ) : null}
       </Svg>
-      <AppText variant="callout" color={active ? colors.onPrimary : colors.textSecondary} style={styles.dayLabel}>
+      <AppText
+        variant="callout"
+        color={active ? (wash ? colors.primary : colors.onPrimary) : colors.textSecondary}
+        style={styles.dayLabel}
+      >
         {label}
       </AppText>
     </Pressable>
@@ -762,7 +771,7 @@ export function SketchRadio({
   );
 }
 
-/** 手绘圆钮步进器（暖亚麻手绘圆钮 + 滚动数字 + 长按连发 + 边界轻摇） */
+/** 项目设置步进器，支持长按连发和边界轻摇 */
 export function SketchStepper({
   value,
   min,
@@ -779,7 +788,7 @@ export function SketchStepper({
   accessibilityLabel: string;
 }) {
   const { colors } = useTheme();
-  const sketch = useSketchPalette();
+
   const shake = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(value);
@@ -823,11 +832,9 @@ export function SketchStepper({
   };
 
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
-  const d = 34;
 
   const renderBtn = (delta: number) => {
     const disabled = delta < 0 ? value <= min : value >= max;
-    const circlePath = sketchCirclePath(d / 2, d / 2, 15, delta < 0 ? 71 : 73, 0.45);
     return (
       <Pressable
         accessibilityRole="button"
@@ -843,9 +850,6 @@ export function SketchStepper({
           pressed && !disabled && styles.rowPressed,
         ]}
       >
-        <Svg pointerEvents="none" width={d} height={d} style={styles.daySvg}>
-          <Path d={circlePath} fill={sketch.trackFill} stroke={sketch.ink} strokeWidth={1.05} strokeLinecap="round" />
-        </Svg>
         <Icon name={delta < 0 ? 'minus' : 'plus'} size={15} color={colors.text} />
       </Pressable>
     );
@@ -863,7 +867,9 @@ export function SketchStepper({
     >
       {renderBtn(-1)}
       <Animated.View style={[styles.stepperValue, shakeStyle]}>
-        <RollingNumber value={value} variant="numberM" />
+        <AppText>
+          {value} {unit}
+        </AppText>
       </Animated.View>
       {renderBtn(1)}
     </View>
@@ -1021,13 +1027,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   radioRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     minHeight: 40,
   },
   radioLabel: {
-    flex: 1,
+    flexShrink: 1,
   },
   stepperRoot: {
     flexDirection: 'row',

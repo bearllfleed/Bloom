@@ -1,7 +1,7 @@
 /** 新建与编辑共用的项目表单。 */
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, {
   FadeInUp,
   FadeOutUp,
@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMonthDay } from '@/domain/date';
 import { describeRule, durationLabel, isSameRule, type DurationPreset } from '@/domain/project';
-import { formatValue } from '@/domain/quantity';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { randomEncouragement } from '@/copy/encouragement';
 import { reminderCopy } from '@/copy/phase2';
@@ -26,20 +25,22 @@ import { notifications, type PermissionState } from '@/platform/notifications';
 import type { ProjectDraft, SaveError } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
-import { CandyButton } from '@/ui/components/CandyButton';
 import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { ListRow } from '@/ui/components/ListRow';
-import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
 import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { inset, space, spring, type } from '@/ui/tokens';
+import { fontFamily, inset, space, spring, type } from '@/ui/tokens';
+import { PencilLine } from '@/ui/windowJournal/PencilLine';
 import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
-import { applyTemplate, isDraftDirty } from './draft';
+import { applyTemplate, isDraftDirty, switchRecordMode } from './draft';
+import { FormArtwork } from './FormArtwork';
 import { FrequencySheet } from './FrequencySheet';
 import { IconPickerSheet, recommendedColorOf } from './IconPickerSheet';
+import { FormAction, FormTabs } from './FormGlass';
+import { groupTargetDigits } from './groupTargetDigits';
 import { MeasurementSheet } from './MeasurementSheet';
 import { ReminderSheet } from './ReminderSheet';
 import { ScheduleSheet } from './ScheduleSheet';
@@ -62,12 +63,6 @@ export interface ProjectFormProps {
   onClose: () => void;
 }
 
-const MODE_HINTS: Record<'count' | 'amount' | 'duration', string> = {
-  count: '每次完成点一下，适合早睡、散步、背单词',
-  amount: '按数量累计，适合喝水、读书、跑步',
-  duration: '计时或手动补记，适合冥想、阅读、学习',
-};
-
 export function ProjectForm({
   mode,
   initial,
@@ -83,10 +78,13 @@ export function ProjectForm({
   onClose,
 }: ProjectFormProps) {
   const router = useRouter();
-  const { colors } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
+  const { colors, scheme } = useTheme();
+  const { width, height, fontScale } = useWindowDimensions();
   const compact = width <= 360;
   const paddingHorizontal = compact ? inset.compactPage : inset.page;
+  const pageWidth = Math.min(width, 680) - paddingHorizontal * 2;
+  const small = compact || height < 800;
+  const artSize = Math.min(small ? 118 : 146, pageWidth * 0.46);
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const [draft, setDraft] = useState(initial);
@@ -141,16 +139,19 @@ export function ProjectForm({
   const locked = () => overlay.toast(formCopy.graduatedLocked);
 
   const openMeasurement = () =>
-    overlay.openSheet((close) => (
-      <MeasurementSheet
-        draft={draft}
-        locked={mode === 'edit'}
-        save={(patch) => {
-          set(patch);
-          close();
-        }}
-      />
-    ));
+    overlay.openSheet(
+      (close) => (
+        <MeasurementSheet
+          draft={draft}
+          locked={mode === 'edit'}
+          save={(patch) => {
+            set(patch);
+            close();
+          }}
+        />
+      ),
+      { surface: 'measurement' },
+    );
 
   const openFrequency = () => {
     if (graduated) return locked();
@@ -281,33 +282,24 @@ export function ProjectForm({
 
   const handleModeChange = (kind: 'count' | 'amount' | 'duration') => {
     if (kind === recordMode) return;
+    const next = switchRecordMode(draft, kind);
     if (kind === 'count') {
-      set({
-        unit: '次',
-        rule: { kind: 'daily', timesPerDay: 1 },
-        options: { ...draft.options, presets: [] },
-      });
+      setDraft(next);
       return;
     }
-    overlay.openSheet((close) => (
-      <MeasurementSheet
-        draft={{
-          ...draft,
-          unit: kind === 'duration' ? '分钟' : '毫升',
-          rule: {
-            kind: 'daily',
-            timesPerDay: kind === 'duration' ? 1800 : 2000,
-            measure: { mode: kind, precision: 0, quick: kind === 'duration' ? undefined : 250 },
-          },
-          options: { ...draft.options, presets: [] },
-        }}
-        locked={false}
-        save={(patch) => {
-          set(patch);
-          close();
-        }}
-      />
-    ));
+    overlay.openSheet(
+      (close) => (
+        <MeasurementSheet
+          draft={next}
+          locked={false}
+          save={(patch) => {
+            set(patch);
+            close();
+          }}
+        />
+      ),
+      { surface: 'measurement' },
+    );
   };
 
   return (
@@ -330,6 +322,65 @@ export function ProjectForm({
       <KeyboardForm>
         <KeyboardScrollView contentContainerStyle={[styles.content, { paddingHorizontal }]}>
           <View style={styles.heroRow}>
+            <View style={styles.nameColumn}>
+              <View style={styles.nameInputRow}>
+                {!draft.name && !nameFocused ? (
+                  <AppText
+                    pointerEvents="none"
+                    style={[
+                      styles.namePrompt,
+                      {
+                        fontSize: Math.min(29, (pageWidth - artSize - 10) / 4.4),
+                        lineHeight: Math.min(39, (pageWidth - artSize - 10) / 3.55),
+                      },
+                    ]}
+                    maxFontSizeMultiplier={1}
+                  >
+                    {'想坚持\n做点什么'}
+                  </AppText>
+                ) : null}
+                <TextInput
+                  ref={nameInput}
+                  accessibilityLabel="项目名称"
+                  maxFontSizeMultiplier={1.3}
+                  value={draft.name}
+                  onChangeText={(name) => {
+                    set({ name: name.replace(/[\r\n]/g, '') });
+                    if (nameError && name.trim()) setNameError(null);
+                  }}
+                  maxLength={formCopy.nameMax}
+                  placeholder={nameFocused ? '输入项目名称' : undefined}
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  scrollEnabled={false}
+                  placeholderTextColor={colors.textMuted}
+                  selectionColor={colors.accent}
+                  returnKeyType="done"
+                  onFocus={() => setNameFocused(true)}
+                  onBlur={() => setNameFocused(false)}
+                  style={[
+                    {
+                      fontSize: nameLen > 10 || fontScale > 1.1 ? 20 : small ? 25 : 29,
+                      fontFamily: fontFamily.display,
+                    },
+                    !draft.name && !nameFocused && StyleSheet.absoluteFill,
+                    styles.nameInput,
+                    { color: colors.text },
+                  ]}
+                />
+              </View>
+              <PencilLine color={nameError ? colors.danger : colors.primary} />
+              {nameLen >= 15 ? (
+                <AppText variant="micro" tone={nameLen >= formCopy.nameMax - 2 ? 'warning' : 'muted'}>
+                  {nameLen}/{formCopy.nameMax}
+                </AppText>
+              ) : null}
+              {nameError ? (
+                <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">
+                  {nameError}
+                </AppText>
+              ) : null}
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={formCopy.changeIcon}
@@ -337,63 +388,30 @@ export function ProjectForm({
               style={({ pressed }) => pressed && styles.pressed}
             >
               <Animated.View style={iconPopStyle}>
-                <SpotIllustration iconId={draft.iconId} name={draft.name} size={compact ? 68 : 84} />
+                <FormArtwork
+                  iconId={draft.iconId}
+                  name={draft.name}
+                  mode={recordMode}
+                  unit={draft.unit}
+                  size={artSize}
+                />
               </Animated.View>
               <View style={styles.editIcon}>
                 <Icon name="edit" size={15} color={colors.link} />
               </View>
             </Pressable>
-            <View style={styles.nameColumn}>
-              <View
-                style={[
-                  styles.nameInputRow,
-                  {
-                    borderBottomColor: nameError ? colors.danger : nameFocused ? colors.primary : colors.hairline,
-                  },
-                ]}
-              >
-                <TextInput
-                  ref={nameInput}
-                  accessibilityLabel="项目名称"
-                  maxFontSizeMultiplier={1.3}
-                  value={draft.name}
-                  onChangeText={(name) => {
-                    set({ name });
-                    if (nameError && name.trim()) setNameError(null);
-                  }}
-                  maxLength={formCopy.nameMax}
-                  placeholder={formCopy.namePlaceholder}
-                  placeholderTextColor={colors.textMuted}
-                  selectionColor={colors.accent}
-                  returnKeyType="done"
-                  onFocus={() => setNameFocused(true)}
-                  onBlur={() => setNameFocused(false)}
-                  style={[
-                    compact || fontScale > 1.1 ? type.title2 : type.title1,
-                    styles.nameInput,
-                    { color: colors.text },
-                  ]}
-                />
-                {nameLen >= 15 ? (
-                  <AppText variant="micro" tone={nameLen >= formCopy.nameMax - 2 ? 'warning' : 'muted'}>
-                    {nameLen}/{formCopy.nameMax}
-                  </AppText>
-                ) : null}
-              </View>
-              {nameError ? (
-                <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">
-                  {nameError}
-                </AppText>
-              ) : null}
-            </View>
           </View>
 
           {mode === 'create' && availableTemplates.length > 0 ? (
             <View>
-              <AppText variant="label" tone="secondary">
+              <AppText variant="title3" style={styles.sectionTitle}>
                 常用模板
               </AppText>
-              <FadingHorizontalScroll keyboardShouldPersistTaps="handled" contentContainerStyle={styles.templates}>
+              <FadingHorizontalScroll
+                fadeWidth={10}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.templates}
+              >
                 {availableTemplates.map((t) => {
                   const active = draft.name.trim() === t.name && draft.iconId === t.iconId;
                   return (
@@ -403,14 +421,14 @@ export function ProjectForm({
                       accessibilityLabel={`使用模板 ${t.name}`}
                       accessibilityState={{ selected: active }}
                       onPress={() => pickTemplate(t)}
-                      style={({ pressed }) => [
-                        styles.template,
-                        active && { backgroundColor: colors.weak },
-                        pressed && styles.pressed,
-                      ]}
+                      style={({ pressed }) => [styles.template, { width: pageWidth / 4 }, pressed && styles.pressed]}
                     >
-                      <SpotIllustration iconId={t.iconId} name={t.name} size={32} />
-                      <AppText variant="callout" color={active ? colors.primary : colors.text}>
+                      <SpotIllustration iconId={t.iconId} name={t.name} size={small ? 46 : 54} />
+                      <AppText
+                        variant="caption"
+                        style={[styles.templateLabel, active && { backgroundColor: colors.weak }]}
+                        color={active ? colors.primary : colors.text}
+                      >
                         {t.name}
                       </AppText>
                     </Pressable>
@@ -421,13 +439,10 @@ export function ProjectForm({
           ) : null}
 
           <View>
-            <AppText variant="title3" accessibilityRole="header">
+            <AppText variant="title3" style={styles.sectionTitle} accessibilityRole="header">
               记录方式
             </AppText>
-            <UnderlineTabs
-              layout="equal"
-              haptic
-              optimistic={false}
+            <FormTabs
               disabled={graduated || !!lockedRecordMode || mode === 'edit'}
               value={recordMode}
               options={[
@@ -437,51 +452,38 @@ export function ProjectForm({
               ]}
               onChange={handleModeChange}
             />
-            <AppText variant="caption" tone="secondary" style={styles.modeHint}>
-              {lockedRecordMode ? '记录方式与搭子一致，目标可调整' : MODE_HINTS[recordMode]}
-            </AppText>
+            {lockedRecordMode ? (
+              <AppText variant="caption" tone="secondary" style={styles.modeHint}>
+                记录方式与搭子一致，目标可调整
+              </AppText>
+            ) : null}
             <ListRow
-              icon="repeat"
-              label={draft.rule.measure ? '计划与目标' : formCopy.frequency}
-              value={describeRule(draft.rule, draft.unit)}
+              compact
+              label={recordMode === 'count' ? formCopy.frequency : recordMode === 'amount' ? '数值目标' : '时长目标'}
+              value={describeRule(draft.rule, draft.unit).replace(/\d{4,}/, groupTargetDigits)}
               onPress={draft.rule.measure ? openMeasurement : openFrequency}
               disabled={graduated}
               hint={ruleChanged ? (draft.rule.measure ? '明日起生效' : formCopy.ruleChangeHint) : undefined}
             />
-            {draft.rule.measure?.mode === 'amount' ? (
-              <ListRow
-                icon="plus"
-                label="每次记录"
-                value={
-                  draft.rule.measure.quick
-                    ? `${formatValue(draft.rule.measure.quick, draft.rule.measure)} ${draft.unit}`
-                    : '手动输入'
-                }
-                onPress={openMeasurement}
-                disabled={graduated}
-                showDivider
-              />
-            ) : null}
+
             <ListRow
-              icon="bell"
+              compact
               label={reminderCopy.row}
               value={reminderLabel}
               hint={permission === 'denied' && draft.reminders.length > 0 ? reminderCopy.permissionOff : undefined}
               hintTone="warning"
               onHintPress={() => router.push('/settings/reminders')}
               onPress={openReminders}
-              showDivider
             />
             <ListRow
-              icon="calendar"
+              compact
               label={formCopy.startDate}
               value={draft.startDate === today ? '今天' : formatMonthDay(draft.startDate)}
               onPress={() => openSchedule('start')}
               disabled={graduated}
-              showDivider
             />
             <ListRow
-              icon="hourglass"
+              compact
               label={formCopy.duration}
               value={durationLabel(
                 (draft.durationPreset as DurationPreset | null) ?? null,
@@ -490,31 +492,29 @@ export function ProjectForm({
               )}
               onPress={() => openSchedule('duration')}
               disabled={graduated}
-              showDivider
             />
           </View>
 
-          <View style={[styles.motto, { backgroundColor: colors.journalBg }]}>
-            <View style={styles.mottoHead}>
-              <AppText variant="callout" style={[styles.flex, styles.bold]}>
-                {formCopy.motto}
-              </AppText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={formCopy.shuffle}
-                onPress={shuffle}
-                hitSlop={8}
-                style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
-              >
-                <Animated.View style={diceStyle}>
-                  <Icon name="dice" size={17} color={colors.link} />
-                </Animated.View>
-                <AppText variant="caption" tone="link" style={styles.bold}>
-                  {formCopy.shuffle}
-                </AppText>
-              </Pressable>
-            </View>
+          <View style={styles.motto}>
+            <Image
+              source={require('../../../assets/window-journal/form-quote.webp')}
+              resizeMode="stretch"
+              style={[styles.quote, { opacity: scheme === 'dark' ? 0.2 : 0.85 }]}
+              accessible={false}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={formCopy.shuffle}
+              onPress={shuffle}
+              hitSlop={8}
+              style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
+            >
+              <Animated.View style={diceStyle}>
+                <Icon name="dice" size={17} color={colors.link} />
+              </Animated.View>
+            </Pressable>
             <Animated.View
+              style={styles.flex}
               key={shuffleCount}
               entering={reduced ? undefined : FadeInUp.duration(200)}
               exiting={reduced ? undefined : FadeOutUp.duration(120)}
@@ -559,7 +559,7 @@ export function ProjectForm({
               {formatMonthDay(draft.startDate)} 开始
             </AppText>
           ) : null}
-          <CandyButton label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />
+          <FormAction wide label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />
         </View>
       </KeyboardForm>
     </View>
@@ -569,45 +569,41 @@ export function ProjectForm({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  topBar: { height: 56, flexDirection: 'row', alignItems: 'center' },
-  title: { flex: 1, textAlign: 'center' },
+  topBar: { height: 46, flexDirection: 'row', alignItems: 'center' },
+  title: { fontFamily: fontFamily.form, fontWeight: '400', fontSize: 19, flex: 1, textAlign: 'center' },
   topSide: { width: 48, height: 48, justifyContent: 'center' },
   content: {
     width: '100%',
     maxWidth: 680,
     alignSelf: 'center',
-    paddingTop: space.sm,
-    gap: space.lg,
-    paddingBottom: space.xxl,
+    gap: 10,
+    paddingBottom: 8,
   },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  nameColumn: { flex: 1, gap: space.xs },
-  nameInputRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderBottomWidth: 1 },
-  nameInput: { flex: 1, minHeight: 48, padding: 0, margin: 0 },
-  editIcon: { position: 'absolute', bottom: 0, right: 0 },
-  templates: { gap: 8, paddingTop: 4, paddingRight: space.md },
-  template: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-  },
-  modeHint: { marginTop: space.sm, marginBottom: space.xs },
-  motto: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.xs, borderRadius: 14 },
-  mottoHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  shuffle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 48 },
+  sectionTitle: { fontFamily: fontFamily.form, fontWeight: '400', fontSize: 18, lineHeight: 26 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameColumn: { flex: 1, gap: 3, paddingLeft: 2 },
+  namePrompt: { fontFamily: fontFamily.form, fontWeight: '400' },
+  nameInputRow: { minHeight: 48, justifyContent: 'center' },
+  nameInput: { minHeight: 48, padding: 0, margin: 0 },
+  editIcon: { position: 'absolute', bottom: 4, right: 0 },
+  templates: { paddingTop: 6 },
+  templateLabel: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, overflow: 'hidden' },
+  template: { alignItems: 'center', gap: 3, borderRadius: 12 },
+  modeHint: { marginVertical: 4 },
+  motto: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 10 },
+  quote: { position: 'absolute', width: '94%', height: 42, alignSelf: 'center', left: '3%' },
+  shuffle: { width: 38, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   mottoInput: {
-    padding: 0,
-    paddingBottom: space.sm,
+    fontFamily: fontFamily.display,
+    textAlign: 'center',
+    paddingVertical: 10,
     minHeight: 44,
-    textAlignVertical: 'top',
+    paddingRight: 38,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  counter: { marginVertical: space.xs, fontVariant: ['tabular-nums'] },
+  counter: { position: 'absolute', bottom: -8, right: 0 },
   footer: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: space.md, gap: 6 },
   startHint: { marginBottom: 2 },
-  bold: { fontWeight: '600' },
+
   pressed: { opacity: 0.65 },
 });

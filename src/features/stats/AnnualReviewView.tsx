@@ -256,7 +256,6 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
   return (
     <DotPaper>
       <TopBar
-        plain
         title="年度回顾"
         onBack={() => leaveAnnualReview(router)}
         right={

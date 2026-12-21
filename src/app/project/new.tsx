@@ -24,7 +24,6 @@ import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { ListRow } from '@/ui/components/ListRow';
-import { StickerCard } from '@/ui/components/StickerCard';
 
 function parseDaziKind(raw: unknown): ProjectKind | undefined {
   if (raw === 'count' || raw === 'seconds' || raw === 'amount') return raw;
@@ -126,17 +125,15 @@ export default function NewProjectScreen() {
       lockedRecordMode={requiredKind ? recordModeForKind(requiredKind) : undefined}
       extraSettings={
         daziEnabled && !isDaziReturn ? (
-          <StickerCard padding={0}>
-            <ListRow
-              icon="share"
-              label="和搭子一起"
-              hint="先保存到本机，创建后再选择已有小窝或邀请新朋友"
-              hintTone="secondary"
-              right={
-                <CandySwitch value={shareWithDazi} onValueChange={setShareWithDazi} accessibilityLabel="和搭子一起" />
-              }
-            />
-          </StickerCard>
+          <ListRow
+            compact
+            label="和搭子一起"
+            hint="创建后可选择已有小窝或邀请新朋友"
+            hintTone="secondary"
+            right={
+              <CandySwitch value={shareWithDazi} onValueChange={setShareWithDazi} accessibilityLabel="和搭子一起" />
+            }
+          />
         ) : undefined
       }
       onSubmit={(draft) => {

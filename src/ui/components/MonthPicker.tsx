@@ -18,7 +18,7 @@ import {
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
-import { radius } from '@/ui/tokens';
+import { fontFamily } from '@/ui/tokens';
 
 import { AppText } from './AppText';
 
@@ -34,7 +34,7 @@ export interface MonthPickerProps {
 
 export function MonthPicker({ value, today, min, max, weekStart, onChange, onDisabledPress }: MonthPickerProps) {
   const { colors } = useTheme();
-  const [month, setMonth] = useState(startOfMonth(value ?? today));
+  const [month, setMonth] = useState(startOfMonth(value ?? (min && min > today ? min : today)));
   const weeks = useMemo(() => {
     const days = eachDay(startOfWeek(month, weekStart), endOfWeek(endOfMonth(month), weekStart));
     const rows: LocalDate[][] = [];
@@ -57,7 +57,7 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
         >
           <Icon name="chevron-left" size={20} />
         </Pressable>
-        <AppText variant="title3">{formatYearMonth(month)}</AppText>
+        <AppText style={styles.month}>{formatYearMonth(month)}</AppText>
         <Pressable
           accessibilityLabel="下个月"
           disabled={!canNext}
@@ -88,15 +88,17 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
                 accessibilityState={{ selected, disabled }}
                 accessibilityLabel={date}
                 onPress={() => (disabled ? onDisabledPress?.(date) : onChange(date))}
-                style={[
-                  styles.cell,
-                  selected && { backgroundColor: colors.accent },
-                  date === today && !selected && { borderWidth: 1.5, borderColor: colors.accent },
-                ]}
+                style={styles.cell}
               >
+                {selected ? (
+                  <View style={[styles.circle, { borderColor: colors.primary, backgroundColor: colors.accentSoft }]} />
+                ) : null}
+                {date === today && !selected ? (
+                  <View style={[styles.dot, { backgroundColor: colors.primary }]} />
+                ) : null}
                 <AppText
-                  variant="callout"
-                  color={selected ? colors.onPrimary : disabled || !inMonth ? colors.hairline : colors.text}
+                  style={styles.number}
+                  color={selected ? colors.primary : disabled || !inMonth ? colors.textMuted : colors.text}
                 >
                   {Number(date.slice(8))}
                 </AppText>
@@ -110,9 +112,20 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 4 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
+  root: { gap: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
-  cellText: { width: 40, textAlign: 'center' },
-  cell: { width: 40, height: 36, borderRadius: radius.small, alignItems: 'center', justifyContent: 'center' },
+  cellText: { flex: 1, textAlign: 'center' },
+  number: { fontFamily: fontFamily.form, fontSize: 15 },
+  month: { fontFamily: fontFamily.form, fontSize: 18, lineHeight: 24 },
+  circle: {
+    position: 'absolute',
+    width: 34,
+    height: 31,
+    borderWidth: 1.3,
+    borderRadius: 17,
+    transform: [{ rotate: '-10deg' }],
+  },
+  dot: { position: 'absolute', bottom: 1, width: 4, height: 4, borderRadius: 2 },
+  cell: { flex: 1, height: 36, alignItems: 'center', justifyContent: 'center' },
 });
