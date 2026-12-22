@@ -1,7 +1,7 @@
 /**
  * 今日页品牌顶栏（方案 3 连续交接 + 方案 6 随窗景取色收敛）：
  * - 位于窗景顶部时自动取今日窗景暖光墙面色（深色取夜窗深青），悬浮液态玻璃按钮清晰不叠玻璃；
- * - 向上滚动越过窗景时，背景平滑过渡回连续暖纸/深青，同时「❀ 日芽」与短日期标题丝滑交叉淡入上移；
+ * - 向上滚动越过窗景时，背景平滑过渡回连续暖纸/深青，同时「日芽」字标与短日期标题丝滑交叉淡入上移；
  * - 向下轻拉越界时品牌标志柔和微放大；保留对无 scrollY 静态 compact 调用的完全兼容。
  */
 import { useRouter } from 'expo-router';
@@ -161,7 +161,7 @@ export function TodayHeader({
                   accessibilityRole={!compact ? 'header' : undefined}
                   accessibilityLabel={!compact ? '日芽' : undefined}
                 >
-                  <SproutMark size={27} />
+                  <SproutMark size={27} color={brandColor} />
                   <AppText variant="brand" color={brandColor} style={styles.brandText}>
                     日芽
                   </AppText>
@@ -184,7 +184,7 @@ export function TodayHeader({
             </AppText>
           ) : (
             <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel="日芽">
-              <SproutMark size={27} />
+              <SproutMark size={27} color={brandColor} />
               <AppText variant="brand" color={colors.primary} style={styles.brandText}>
                 日芽
               </AppText>

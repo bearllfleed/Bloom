@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, PixelRatio, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
+import { Image, PixelRatio, Platform, StyleSheet, View, type HostInstance } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { annualReviewImages } from '@/platform/annualReviewImages';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
-import { SheetTitle } from '@/ui/components/SheetTitle';
-import { space } from '@/ui/tokens';
+import { RoundIconButton } from '@/ui/components/TopBar';
+import { fontFamily, space } from '@/ui/tokens';
 
-import { AnnualReviewShareCard } from './AnnualReviewShareCard';
+import { AnnualReviewShareCard, POSTER_SIZE } from './AnnualReviewShareCard';
 
 const OUTPUT_WIDTH = 1080;
 const OUTPUT_HEIGHT = 1920;
@@ -31,8 +31,8 @@ export function AnnualReviewSharePreview({
 }: AnnualReviewSharePreviewProps) {
   const cardRef = useRef<HostInstance>(null);
   const imageUriRef = useRef<string | null>(null);
-  const queuedRef = useRef(false);
   const mountedRef = useRef(true);
+  const [scale, setScale] = useState(0);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,7 +50,8 @@ export function AnnualReviewSharePreview({
     if (!cardRef.current) return;
     setError(null);
     try {
-      const density = PixelRatio.get();
+      // view-shot 的 iOS 渲染器按点绘制，Android 直接接收目标像素数。
+      const density = Platform.OS === 'ios' ? PixelRatio.get() : 1;
       const uri = await captureRef(cardRef, {
         format: 'png',
         quality: 1,
@@ -69,17 +70,6 @@ export function AnnualReviewSharePreview({
       if (mountedRef.current) setError('图片生成失败，请重试');
     }
   }, []);
-
-  const queueGenerate = useCallback(() => {
-    if (queuedRef.current) return;
-    queuedRef.current = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => void generate()));
-  }, [generate]);
-
-  const retry = () => {
-    queuedRef.current = false;
-    queueGenerate();
-  };
 
   const save = async () => {
     if (!imageUri || saving) return;
@@ -116,66 +106,73 @@ export function AnnualReviewSharePreview({
 
   return (
     <View style={styles.root}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        <SheetTitle title="分享预览" subtitle="预览、保存和分享的内容都是这张图片。" />
-        <AppText variant="caption" tone="secondary">
-          图片只包含年份、记录天数和完美日数量，不含项目名称、心情、照片或备注。
+      <View style={styles.header}>
+        <AppText variant="title2" accessibilityRole="header" style={styles.title}>
+          分享预览
         </AppText>
-        {excludesHealth ? (
-          <AppText variant="caption" tone="secondary">
-            已排除健康关联项目并重新统计，图片数字可能与年报不同。
-          </AppText>
-        ) : null}
-
-        <View style={styles.previewFrame}>
-          {imageUri ? (
-            <Image
-              source={{ uri: imageUri }}
-              resizeMode="contain"
-              style={styles.previewImage}
-              accessibilityLabel="年度回顾分享图片预览"
-            />
-          ) : (
-            <View ref={cardRef} collapsable={false} onLayout={queueGenerate} style={styles.cardCapture}>
-              <AnnualReviewShareCard year={year} days={days} perfectDays={perfectDays} />
-            </View>
-          )}
+        <View style={styles.close}>
+          <RoundIconButton icon="close" label="关闭" onPress={onClose} />
         </View>
-
+      </View>
+      <View
+        style={styles.stage}
+        onLayout={({ nativeEvent: { layout } }) => {
+          setScale(Math.min(layout.width / POSTER_SIZE.width, layout.height / POSTER_SIZE.height, 1));
+        }}
+      >
         {error ? (
           <View style={styles.errorRow}>
             <AppText variant="caption" tone="danger">
               {error}
             </AppText>
-            <CandyButton label="重新生成" variant="secondary" size="sm" onPress={retry} />
+            <CandyButton label="重新生成" variant="secondary" size="sm" onPress={() => setError(null)} />
+          </View>
+        ) : scale > 0 ? (
+          <View
+            style={[styles.previewFrame, { transform: [{ scale }] }]}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={`${year} 年年度回顾，有记录 ${days} 天，完美日 ${perfectDays} 天`}
+          >
+            {imageUri ? (
+              <Image source={{ uri: imageUri }} fadeDuration={0} style={POSTER_SIZE} />
+            ) : (
+              <View ref={cardRef} collapsable={false} style={POSTER_SIZE}>
+                <AnnualReviewShareCard
+                  year={year}
+                  days={days}
+                  perfectDays={perfectDays}
+                  onLoad={() => requestAnimationFrame(() => void generate())}
+                  onError={() => setError('插画加载失败，请重试')}
+                />
+              </View>
+            )}
           </View>
         ) : null}
-      </ScrollView>
-
+      </View>
+      {excludesHealth ? (
+        <AppText variant="caption" tone="secondary" align="center">
+          已排除健康关联项目并重新统计，图片数字可能与年报不同。
+        </AppText>
+      ) : null}
       <View style={styles.footer}>
-        <View style={styles.actions}>
-          <View style={styles.actionButton}>
-            <CandyButton
-              label={saving ? '保存中…' : '保存图片'}
-              variant="secondary"
-              disabled={!imageUri || saving || sharing}
-              onPress={() => void save()}
-            />
-          </View>
-          <View style={styles.actionButton}>
-            <CandyButton
-              label={sharing ? '打开中…' : '分享图片'}
-              disabled={!imageUri || saving || sharing}
-              onPress={() => void share()}
-            />
-          </View>
+        <View style={styles.actionButton}>
+          <CandyButton
+            label={saving ? '保存中…' : '保存图片'}
+            serif
+            variant="secondary"
+            disabled={!imageUri || saving || sharing}
+            onPress={() => void save()}
+          />
         </View>
-        <CandyButton label="关闭" variant="text" onPress={onClose} />
+        <View style={styles.actionButton}>
+          <CandyButton
+            label={sharing ? '打开中…' : '分享图片'}
+            serif
+            disabled={!imageUri || saving || sharing}
+            onPress={() => void share()}
+          />
+        </View>
       </View>
     </View>
   );
@@ -183,21 +180,25 @@ export function AnnualReviewSharePreview({
 
 const styles = StyleSheet.create({
   root: { flexShrink: 1 },
-  scroll: { flexShrink: 1 },
-  scrollContent: { gap: space.sm, paddingBottom: space.sm },
-  previewFrame: {
-    width: '100%',
-    maxWidth: 306,
-    aspectRatio: OUTPUT_WIDTH / OUTPUT_HEIGHT,
-    alignSelf: 'center',
-    overflow: 'hidden',
-    borderRadius: 12,
-    backgroundColor: '#FBF3E3',
+  header: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: fontFamily.form, fontWeight: '400', letterSpacing: 1 },
+  close: { position: 'absolute', right: -space.sm },
+  stage: {
+    flexShrink: 1,
+    height: POSTER_SIZE.height,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.md,
+    marginBottom: space.lg,
   },
-  cardCapture: { width: '100%', height: '100%' },
-  previewImage: { width: '100%', height: '100%' },
+  previewFrame: {
+    ...POSTER_SIZE,
+    overflow: 'hidden',
+    borderRadius: 14,
+    backgroundColor: '#FFF2DE',
+    boxShadow: '0 5px 18px rgba(86, 55, 23, 0.14)',
+  },
   errorRow: { alignItems: 'center', gap: space.xs },
-  footer: { gap: space.xs, paddingTop: space.xs },
-  actions: { flexDirection: 'row', gap: space.sm },
+  footer: { flexDirection: 'row', gap: space.sm, paddingTop: space.xs },
   actionButton: { flex: 1 },
 });

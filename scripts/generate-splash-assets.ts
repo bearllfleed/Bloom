@@ -55,7 +55,10 @@ async function render(source: string, outputPath: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const source = fs.readFileSync(sourcePath, 'utf8');
+  const mark = fs.readFileSync(path.join(root, 'assets/brand/android-monochrome.svg'), 'base64');
+  const source = fs
+    .readFileSync(sourcePath, 'utf8')
+    .replace('href="android-monochrome.svg"', `href="data:image/svg+xml;base64,${mark}"`);
   fs.mkdirSync(outputDir, { recursive: true });
   await Promise.all([
     render(source, path.join(outputDir, 'splash-icon.png')),

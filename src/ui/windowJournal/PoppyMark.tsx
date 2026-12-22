@@ -1,6 +1,6 @@
 /**
  * 窗边日记标志性六瓣橙花图形（#D96127 花瓣 + #FFDE82 花心）：
- * 用于顶部「日芽」字标、今日项目达标开花动效、窗台全勤小花与搭子送花。
+ * 用于今日项目达标开花动效、窗台全勤小花与搭子送花。
  */
 import { memo } from 'react';
 import Svg, { Circle, Ellipse, G } from 'react-native-svg';

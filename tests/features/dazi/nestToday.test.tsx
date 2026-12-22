@@ -502,6 +502,7 @@ test('搭子一级页签与 NestHome 遵循对接约定：传递未读态、递�
 test('TodayHeader 在常规与收起态正确切换品牌标题与短日期标题', async () => {
   await act(async () => root.render(<TodayHeader today="2026-12-13" selectedDate="2026-12-13" />));
   expect(root.container.queryAll((n) => n.props.accessibilityLabel === '日芽')).toHaveLength(1);
+  expect(root.container.queryAll((n) => n.type === 'SproutMark')).toHaveLength(1);
 
   await act(async () => root.render(<TodayHeader today="2026-12-13" selectedDate="2026-12-13" compact />));
   expect(root.container.queryAll((n) => n.props.accessibilityLabel === '日芽')).toHaveLength(0);

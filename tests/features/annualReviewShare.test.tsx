@@ -19,7 +19,7 @@ jest.mock('react-native', () => {
   View.displayName = 'MockView';
   return {
     View,
-    ScrollView: 'ScrollView',
+    Platform: { OS: 'ios' },
     Image: 'Image',
     PixelRatio: { get: () => 3 },
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -45,7 +45,8 @@ jest.mock('@/stores/overlayQueue', () => ({
 
 jest.mock('@/ui/components/AppText', () => ({ AppText: 'AppText' }));
 jest.mock('@/ui/components/CandyButton', () => ({ CandyButton: 'CandyButton' }));
-jest.mock('@/ui/components/SheetTitle', () => ({ SheetTitle: 'SheetTitle' }));
+jest.mock('@/ui/components/TopBar', () => ({ RoundIconButton: 'RoundIconButton' }));
+jest.mock('@/ui/windowJournal/SproutMark', () => ({ SproutMark: 'SproutMark' }));
 
 function button(root: ReturnType<typeof createRoot>, label: string) {
   return root.container.queryAll((node) => node.type === 'CandyButton').find((node) => node.props.label === label);
@@ -58,6 +59,22 @@ function text(root: ReturnType<typeof createRoot>) {
       Array.isArray(node.props.children) ? node.props.children.join('') : String(node.props.children ?? ''),
     )
     .join('\n');
+}
+
+async function layoutPreview(width = 350, height = 560) {
+  const stage = root.container.queryAll((node) => node.type === 'View' && !!node.props.onLayout)[0];
+  await act(async () => stage.props.onLayout({ nativeEvent: { layout: { width, height } } }));
+}
+
+function illustration() {
+  return root.container.queryAll((node) => node.type === 'Image' && !!node.props.onLoad)[0];
+}
+
+async function renderPoster() {
+  await layoutPreview();
+  await act(async () => {
+    illustration().props.onLoad();
+  });
 }
 
 let root: ReturnType<typeof createRoot>;
@@ -89,8 +106,16 @@ test('年度回顾先生成 PNG 图片预览，再保存和分享同一文件', 
     ),
   );
 
-  const captureView = root.container.queryAll((node) => node.type === 'View').find((node) => node.props.onLayout);
-  await act(async () => captureView?.props.onLayout());
+  await layoutPreview(320, 400);
+  expect(mockCaptureRef).not.toHaveBeenCalled();
+  expect(button(root, '保存图片')?.props.disabled).toBe(true);
+  expect(text(root)).not.toContain('预览、保存和分享');
+  expect(text(root)).not.toContain('图片只包含');
+  const frame = root.container.queryAll((node) => node.props.accessibilityRole === 'image')[0];
+  expect(frame.props.style).toContainEqual({ transform: [{ scale: 400 / 640 }] });
+  await act(async () => {
+    illustration().props.onLoad();
+  });
 
   expect(mockCaptureRef).toHaveBeenCalledWith(
     expect.anything(),
@@ -106,7 +131,8 @@ test('年度回顾先生成 PNG 图片预览，再保存和分享同一文件', 
   expect(mockSave).toHaveBeenCalledWith('file:///annual-review.png');
   expect(mockShare).toHaveBeenCalledWith('file:///annual-review.png');
   expect(mockToast).toHaveBeenCalledWith('年度回顾已保存到相册');
-  expect(root.container.queryAll((node) => node.type === 'ScrollView')).toHaveLength(1);
+  await layoutPreview(280, 530);
+  expect(mockCaptureRef).toHaveBeenCalledTimes(1);
 });
 
 test('分享图片只展示安全汇总，排除健康数据时明确提示重新统计', async () => {
@@ -114,12 +140,34 @@ test('分享图片只展示安全汇总，排除健康数据时明确提示重�
     root.render(<AnnualReviewSharePreview year={2026} days={8} perfectDays={3} excludesHealth onClose={jest.fn()} />),
   );
 
+  await layoutPreview();
   const content = text(root);
   expect(content).toContain('2026');
+  expect(root.container.queryAll((node) => node.type === 'SproutMark')).toHaveLength(1);
+  expect(content).toContain('打卡日');
+  expect(content).toContain('完美日');
   expect(content).toContain('已排除健康关联项目并重新统计');
-  expect(content).toContain('不含项目名称、心情、照片或备注');
+  expect(content).not.toContain('不含项目名称、心情、照片或备注');
   expect(content).not.toContain('喝水');
   expect(content).not.toContain('健康数据');
+});
+
+test('插画加载失败时阻止导出，重新生成后才可以分享', async () => {
+  await act(async () =>
+    root.render(
+      <AnnualReviewSharePreview year={2026} days={1} perfectDays={0} excludesHealth={false} onClose={jest.fn()} />,
+    ),
+  );
+  await layoutPreview();
+  await act(async () => illustration().props.onError());
+  expect(mockCaptureRef).not.toHaveBeenCalled();
+  expect(button(root, '分享图片')?.props.disabled).toBe(true);
+  await act(async () => button(root, '重新生成')?.props.onPress());
+  await act(async () => {
+    illustration().props.onLoad();
+  });
+  expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+  expect(button(root, '分享图片')?.props.disabled).toBe(false);
 });
 
 test('相册权限被拒绝时提供打开设置入口', async () => {
@@ -129,8 +177,7 @@ test('相册权限被拒绝时提供打开设置入口', async () => {
       <AnnualReviewSharePreview year={2026} days={8} perfectDays={3} excludesHealth={false} onClose={jest.fn()} />,
     ),
   );
-  const captureView = root.container.queryAll((node) => node.type === 'View').find((node) => node.props.onLayout);
-  await act(async () => captureView?.props.onLayout());
+  await renderPoster();
   await act(async () => button(root, '保存图片')?.props.onPress());
 
   expect(mockToast).toHaveBeenCalledWith(
@@ -149,8 +196,7 @@ test('原生相册模块缺失时展示更新提示', async () => {
       <AnnualReviewSharePreview year={2026} days={8} perfectDays={3} excludesHealth={false} onClose={jest.fn()} />,
     ),
   );
-  const captureView = root.container.queryAll((node) => node.type === 'View').find((node) => node.props.onLayout);
-  await act(async () => captureView?.props.onLayout());
+  await renderPoster();
   await act(async () => button(root, '保存图片')?.props.onPress());
 
   expect(mockToast).toHaveBeenCalledWith('当前版本缺少相册模块，请更新应用后重试');

@@ -1,76 +1,46 @@
 #!/usr/bin/env tsx
-/**
- * 从 assets/brand 中的品牌源文件生成 App 桌面图标 PNG（iOS icon + Android adaptive foreground/monochrome）。
- * - icon.png：1024×1024 不透明 RGB（满足 App Store 规范，源图 assets/brand/icon-b2-source.jpg）
- * - android-icon-foreground.png：1024×1024 透明 RGBA（主体收敛在 76% 安全区并柔和羽化，适配圆形/圆角矩形裁切）
- * - android-icon-monochrome.png：1024×1024 透明 RGBA（单色猫芽剪影，源自 android-monochrome.svg）
- */
+/** 桌面图标与应用内字标都从同一份猫芽剪影生成。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import sharp from 'sharp';
+import { parseSync } from 'svgson';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, '..');
-const brandDir = path.join(root, 'assets/brand');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imagesDir = path.join(root, 'assets/images');
+const source = fs.readFileSync(path.join(root, 'assets/brand/android-monochrome.svg'), 'utf8');
+const moss = '#567054';
 
-const MOSS_BG = '#567054';
+async function main() {
+  fs.mkdirSync(imagesDir, { recursive: true });
+  const mark = sharp(Buffer.from(source), { density: 144 });
 
-async function renderMainIcon(): Promise<void> {
-  const source = path.join(brandDir, 'icon-b2-source.jpg');
-  await sharp(source)
-    .resize(1024, 1024, { fit: 'cover', position: 'centre' })
-    .flatten({ background: MOSS_BG })
-    .removeAlpha()
+  // Android 的两种前景都保留 SVG 自带的自适应图标安全区。
+  const foreground = await mark.clone().resize(1024, 1024).png({ compressionLevel: 9 }).toBuffer();
+  for (const name of ['android-icon-foreground.png', 'android-icon-monochrome.png']) {
+    fs.writeFileSync(path.join(imagesDir, name), foreground);
+  }
+
+  // iOS 不会裁掉 Android 的安全区，先去掉留白再居中铺到不透明底色上。
+  await mark
+    .trim()
+    .resize(704, 704, { fit: 'contain', background: moss })
+    .extend({ top: 160, right: 160, bottom: 160, left: 160, background: moss })
+    .flatten({ background: moss })
     .png({ compressionLevel: 9 })
     .toFile(path.join(imagesDir, 'icon.png'));
-}
 
-async function renderAndroidForeground(): Promise<void> {
-  const source = path.join(brandDir, 'icon-b2-source.jpg');
-  const inner = 780;
-  const pad = Math.round((1024 - inner) / 2);
-  // 柔和径向羽化遮罩，让外圈苔绿自然过渡到 adaptiveIcon.backgroundColor，避免圆形裁切露出硬方边
-  const maskSvg = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${inner}" height="${inner}" viewBox="0 0 ${inner} ${inner}">
-      <defs>
-        <radialGradient id="g" cx="50%" cy="50%" r="50%">
-          <stop offset="76%" stop-color="#ffffff" stop-opacity="1"/>
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <rect width="${inner}" height="${inner}" fill="url(#g)"/>
-    </svg>`,
+  // 应用内直接绘制原始路径，不带 Android 外层的位移和缩放。
+  const group = parseSync(source).children[0];
+  if (group.name !== 'g' || !group.children.every((child) => child.name === 'path' && child.attributes.d)) {
+    throw new Error('猫芽图标应由一组 SVG 路径组成');
+  }
+  const paths = group.children.map((child) => child.attributes.d);
+  fs.writeFileSync(
+    path.join(root, 'src/ui/icons/generated/sproutPaths.ts'),
+    `// 由 scripts/generate-brand-icons.ts 从 assets/brand/android-monochrome.svg 生成。\nexport const sproutPaths = ${JSON.stringify(paths, null, 2)} as const;\n`,
   );
-  const clipped = await sharp(source)
-    .resize(inner, inner, { fit: 'cover', position: 'centre' })
-    .ensureAlpha()
-    .composite([{ input: maskSvg, blend: 'dest-in' }])
-    .png()
-    .toBuffer();
-
-  await sharp({
-    create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-  })
-    .composite([{ input: clipped, left: pad, top: pad }])
-    .png({ compressionLevel: 9 })
-    .toFile(path.join(imagesDir, 'android-icon-foreground.png'));
-}
-
-async function renderMonochrome(): Promise<void> {
-  const source = fs.readFileSync(path.join(brandDir, 'android-monochrome.svg'));
-  await sharp(source, { density: 144 })
-    .resize(1024, 1024)
-    .png({ compressionLevel: 9 })
-    .toFile(path.join(imagesDir, 'android-icon-monochrome.png'));
-}
-
-async function main(): Promise<void> {
-  fs.mkdirSync(imagesDir, { recursive: true });
-  await Promise.all([renderMainIcon(), renderAndroidForeground(), renderMonochrome()]);
-  console.log('已从 assets/brand 生成新版 B2 icon.png 与 Android 自适应图标 PNG');
 }
 
 void main();
