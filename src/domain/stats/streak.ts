@@ -8,6 +8,7 @@ import {
   isDayCompleted,
   isPeriodMet,
   isRequiredKind,
+  isTimesKind,
   lastActiveDate,
   nextPeriod,
   periodContaining,
@@ -154,4 +155,22 @@ export function totalCompletedOf(project: ProjectSnapshot, counts: DailyCounts, 
     if (date <= end && isDayCompleted(ruleOn(project.ruleVersions, date), n)) days++;
   });
   return { value: days, unit: 'days' as const };
+}
+
+/** 月历只读当月最多 31 个日期，调用方决定是否按毕业日截断。 */
+export function monthCompletedBetween(
+  project: ProjectSnapshot,
+  counts: DailyCounts,
+  from: LocalDate,
+  end: LocalDate,
+): { value: number; unit: 'times' | 'days' } {
+  const times = isTimesKind(ruleOn(project.ruleVersions, end).kind);
+  let value = 0;
+  for (const date of eachDay(from, end)) {
+    const n = counts.get(date);
+    if (n === undefined) continue;
+    if (times) value += n;
+    else if (isDayCompleted(ruleOn(project.ruleVersions, date), n)) value++;
+  }
+  return { value, unit: times ? 'times' : 'days' };
 }

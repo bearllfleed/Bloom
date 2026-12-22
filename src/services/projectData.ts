@@ -48,15 +48,21 @@ function buildSnapshot(
   entities: ProjectEntity[],
   counts: Map<string, DailyCounts>,
   revision: number,
-  days = new Map<string, DayOverview>(),
+  days = new Map<string, Map<string, DayOverview>>(),
   totals?: Map<string, number>,
 ) {
   const items = entities.map((project) => ({ project, counts: counts.get(project.id) ?? EMPTY }));
   const overview = (date: string) => {
-    const cached = days.get(date);
+    const month = date.slice(0, 7);
+    let bucket = days.get(month);
+    if (!bucket) {
+      bucket = new Map();
+      days.set(month, bucket);
+    }
+    const cached = bucket.get(date);
     if (cached) return cached;
     const result = dayOverview(items, date);
-    days.set(date, result);
+    bucket.set(date, result);
     return result;
   };
   return { entities, counts, items, revision, days, overview, totals };
@@ -85,7 +91,15 @@ export function projectData() {
     if (daily.size) counts.set(projectId, daily);
     else counts.delete(projectId);
     const days = new Map(snapshot.days);
-    days.delete(date);
+    // Unchanged months have the same inputs in both snapshots. Isolate the
+    // changed month even if that particular day has not been computed yet.
+    const month = date.slice(0, 7);
+    const bucket = days.get(month);
+    if (bucket) {
+      const updated = new Map(bucket);
+      updated.delete(date);
+      days.set(month, updated);
+    }
     const totals = snapshot.totals && new Map(snapshot.totals);
     if (totals) {
       let recorded = false;

@@ -544,6 +544,7 @@ function RecordsTabSection() {
     const out = [];
     for (const m of months.slice(0, 2)) {
       out.push(...getHistoryMonth(m.month, filter));
+      if (out.length >= 30) break;
     }
     return out.slice(0, 30);
   }, [filter, months]);

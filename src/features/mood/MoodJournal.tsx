@@ -32,10 +32,10 @@ export function filterMoodEntries(
   query: string,
 ): MoodEntity[] {
   const q = query.trim().toLowerCase();
-  const base = filter === 'photos' && !q ? moods.filter((mood) => mood.photos.length > 0) : moods;
-  if (!q) return [...base];
-  const scoped = filter === 'photos' ? base.filter((mood) => mood.photos.length > 0) : base;
-  return scoped.filter((mood) => {
+  if (!q && filter !== 'photos') return [...moods];
+  return moods.filter((mood) => {
+    if (filter === 'photos' && !mood.photos.length) return false;
+    if (!q) return true;
     if (mood.text?.toLowerCase().includes(q)) return true;
     if (mood.face && moodCopy.faces[mood.face].toLowerCase().includes(q)) return true;
     if (mood.projects.some((p) => p.projectNameSnapshot.toLowerCase().includes(q))) return true;

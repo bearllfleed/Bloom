@@ -19,15 +19,29 @@ export function makeLocalDate(year: number, month: number, day: number): LocalDa
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+const dayByDate = new Map<LocalDate, number>();
+
 /** 日序号：1970-01-01 为 0，便于做差和循环 */
 export function toDayNumber(date: LocalDate): number {
+  const cached = dayByDate.get(date);
+  if (cached !== undefined) return cached;
   const { year, month, day } = parseLocalDate(date);
-  return Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+  const result = Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+  if (dayByDate.size >= 4096) dayByDate.clear();
+  dayByDate.set(date, result);
+  return result;
 }
 
+// Statistics traverse the same dates for each project. Cache immutable strings only.
+const dateByDay = new Map<number, LocalDate>();
 export function fromDayNumber(dayNumber: number): LocalDate {
+  const cached = dateByDay.get(dayNumber);
+  if (cached !== undefined) return cached;
   const d = new Date(dayNumber * MS_PER_DAY);
-  return makeLocalDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  const date = makeLocalDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  if (dateByDay.size >= 4096) dateByDay.clear();
+  dateByDay.set(dayNumber, date);
+  return date;
 }
 
 export function addDays(date: LocalDate, days: number): LocalDate {

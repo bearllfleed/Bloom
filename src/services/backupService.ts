@@ -324,22 +324,29 @@ export function parseBackup(uri: string): { ok: true; parsed: ParsedBackup } | {
 
 function insert(table: string, columns: readonly string[], items: readonly Record<string, unknown>[]): void {
   if (items.length === 0) return;
-  const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+  const prefix = `INSERT INTO ${table} (${columns.join(', ')}) VALUES `;
+  const tuple = `(${columns.map(() => '?').join(', ')})`;
   const db = getDatabase();
-  for (const item of items)
+  // Keep each statement below SQLite's legacy 999-parameter limit.
+  const batchSize = Math.floor(900 / columns.length);
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    const batch = items.slice(offset, offset + batchSize);
     db.runSync(
-      sql,
-      columns.map(
-        (column) =>
-          (item[column] === undefined
-            ? column === 'options_json'
-              ? '{}'
-              : column === 'value_minor'
-                ? 1
-                : null
-            : item[column]) as never,
+      prefix + Array(batch.length).fill(tuple).join(', '),
+      batch.flatMap((item) =>
+        columns.map(
+          (column) =>
+            (item[column] === undefined
+              ? column === 'options_json'
+                ? '{}'
+                : column === 'value_minor'
+                  ? 1
+                  : null
+              : item[column]) as never,
+        ),
       ),
     );
+  }
 }
 
 const PROJECT_COLUMNS = [

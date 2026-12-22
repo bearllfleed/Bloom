@@ -8,8 +8,11 @@ import { metaRepo, PENDING_CHECKINS } from '@/data/repositories/metaRepo';
 import { achievementService } from '@/services/achievementService';
 import { focusService, useFocusSession } from '@/services/focusService';
 import { checkinService } from '@/services/checkinService';
-import { getDayView, getProjectGroups } from '@/services/queries';
-import { getStatsOverview } from '@/services/statsQuery';
+import { getDayView, getProjectGroups, getHistoryMonths, getHistoryMonth } from '@/services/queries';
+import { projectData } from '@/services/projectData';
+import { getAnnualReview } from '@/services/annualReviewQuery';
+import { moodService } from '@/services/moodService';
+import { getStatsCurrentWeek, getMonthStats, getStatsOverview } from '@/services/statsQuery';
 import { scheduleTabWarmup, tabWarmup } from '@/services/tabWarmup';
 import { invalidateDataDomains } from '@/stores/dataVersion';
 
@@ -37,6 +40,8 @@ jest.mock('@/data/db/client', () => ({
     },
   }),
 }));
+jest.mock('@/platform/media', () => ({ media: {} }));
+jest.mock('@/platform/kv', () => ({ kv: {} }));
 jest.mock('@/platform/notifications', () => ({ notifications: { focusEnd: jest.fn() } }));
 jest.mock('@/platform/clock', () => ({
   clock: { today: () => '2024-01-01', now: () => mockTime, subscribe: jest.fn() },
@@ -284,4 +289,107 @@ test.each(['standard', 'stress'] as const)('%s：切页预热、快速打卡与�
   expect(achievementService.progress().totalCheckins).toBe(refreshed.total);
   expect(refreshed.habit?.hourCounts.reduce((sum, count) => sum + count, 0)).toBe(refreshed.total);
   if (process.env.npm_lifecycle_event === 'perf:check') console.info(kind, 'Node SQLite (ms)', times);
+});
+
+test('历史记录：跨页面重复读取最近两个月', () => {
+  load('stress');
+  const recent = () =>
+    getHistoryMonths(null)
+      .slice(0, 2)
+      .flatMap(({ month }) => getHistoryMonth(month, null));
+  const expected = recent();
+  expect(expected).toHaveLength(61);
+  const times = Array.from({ length: 31 }, () => {
+    const start = performance.now();
+    const result = recent();
+    const elapsed = performance.now() - start;
+    expect(result.length).toBe(expected.length);
+    return elapsed;
+  }).sort((a, b) => a - b);
+  expect(recent()).toEqual(expected);
+  if (process.env.npm_lifecycle_event === 'perf:check')
+    console.info('recent history (ms)', { median: times[15], p95: times[29] });
+});
+
+test('历史缓存隔离项目筛选，并在备注、打卡、撤销和软删除后刷新', () => {
+  const fixture = load('standard');
+  const id = String(fixture.projects[0].id);
+  const query = jest.spyOn(checkinRepo, 'listMonth');
+  const latest = (filter: string | null) => getHistoryMonth(getHistoryMonths(filter)[0].month, filter);
+  const first = latest(null);
+  first[0].records.pop();
+  expect(latest(null)[0].records).toHaveLength(10);
+  expect(query).toHaveBeenCalledTimes(1);
+  const filtered = latest(id);
+  expect(filtered[0].records).toHaveLength(1);
+  checkinService.updateNote(filtered[0].records[0].id, 'updated');
+  expect(latest(id)[0].records[0].note).toBe('updated');
+  expect(checkinService.checkIn(id, today).ok).toBe(true);
+  expect(latest(id)[0].date).toBe(today);
+  checkinService.undoLatest(id, today);
+  expect(latest(id)[0].date).toBe('2023-12-31');
+  mockDatabase.prepare('UPDATE projects SET deleted_at=1 WHERE id=?').run(id);
+  invalidateDataDomains(['projects']);
+  expect(getHistoryMonths(id)).toEqual([]);
+  expect(latest(null)[0].records).toHaveLength(9);
+});
+
+test('压力集：跨页面查询结果一致', () => {
+  load('stress');
+  const measurements: Record<string, number> = {};
+  const queries = {
+    day: () => getDayView('2023-12-31'),
+    projects: getProjectGroups,
+    week: getStatsCurrentWeek,
+    month: () => getMonthStats('2023-12-01'),
+    annual: () => getAnnualReview(2023),
+    moods: () => moodService.list(),
+  };
+  for (const [name, query] of Object.entries(queries)) {
+    const expected = query();
+    const samples = Array.from({ length: 21 }, () => {
+      const start = performance.now();
+      query();
+      return performance.now() - start;
+    }).sort((a, b) => a - b);
+    measurements[name] = samples[10];
+    expect(query()).toEqual(expected);
+  }
+  if (process.env.npm_lifecycle_event === 'perf:check') console.info('warm query medians (ms)', measurements);
+});
+
+test('今日、周报、项目、年度回顾和心情列表随数据变化刷新', () => {
+  const fixture = load('standard');
+  const id = String(fixture.projects[0].id);
+  const before = getProjectGroups();
+  expect(getDayView(today).items[0].state.count).toBe(0);
+  expect(getStatsCurrentWeek().recordedDays).toBe(0);
+  expect(getAnnualReview(2024).recordDates).toEqual([]);
+  expect(checkinService.checkIn(id, today).ok).toBe(true);
+  expect(getDayView(today).items[0].state.count).toBe(1);
+  expect(getProjectGroups()).not.toBe(before);
+  expect(getStatsCurrentWeek().recordedDays).toBe(1);
+  expect(getAnnualReview(2024).recordDates).toEqual([today]);
+  checkinService.undoLatest(id, today);
+  expect(getStatsCurrentWeek().recordedDays).toBe(0);
+  expect(getAnnualReview(2024).recordDates).toEqual([]);
+  const moods = moodService.list();
+  const year = Number(moods[0].date.slice(0, 4));
+  const report = getAnnualReview(year);
+  expect(moodService.delete(moods[0].id)).toBe(true);
+  expect(moodService.list()).toHaveLength(moods.length - 1);
+  expect(getAnnualReview(year).moods).toHaveLength(report.moods.length - 1);
+});
+
+test('月份缓存隔离新旧打卡快照，未变化的日期仍可复用', () => {
+  const fixture = load('standard');
+  const previous = projectData();
+  const yesterday = previous.overview('2023-12-31');
+  const tomorrow = previous.overview('2024-01-02');
+  expect(checkinService.checkIn(String(fixture.projects[0].id), today).ok).toBe(true);
+  const current = projectData();
+  expect(current.overview(today).completed).toBe(1);
+  expect(previous.overview(today).completed).toBe(0);
+  expect(current.overview('2023-12-31')).toBe(yesterday);
+  expect(current.overview('2024-01-02')).toBe(tomorrow);
 });

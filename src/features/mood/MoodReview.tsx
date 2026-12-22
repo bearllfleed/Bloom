@@ -59,9 +59,12 @@ export function MoodReview() {
     () => rows.filter((row) => row.date >= from && row.date <= to && row.date <= today),
     [rows, from, to, today],
   );
-  const distribution = moodDistribution(current);
+  const distribution = useMemo(() => moodDistribution(current), [current]);
   const projects = useLiveQuery(listProjects, [], ['projects']);
-  const daily = projects.filter((project) => periodTypeOf(ruleOn(project.ruleVersions, today)) === 'day');
+  const daily = useMemo(
+    () => projects.filter((project) => periodTypeOf(ruleOn(project.ruleVersions, today)) === 'day'),
+    [projects, today],
+  );
   const project = daily.find((item) => item.id === projectId);
   const comparison = useLiveQuery(
     () =>
@@ -78,7 +81,7 @@ export function MoodReview() {
     [project, from, to, current],
     ['projects', 'moods', 'checkins', 'clock'],
   );
-  const cells = eachDay(startOfWeek(month, weekStart), monthEnd);
+  const cells = useMemo(() => eachDay(startOfWeek(month, weekStart), monthEnd), [month, weekStart, monthEnd]);
   const yearly = useMemo(() => {
     const entries = eachDay(year + '-01-01', year + '-12-31');
     return Array.from({ length: 7 }, (_, row) =>

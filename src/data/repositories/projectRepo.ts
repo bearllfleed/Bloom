@@ -118,6 +118,19 @@ export const projectRepo = {
     return id;
   },
 
+  namesById(ids: readonly string[]): Map<string, string> {
+    const names = new Map<string, string>();
+    for (let offset = 0; offset < ids.length; offset += 900) {
+      const batch = ids.slice(offset, offset + 900);
+      const rows = getDatabase().getAllSync<{ id: string; name: string }>(
+        `SELECT id,name FROM projects WHERE deleted_at IS NULL AND id IN (${batch.map(() => '?').join(',')})`,
+        batch,
+      );
+      for (const row of rows) names.set(row.id, row.name);
+    }
+    return names;
+  },
+
   /** 未删除的项目，按排序 */
   listRows(): ProjectRow[] {
     return getDatabase().getAllSync<ProjectRow>('SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY sort_order');
@@ -127,6 +140,7 @@ export const projectRepo = {
   listEntities(): ProjectEntity[] {
     const db = getDatabase();
     const projects = this.listRows();
+    if (!projects.length) return [];
     const rules = groupBy(db.getAllSync<ProjectRuleRow>('SELECT * FROM project_rules'));
     const pauses = groupBy(db.getAllSync<PauseRow>('SELECT * FROM project_pauses'));
     const reminders = groupBy(db.getAllSync<ReminderRow>('SELECT * FROM reminders'));

@@ -20,6 +20,7 @@ export type CheckInVerdict = { ok: true } | { ok: false; reason: CheckInBlockRea
 /** 取某天生效的频率；早于第一个版本时按第一个版本处理 */
 export function ruleOn(versions: readonly ProjectRuleVersion[], date: LocalDate): FrequencyRule {
   if (versions.length === 0) throw new Error('项目至少要有一个频率版本');
+  if (versions.length === 1) return versions[0].rule;
   let current = versions[0];
   for (const version of versions) {
     if (compareDates(version.effectiveFrom, date) <= 0) current = version;
@@ -29,7 +30,7 @@ export function ruleOn(versions: readonly ProjectRuleVersion[], date: LocalDate)
 }
 
 export function isPausedOn(pauses: readonly PauseInterval[], date: LocalDate): boolean {
-  return pauses.some((p) => date >= p.startDate && (p.endDate === null || date <= p.endDate));
+  return pauses.length > 0 && pauses.some((p) => date >= p.startDate && (p.endDate === null || date <= p.endDate));
 }
 
 /** 项目的最后一个有效日期：毕业日期、截止日期中较早的一个；都没有时为 null */

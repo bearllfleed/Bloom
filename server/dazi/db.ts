@@ -335,6 +335,23 @@ export function initSchema(db: DatabaseSync): void {
   if (!cols.some((c) => c.name === 'succession_until')) {
     db.exec('ALTER TABLE teams ADD COLUMN succession_until INTEGER;');
   }
+  // Every team poll checks overdue transfers. Keep unrelated teams out of the index.
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_weekly_team_monday ON weekly_percentages(team_id, monday);
+    CREATE INDEX IF NOT EXISTS idx_contributions_day ON daily_contributions(team_id, day, member_id, value)
+      WHERE value > 0;
+    CREATE INDEX IF NOT EXISTS idx_high_fives_received ON high_fives(team_id, to_member_id, day, from_member_id);
+    CREATE INDEX IF NOT EXISTS idx_high_fives_sent ON high_fives(team_id, from_member_id, day, to_member_id);
+    CREATE INDEX IF NOT EXISTS idx_teams_succession ON teams(succession_until)
+      WHERE disbanded = 0 AND archived = 0 AND succession_until IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_account_id)
+      WHERE disbanded = 0 AND archived = 0;
+    CREATE INDEX IF NOT EXISTS idx_match_keys_expires ON match_keys(expires) WHERE expires IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_matched_grants_project ON matched_grants(account_id, project_key);
+    CREATE INDEX IF NOT EXISTS idx_recovery_plans_expires ON recovery_plans(expires);
+    CREATE INDEX IF NOT EXISTS idx_recovery_plans_account ON recovery_plans(account_id);
+    CREATE INDEX IF NOT EXISTS idx_recovery_operations_created ON recovery_operations(created);
+  `);
 }
 
 export function hashDigest(value: string): string {

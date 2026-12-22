@@ -24,7 +24,7 @@ jest.mock('@/data/repositories/moodRepo', () => ({
   },
 }));
 jest.mock('@/data/repositories/projectRepo', () => ({
-  projectRepo: { getEntity: (id: string) => mockProject(id) },
+  projectRepo: { namesById: (ids: string[]) => new Map(ids.map((id) => [id, mockProject(id)?.name])) },
 }));
 jest.mock('@/platform/media', () => ({ media: { remove: (...args: unknown[]) => mockRemove(...args) } }));
 jest.mock('@/platform/kv', () => ({
@@ -35,6 +35,7 @@ jest.mock('@/platform/kv', () => ({
   },
 }));
 jest.mock('@/platform/clock', () => ({ clock: { now: () => 1000, today: () => '2026-11-22' } }));
+jest.mock('@/stores/dataVersion', () => ({ getDataRevisions: () => ({ moods: 0 }) }));
 jest.mock('@/services/events', () => ({ events: { emit: (...args: unknown[]) => mockEmit(...args) } }));
 
 const saved = {

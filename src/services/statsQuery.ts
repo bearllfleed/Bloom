@@ -19,7 +19,7 @@ import {
 } from '@/domain/date';
 import { displayStatusOf } from '@/domain/project';
 import { isDayCompleted, isRequiredKind, ruleOn, visibilityOn } from '@/domain/rule';
-import { completionRateOf, streakUnitOf, type HeatLevel } from '@/domain/stats';
+import { completionRateOf, monthCompletedBetween, streakUnitOf, type HeatLevel } from '@/domain/stats';
 import type { DailyCounts, LocalDate, ProjectEntity, ProjectSnapshot } from '@/domain/types';
 import { achievementRepo, type StoredUnlock } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
@@ -68,6 +68,7 @@ interface StatsSnapshot {
   today: LocalDate;
   overviewOn: ReturnType<typeof progressData>['overview'];
   unlocks: { revision: number; value: StoredUnlock[] } | null;
+  week?: CurrentWeekSummary;
   heatByYear: Map<number, (HeatCell | null)[][]>;
   overview: ReturnType<typeof computeOverview> | null;
   monthBundle: Map<LocalDate, { stats: ReturnType<typeof getMonthStats>; cells: ReturnType<typeof monthCells> }>;
@@ -140,9 +141,10 @@ export function heatOfYear(year: number): (HeatCell | null)[][] {
   const { overviewOn, today } = snapshot;
   const rows: (HeatCell | null)[][] = [];
   for (let month = 1; month <= 12; month++) {
+    const length = daysInMonth(year, month);
     const days = Array.from({ length: 31 }, (_, index) => {
       const day = index + 1;
-      if (day > daysInMonth(year, month)) return null;
+      if (day > length) return null;
       const date = makeLocalDate(year, month, day);
       if (date > today) return { date, level: null, perfect: false, planned: 0, completed: 0 };
       const overview = overviewOn(date);
@@ -288,17 +290,16 @@ export function getMonthStats(month: LocalDate) {
   let planned = 0;
   let completed = 0;
   let busiest = { date: from, count: 0 };
+  const dates = future ? [] : eachDay(from, to);
   if (!future) {
-    for (const date of eachDay(from, to)) {
+    const entries = Array.from(counts, ([id, daily]) => entriesFor(id, daily));
+    for (const date of dates) {
       const overview = overviewOn(date);
       if (overview.isPerfect) perfectDays += 1;
       planned += overview.planned;
       completed += overview.completed;
       let dayCount = 0;
-      counts.forEach((daily, projectId) => {
-        const n = entriesFor(projectId, daily).get(date) ?? 0;
-        dayCount += n;
-      });
+      for (const daily of entries) dayCount += daily.get(date) ?? 0;
       if (dayCount > 0 || (linkedDaily?.get(date) ?? 0) > 0) checkinDays += 1;
       if (dayCount > busiest.count) busiest = { date, count: dayCount };
     }
@@ -323,7 +324,7 @@ export function getMonthStats(month: LocalDate) {
       const daily = counts.get(project.id) ?? emptyCounts();
       let run = 0;
       let runFrom = from;
-      for (const date of eachDay(from, to)) {
+      for (const date of dates) {
         const visible = visibilityOn(project, date);
         if (!visible.visible) {
           if (visible.reason === 'paused' || visible.reason === 'notPlanDay') continue;
@@ -470,19 +471,7 @@ export function projectMonthDone(projectId: string, month: LocalDate): { value: 
   const to = minDate(endOfMonth(month), today);
   if (from > to) return { value: 0, unit: 'days' };
   const counts = snapshot.counts.get(projectId) ?? emptyCounts();
-  const rule = ruleOn(project.ruleVersions, to);
-  if (rule.kind === 'weeklyTimes' || rule.kind === 'monthlyTimes') {
-    let value = 0;
-    counts.forEach((n, date) => {
-      if (date >= from && date <= to) value += n;
-    });
-    return { value, unit: 'times' };
-  }
-  let value = 0;
-  counts.forEach((n, date) => {
-    if (date >= from && date <= to && isDayCompleted(ruleOn(project.ruleVersions, date), n)) value += 1;
-  });
-  return { value, unit: 'days' };
+  return monthCompletedBetween(project, counts, from, to);
 }
 
 export function projectYearCells(
@@ -546,7 +535,9 @@ export interface CurrentWeekSummary {
  * 各项目达标天数进度分母为各自截至今天的计划天数。
  */
 export function getStatsCurrentWeek(): CurrentWeekSummary {
-  const { entities, counts, settings, today, overviewOn } = bundle();
+  const snapshot = bundle();
+  if (snapshot.week) return snapshot.week;
+  const { entities, counts, settings, today, overviewOn } = snapshot;
   const start = startOfWeek(today, settings.weekStart);
   const end = endOfWeek(today, settings.weekStart);
   const weekDates = eachDay(start, end);
@@ -604,7 +595,8 @@ export function getStatsCurrentWeek(): CurrentWeekSummary {
     }
   }
 
-  return { start, end, today, days, totalCompleted, recordedDays, projects };
+  snapshot.week = { start, end, today, days, totalCompleted, recordedDays, projects };
+  return snapshot.week;
 }
 
 export function daysInYearSoFar(today: LocalDate): { day: number; left: number; week: number } {

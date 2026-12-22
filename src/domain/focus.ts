@@ -29,13 +29,20 @@ export function freeze(session: FocusSession, end: number, status: 'paused' | 'r
   );
   return { ...session, intervals, status, endedAt: end };
 }
+let focusFormatter: { timezone: string; format: Intl.DateTimeFormat } | undefined;
+
 export function focusDayOf(timestamp: number, timezone: string, cutoff: DayEndHour) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(timestamp - cutoff * 3600000);
+  if (focusFormatter?.timezone !== timezone)
+    focusFormatter = {
+      timezone,
+      format: new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
+    };
+  const parts = focusFormatter.format.formatToParts(timestamp - cutoff * 3600000);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value;
   return part('year') + '-' + part('month') + '-' + part('day');
 }

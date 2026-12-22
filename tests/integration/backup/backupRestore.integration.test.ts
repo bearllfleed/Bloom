@@ -404,6 +404,26 @@ describe('个人备份与恢复独立集成验收（T01）', () => {
     });
   });
 
+  it('跨批次恢复保留顺序和旧格式默认值', () => {
+    seedWorkspaceData(harness, { datasetId: 'ds-batches' });
+    const { backupService } = loadRuntimeModules();
+    const fixture = buildV1BackupFixture();
+    const checkins = Array.from({ length: 205 }, (_, i) => ({
+      ...fixture.payload.checkins[0],
+      value_minor: undefined,
+      id: 'row-' + i,
+    }));
+    let writes = 0;
+    harness.onBeforeSql = (kind, sql) => {
+      if (kind === 'run' && sql.startsWith('INSERT INTO checkins')) writes++;
+    };
+    expect(backupService.restore({ ...fixture.payload, checkins }, fixture.media)).toEqual({ ok: true });
+    expect(writes).toBe(3);
+    expect(harness.db.prepare('SELECT id,value_minor FROM checkins ORDER BY rowid').all()).toEqual(
+      checkins.map(({ id }) => ({ id, value_minor: 1 })),
+    );
+  });
+
   describe('4. 数据集隔离、偏好更新与恢复门控', () => {
     it('导出排除 private_dazi_dataset 与 private_water_dataset，恢复时强制轮换伪造数据集并更新偏好', () => {
       seedWorkspaceData(harness, {

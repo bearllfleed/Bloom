@@ -16,7 +16,6 @@ import {
   isDayCompleted,
   isInActiveRange,
   isPausedOn,
-  isTimesKind,
   ruleOn,
   visibilityOn,
   type DayCardState,
@@ -24,6 +23,7 @@ import {
 import {
   completionRateOf,
   flowerMarkOf,
+  monthCompletedBetween,
   statsEndDate,
   totalCompletedOf,
   type CompletionRate,
@@ -34,6 +34,7 @@ import {
 import type { CheckinRecord, DailyCounts, LocalDate, ProjectEntity, RuleSettings } from '@/domain/types';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { clock } from '@/platform/clock';
+import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
 
 import { progressData, projectEntities, projectStreak } from './projectData';
@@ -69,11 +70,16 @@ export interface DayView {
 
 const dayItems = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; item: DayItem }>();
 
+const dayViews = new WeakMap<ReturnType<typeof progressData>, { key: string; view: DayView }>();
+
 export function getDayView(date: LocalDate): DayView {
   const today = clock.today();
-  const { entities, items: all } = progressData();
+  const data = progressData();
+  const { entities, items: all } = data;
   const rules = settings();
   const key = `${date}:${today}:${rules.weekStart}`;
+  const previous = dayViews.get(data);
+  if (previous?.key === key) return previous.view;
   const visible = all.filter(({ project }) => visibilityOn(project, date).visible);
   const latest = visible.length > 0 ? checkinRepo.latestTimesOn(date) : new Map<string, number>();
   const items = visible.map(({ project, counts }) => {
@@ -85,11 +91,13 @@ export function getDayView(date: LocalDate): DayView {
     dayItems.set(project, { key, counts, item });
     return item;
   });
-  const overview = getDayOverview(date);
+  const overview = data.overview(date);
   let empty: DayEmptyReason = null;
   if (entities.length === 0) empty = 'noProjects';
   else if (items.length === 0) empty = entities.every((p) => date < p.startDate) ? 'beforeAll' : 'restDay';
-  return { date, today, items, overview, empty };
+  const view = { date, today, items, overview, empty };
+  dayViews.set(data, { key, view });
+  return view;
 }
 
 /** 只计算一天的概览，不读取卡片需要的最后打卡时间。 */
@@ -136,23 +144,6 @@ export interface ProjectSummary {
   ruleText: string;
 }
 
-function monthDoneOf(project: ProjectEntity, counts: DailyCounts, today: LocalDate) {
-  const end = statsEndDate(project, today);
-  const from = startOfMonth(today);
-  const rule = ruleOn(project.ruleVersions, end);
-  let value = 0;
-  if (isTimesKind(rule.kind)) {
-    counts.forEach((n, d) => {
-      if (d >= from && d <= end) value += n;
-    });
-    return { value, unit: 'times' as const };
-  }
-  counts.forEach((n, d) => {
-    if (d >= from && d <= end && isDayCompleted(ruleOn(project.ruleVersions, d), n)) value++;
-  });
-  return { value, unit: 'days' as const };
-}
-
 const summaries = new WeakMap<ProjectEntity, { key: string; counts: DailyCounts; summary: ProjectSummary }>();
 
 export function summarize(project: ProjectEntity): ProjectSummary {
@@ -168,7 +159,7 @@ export function summarize(project: ProjectEntity): ProjectSummary {
     streak: projectStreak(project, today, s),
     rate: completionRateOf(project, counts, today, s),
     total: totalCompletedOf(project, counts, today),
-    monthDone: monthDoneOf(project, counts, today),
+    monthDone: monthCompletedBetween(project, counts, startOfMonth(today), statsEndDate(project, today)),
     journey: journeyProgress(project, today),
     pausedDays: pausedDays(project, today),
     daysUntilStart: daysUntilStart(project, today),
@@ -184,16 +175,24 @@ export interface ProjectGroups {
   graduated: ProjectSummary[];
 }
 
+const groupsByData = new WeakMap<ReturnType<typeof progressData>, { key: string; groups: ProjectGroups }>();
+
 /** 进行中（未开始的排在最后）、已暂停、已毕业 */
 export function getProjectGroups(): ProjectGroups {
-  const all = projectEntities().map(summarize);
+  const data = progressData();
+  const key = clock.today() + ':' + settings().weekStart;
+  const previous = groupsByData.get(data);
+  if (previous?.key === key) return previous.groups;
+  const all = data.entities.map(summarize);
   const active = all.filter((s) => s.status === 'active' || s.status === 'notStarted');
   active.sort((a, b) => Number(a.status === 'notStarted') - Number(b.status === 'notStarted'));
-  return {
+  const groups = {
     active,
     paused: all.filter((s) => s.status === 'paused'),
     graduated: all.filter((s) => s.status === 'graduated'),
   };
+  groupsByData.set(data, { key, groups });
+  return groups;
 }
 
 export function getProjectSummary(projectId: string): ProjectSummary | null {
@@ -312,24 +311,59 @@ export interface HistoryMonth {
   count: number;
 }
 
+// Share the first history page with statistics. Searching older months must not
+// retain the entire history, and a single unusually dense month bypasses the cache.
+let history:
+  | {
+      projectId: string | null;
+      projects: number;
+      checkins: number;
+      months: HistoryMonth[];
+      days: Map<string, HistoryDay[]>;
+    }
+  | undefined;
+
+function currentHistory(projectId: string | null) {
+  const { projects, checkins } = getDataRevisions();
+  if (history?.projectId === projectId && history.projects === projects && history.checkins === checkins)
+    return history;
+}
+
 export function getHistoryMonths(projectId: string | null): HistoryMonth[] {
-  return checkinRepo.monthsWithRecords(projectId);
+  const cached = currentHistory(projectId);
+  if (cached) return cached.months.map((row) => ({ ...row }));
+  const { projects, checkins } = getDataRevisions();
+  const months = checkinRepo.monthsWithRecords(projectId);
+  history = { projectId, projects, checkins, months, days: new Map() };
+  return months.map((row) => ({ ...row }));
 }
 
 export interface HistoryDay {
   date: LocalDate;
-  records: CheckinRecord[];
+  records: Readonly<CheckinRecord>[];
 }
 
 /** 某月的记录按归属日期分组 */
 export function getHistoryMonth(month: string, projectId: string | null): HistoryDay[] {
+  const cache = currentHistory(projectId);
+  const cached = cache?.days.get(month);
+  if (cached) return copyDays(cached);
   const days: HistoryDay[] = [];
   for (const record of checkinRepo.listMonth(month, projectId)) {
     const lastDay = days[days.length - 1];
     if (lastDay && lastDay.date === record.date) lastDay.records.push(record);
     else days.push({ date: record.date, records: [record] });
   }
+  if (cache?.months.slice(0, 3).some((row) => row.month === month && row.count <= 1000)) {
+    for (const day of days) day.records.forEach(Object.freeze);
+    cache.days.set(month, days);
+    return copyDays(days);
+  }
   return days;
+}
+
+function copyDays(days: HistoryDay[]) {
+  return days.map(({ date, records }) => ({ date, records: records.slice() }));
 }
 
 export function getRecord(checkinId: string): CheckinRecord | null {

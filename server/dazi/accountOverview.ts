@@ -292,17 +292,23 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
     }
   }
 
+  // Only fetch read receipts for messages included in this response.
+  const visibleMessages = v2Nests.flatMap((nest) => nest.messages.map((message) => message.id));
+  const seen = new Set<string>();
   const inboxInstalled = db.prepare("SELECT 1 FROM sqlite_master WHERE name='nest_reads'").get();
-  const seen = new Set(
-    inboxInstalled
-      ? db
-          .prepare(
-            'SELECT r.message_id FROM nest_reads r JOIN nest_messages msg ON r.message_id=msg.id JOIN nest_members m ON msg.to_member_id=m.id WHERE m.account_id=?',
-          )
-          .all(account.id)
-          .map((r) => r.message_id)
-      : [],
-  );
+  if (visibleMessages.length && inboxInstalled) {
+    for (let offset = 0; offset < visibleMessages.length; offset += 900) {
+      const batch = visibleMessages.slice(offset, offset + 900);
+      const receipts = db
+        .prepare(
+          `SELECT r.message_id FROM nest_reads r
+        JOIN nest_messages msg ON r.message_id=msg.id JOIN nest_members m ON msg.to_member_id=m.id
+        WHERE m.account_id=? AND r.message_id IN (${batch.map(() => '?').join(',')})`,
+        )
+        .all(account.id, ...batch);
+      for (const receipt of receipts) seen.add(receipt.message_id as string);
+    }
+  }
   const allProjectedNests: RecoveryNest[] = v2Nests.map((nest) => ({
     id: nest.id,
     name: nest.name,

@@ -222,6 +222,7 @@ export function purgeV2Account(db: DatabaseSync, accountId: string, now: number)
 
 export class NestService {
   private readonly db: DatabaseSync;
+  private readonly reads;
   private readonly clock: () => number;
   private readonly ephemeralInvites = new Map<string, EphemeralNestInvite>();
   private readonly onDeleteV1Account?: (accountId: string, now: number) => void;
@@ -232,6 +233,22 @@ export class NestService {
     onDeleteV1Account?: (accountId: string, now: number) => void,
   ) {
     this.db = db;
+    this.reads = {
+      visibleNests: db.prepare(`SELECT n.* FROM nests n
+         JOIN nest_members m ON m.nest_id = n.id
+         WHERE m.account_id = ? AND n.disbanded = 0 AND n.archived = 0
+         ORDER BY n.created_at ASC, n.id ASC`),
+      rowDefinitions: db.prepare(
+        'SELECT id, template_json FROM nest_rows WHERE nest_id = ? ORDER BY created_at ASC, id ASC',
+      ),
+      participants: db.prepare('SELECT * FROM nest_participants WHERE nest_id = ? ORDER BY joined_at ASC, id ASC'),
+      footprints: db.prepare('SELECT COUNT(*) AS cnt FROM nest_footprints WHERE nest_id = ?'),
+      messages: db.prepare(`SELECT * FROM nest_messages
+           WHERE nest_id = ? AND to_member_id = ?
+           ORDER BY created_at DESC, id DESC
+           LIMIT ?`),
+      members: db.prepare('SELECT * FROM nest_members WHERE nest_id = ? ORDER BY joined_at ASC, id ASC'),
+    };
     this.clock = clock;
     this.onDeleteV1Account = onDeleteV1Account;
   }
@@ -1255,14 +1272,7 @@ export class NestService {
   }
 
   private buildVisibleNests(accountId: string, today: string): Nest[] {
-    const nestRows = this.db
-      .prepare(
-        `SELECT n.* FROM nests n
-         JOIN nest_members m ON m.nest_id = n.id
-         WHERE m.account_id = ? AND n.disbanded = 0 AND n.archived = 0
-         ORDER BY n.created_at ASC, n.id ASC`,
-      )
-      .all(accountId) as NestTableRow[];
+    const nestRows = this.reads.visibleNests.all(accountId) as NestTableRow[];
 
     const result: Nest[] = [];
     for (const nestRow of nestRows) {
@@ -1277,13 +1287,9 @@ export class NestService {
         ...(m.nickname ? { nickname: m.nickname } : {}),
       }));
 
-      const rowDefs = this.db
-        .prepare('SELECT id, template_json FROM nest_rows WHERE nest_id = ? ORDER BY created_at ASC, id ASC')
-        .all(nestRow.id) as { id: string; template_json: string | null }[];
+      const rowDefs = this.reads.rowDefinitions.all(nestRow.id) as { id: string; template_json: string | null }[];
 
-      const allParticipants = this.db
-        .prepare('SELECT * FROM nest_participants WHERE nest_id = ? ORDER BY joined_at ASC, id ASC')
-        .all(nestRow.id) as NestParticipantRow[];
+      const allParticipants = this.reads.participants.all(nestRow.id) as NestParticipantRow[];
 
       const participantsByRow = new Map<string, NestParticipantRow[]>();
       for (const p of allParticipants) {
@@ -1311,19 +1317,12 @@ export class NestService {
       }
 
       const footprints = (
-        this.db.prepare('SELECT COUNT(*) AS cnt FROM nest_footprints WHERE nest_id = ?').get(nestRow.id) as {
+        this.reads.footprints.get(nestRow.id) as {
           cnt: number;
         }
       ).cnt;
 
-      const msgRows = this.db
-        .prepare(
-          `SELECT * FROM nest_messages
-           WHERE nest_id = ? AND to_member_id = ?
-           ORDER BY created_at DESC, id DESC
-           LIMIT ?`,
-        )
-        .all(nestRow.id, me.id, MAX_MESSAGES_PER_NEST) as NestMessageRow[];
+      const msgRows = this.reads.messages.all(nestRow.id, me.id, MAX_MESSAGES_PER_NEST) as NestMessageRow[];
 
       const messages: NestMessage[] = msgRows.map((m) => ({
         id: m.id,
@@ -1419,9 +1418,7 @@ export class NestService {
   }
 
   private listMembers(nestId: string): NestMemberRow[] {
-    return this.db
-      .prepare('SELECT * FROM nest_members WHERE nest_id = ? ORDER BY joined_at ASC, id ASC')
-      .all(nestId) as NestMemberRow[];
+    return this.reads.members.all(nestId) as NestMemberRow[];
   }
 
   private isActiveMember(nestId: string, accountId: string): boolean {

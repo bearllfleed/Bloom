@@ -74,8 +74,10 @@ export function isUpcoming(date: LocalDate, time: string, nowDate: LocalDate, no
   return minutesOf(time) > nowMinutes;
 }
 
+const emptyCounts: DailyCounts = new Map();
+
 function countsOf(counts: ReadonlyMap<string, DailyCounts>, projectId: string): DailyCounts {
-  return counts.get(projectId) ?? new Map();
+  return counts.get(projectId) ?? emptyCounts;
 }
 
 function dayFinished(project: SchedulableProject, date: LocalDate, counts: DailyCounts): boolean {
@@ -132,21 +134,32 @@ export function planReminders(input: PlanInput): PlanResult {
   const candidates: PlannedNotice[] = [];
   const lastDay = addDays(input.nowDate, horizon - 1);
 
-  for (let date = input.nowDate; date <= lastDay; date = addDays(date, 1)) {
-    for (const project of input.projects) {
-      if (project.snapshot.status !== 'active') continue;
-      const daily = countsOf(input.counts, project.snapshot.id);
-      const cutoff = (input.dayEndHour ?? 0) * 60;
-      const slots = project.reminders
+  const cutoff = (input.dayEndHour ?? 0) * 60;
+  const scheduled = input.projects
+    .filter((project) => project.snapshot.status === 'active')
+    .map((project) => ({
+      project,
+      daily: countsOf(input.counts, project.snapshot.id),
+      slots: project.reminders
         .filter((slot) => slot.enabled)
-        .sort((left, right) => minutesOf(left.time) - minutesOf(right.time));
+        .map((slot) => ({ ...slot, minutes: minutesOf(slot.time) }))
+        .sort((a, b) => a.minutes - b.minutes),
+    }))
+    .filter(({ slots }) => slots.length);
+  if (!scheduled.length && !input.evening.enabled) return { notices: [], coverageShort: false };
+
+  for (let date = input.nowDate; date <= lastDay; date = addDays(date, 1)) {
+    for (const { project, daily, slots } of scheduled) {
       for (const [index, slot] of slots.entries()) {
-        const minutes = minutesOf(slot.time);
+        const minutes = slot.minutes;
         const assigned = minutes < cutoff ? addDays(date, -1) : date;
         if (!visibilityOn(project.snapshot, assigned).visible) continue;
         const rule = ruleOn(project.snapshot.ruleVersions, assigned);
         const dailyDone = periodTypeOf(rule) === 'day' && dayFinished(project, assigned, daily);
-        const cycleDone = periodMet(project, assigned, daily, input.settings, input.logicalToday);
+        const cycleDone =
+          (project.skipPeriodMet || !!project.options?.repeatMinutes) &&
+          periodTypeOf(rule) !== 'day' &&
+          periodMet(project, assigned, daily, input.settings, input.logicalToday);
         if ((project.skipDone && dailyDone) || (project.skipPeriodMet && cycleDone)) continue;
         const main: PlannedNotice = {
           id: 'next:' + project.snapshot.id + ':' + slot.id + ':' + assigned,
@@ -163,7 +176,7 @@ export function planReminders(input: PlanInput): PlanResult {
         const repeat = project.options?.repeatMinutes;
         if (!repeat || dailyDone || cycleDone) continue;
         const due = minutes + repeat;
-        const nextSlot = slots[index + 1] ? minutesOf(slots[index + 1].time) : minutesOf(slots[0].time) + 1440;
+        const nextSlot = slots[index + 1]?.minutes ?? slots[0].minutes + 1440;
         const wall = due >= 1440 ? addDays(date, 1) : date;
         const minute = due % 1440;
         const logical = minute < cutoff ? addDays(wall, -1) : wall;

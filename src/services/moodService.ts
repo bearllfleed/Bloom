@@ -21,6 +21,7 @@ import { projectRepo } from '@/data/repositories/projectRepo';
 import { kv } from '@/platform/kv';
 import { media } from '@/platform/media';
 
+import { getDataRevisions } from '@/stores/dataVersion';
 import { events } from './events';
 
 export interface MoodInput {
@@ -36,6 +37,8 @@ export interface MoodInput {
 }
 
 export type MoodDraft = MoodContent;
+
+let journal: { revision: number; rows: MoodEntity[] } | undefined;
 
 export const moodService = {
   resolveEditor(date: LocalDate | null, moodId: string | null): { date: LocalDate; saved: MoodEntity | null } | null {
@@ -60,11 +63,10 @@ export const moodService = {
     const previous = moodId ? moodRepo.getById(moodId) : null;
     const previousSnapshots = new Map(previous?.projects.map((p) => [p.projectId, p.projectNameSnapshot]) ?? []);
     const projects: MoodProjectRef[] = [];
-    const seen = new Set<string>();
-    for (const projectId of input.projectIds) {
-      if (!projectId || seen.has(projectId)) continue;
-      seen.add(projectId);
-      const snapshot = projectRepo.getEntity(projectId)?.name ?? previousSnapshots.get(projectId) ?? null;
+    const ids = [...new Set(input.projectIds.filter(Boolean))];
+    const names = projectRepo.namesById(ids);
+    for (const projectId of ids) {
+      const snapshot = names.get(projectId) ?? previousSnapshots.get(projectId) ?? null;
       if (snapshot !== null) projects.push({ projectId, projectNameSnapshot: snapshot });
     }
 
@@ -113,7 +115,23 @@ export const moodService = {
   },
 
   list(filter: { hasPhotos?: boolean } = {}): MoodEntity[] {
-    return moodRepo.list(filter);
+    if (filter.hasPhotos) return moodRepo.list(filter);
+    const revision = getDataRevisions().moods;
+    if (journal?.revision === revision) return journal.rows.slice();
+    const rows = moodRepo.list(filter);
+    journal = undefined;
+    if (rows.length <= 1000) {
+      for (const row of rows) {
+        row.photos.forEach(Object.freeze);
+        row.projects.forEach(Object.freeze);
+        Object.freeze(row.photos);
+        Object.freeze(row.projects);
+        Object.freeze(row);
+      }
+      journal = { revision, rows };
+      return rows.slice();
+    }
+    return rows;
   },
 
   listForProject(projectId: string): MoodEntity[] {

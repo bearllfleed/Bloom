@@ -138,11 +138,33 @@ function effectivePhase(row: TeamRow, now: number): Team['phase'] {
 
 export class DaziService {
   private readonly db: DatabaseSync;
+  private readonly privateValues: ReturnType<DatabaseSync['prepare']>;
+  private readonly contributionValues: ReturnType<DatabaseSync['prepare']>;
+  private readonly weekActivity: ReturnType<DatabaseSync['prepare']>;
+  private readonly overdueTeams: ReturnType<DatabaseSync['prepare']>;
+  private readonly visibleTeams: ReturnType<DatabaseSync['prepare']>;
   private readonly clock: () => number;
   private readonly ephemeralInvites = new Map<string, EphemeralInvite>();
 
   constructor(db: DatabaseSync, clock: () => number = () => Date.now()) {
     this.db = db;
+    this.privateValues = db.prepare('SELECT member_id, value FROM weekly_percentages WHERE team_id = ? AND monday = ?');
+    this.contributionValues =
+      db.prepare(`SELECT member_id, COUNT(*) AS days, SUM(value) AS total FROM daily_contributions
+        WHERE team_id = ? AND day BETWEEN ? AND ? AND value > 0 GROUP BY member_id`);
+    this.weekActivity = db.prepare(`SELECT COUNT(CASE WHEN dc.day = ? THEN 1 END) AS todayCount,
+        COUNT(DISTINCT dc.member_id) AS weekContributors
+      FROM daily_contributions dc JOIN team_members tm ON tm.id = dc.member_id
+      WHERE dc.team_id = ? AND dc.day BETWEEN ? AND ? AND dc.value > 0 AND tm.cleared_at IS NULL`);
+    this.overdueTeams = db.prepare(
+      'SELECT * FROM teams WHERE disbanded = 0 AND archived = 0 AND succession_until IS NOT NULL AND succession_until <= ?',
+    );
+    this.visibleTeams = db.prepare(
+      `SELECT t.* FROM teams t
+         JOIN team_members m ON m.team_id = t.id
+         WHERE m.account_id = ? AND t.disbanded = 0 AND t.archived = 0
+         ORDER BY t.updated_at DESC, t.created_at DESC, t.id ASC`,
+    );
     this.clock = clock;
   }
 
@@ -248,11 +270,7 @@ export class DaziService {
   }
 
   private expireOverdueSuccessions(now: number): void {
-    const overdue = this.db
-      .prepare(
-        'SELECT * FROM teams WHERE disbanded = 0 AND archived = 0 AND succession_until IS NOT NULL AND succession_until <= ?',
-      )
-      .all(now) as TeamRow[];
+    const overdue = this.overdueTeams.all(now) as TeamRow[];
 
     for (const team of overdue) {
       this.revokeActiveInvitesForTeam(team.id, now);
@@ -1248,14 +1266,7 @@ export class DaziService {
   }
 
   private buildVisibleTeams(accountId: string, now: number): Team[] {
-    const rows = this.db
-      .prepare(
-        `SELECT t.* FROM teams t
-         JOIN team_members m ON m.team_id = t.id
-         WHERE m.account_id = ? AND t.disbanded = 0 AND t.archived = 0
-         ORDER BY t.updated_at DESC, t.created_at DESC, t.id ASC`,
-      )
-      .all(accountId) as TeamRow[];
+    const rows = this.visibleTeams.all(accountId) as TeamRow[];
 
     const today = beijingDate(now);
     const currentMonday = mondayOf(today);
@@ -1351,27 +1362,10 @@ export class DaziService {
         this.db.prepare('SELECT COUNT(*) AS cnt FROM team_footprints WHERE team_id = ?').get(row.id) as { cnt: number }
       ).cnt;
 
-      const todayCount = (
-        this.db
-          .prepare(
-            `SELECT COUNT(DISTINCT dc.member_id) AS cnt
-             FROM daily_contributions dc
-             JOIN team_members tm ON tm.id = dc.member_id
-             WHERE dc.team_id = ? AND dc.day = ? AND dc.value > 0 AND tm.cleared_at IS NULL`,
-          )
-          .get(row.id, today) as { cnt: number }
-      ).cnt;
-
-      const weekContributors = (
-        this.db
-          .prepare(
-            `SELECT COUNT(DISTINCT dc.member_id) AS cnt
-             FROM daily_contributions dc
-             JOIN team_members tm ON tm.id = dc.member_id
-             WHERE dc.team_id = ? AND dc.day >= ? AND dc.day <= ? AND dc.value > 0 AND tm.cleared_at IS NULL`,
-          )
-          .get(row.id, currentMonday, currentSunday) as { cnt: number }
-      ).cnt;
+      const { todayCount, weekContributors } = this.weekActivity.get(today, row.id, currentMonday, currentSunday) as {
+        todayCount: number;
+        weekContributors: number;
+      };
 
       const received =
         me.cleared_at === null
@@ -1395,6 +1389,7 @@ export class DaziService {
             ).map((r) => r.to_member_id)
           : [];
 
+      const values = this.memberValues(row, currentMonday, currentSunday);
       const members: Person[] = activeMembers.map((m) => {
         const person: Person = {
           id: m.id,
@@ -1403,7 +1398,7 @@ export class DaziService {
           status: m.status,
         };
         if (m.cleared_at === null) {
-          person.value = this.computeMemberValue(row, m.id, currentMonday, currentSunday);
+          person.value = values.get(m.id) ?? 0;
         }
         return person;
       });
@@ -1431,44 +1426,26 @@ export class DaziService {
     return visible;
   }
 
-  private computeMemberValue(team: TeamRow, memberId: string, currentMonday: string, currentSunday: string): number {
+  private memberValues(team: TeamRow, monday: string, sunday: string): Map<string, number> {
     if (team.mode === 'private') {
-      const pctRow = this.db
-        .prepare('SELECT value FROM weekly_percentages WHERE team_id = ? AND member_id = ? AND monday = ?')
-        .get(team.id, memberId, currentMonday) as { value: number } | undefined;
-      return pctRow?.value ?? 0;
+      const rows = this.privateValues.all(team.id, monday) as { member_id: string; value: number }[];
+      return new Map(rows.map((row) => [row.member_id, row.value]));
     }
-    if (team.mode === 'common') {
-      const cnt = (
-        this.db
-          .prepare(
-            `SELECT COUNT(DISTINCT day) AS cnt FROM daily_contributions
-             WHERE team_id = ? AND member_id = ? AND day >= ? AND day <= ? AND value > 0`,
-          )
-          .get(team.id, memberId, currentMonday, currentSunday) as { cnt: number }
-      ).cnt;
-      return Math.min(team.target ?? 7, cnt);
-    }
-    const start = team.start_date ?? currentMonday;
-    const end = team.end_date ?? currentSunday;
-    if (team.unit === 'days') {
-      return (
-        this.db
-          .prepare(
-            `SELECT COUNT(DISTINCT day) AS cnt FROM daily_contributions
-             WHERE team_id = ? AND member_id = ? AND day >= ? AND day <= ? AND value > 0`,
-          )
-          .get(team.id, memberId, start, end) as { cnt: number }
-      ).cnt;
-    }
-    return (
-      this.db
-        .prepare(
-          `SELECT COALESCE(SUM(value), 0) AS total FROM daily_contributions
-           WHERE team_id = ? AND member_id = ? AND day >= ? AND day <= ? AND value > 0`,
-        )
-        .get(team.id, memberId, start, end) as { total: number }
-    ).total;
+    const common = team.mode === 'common';
+    const start = common ? monday : (team.start_date ?? monday);
+    const end = common ? sunday : (team.end_date ?? sunday);
+    // The primary key guarantees at most one contribution per member per day.
+    const rows = this.contributionValues.all(team.id, start, end) as {
+      member_id: string;
+      days: number;
+      total: number;
+    }[];
+    return new Map(
+      rows.map((row) => [
+        row.member_id,
+        common ? Math.min(team.target ?? 7, row.days) : team.unit === 'days' ? row.days : row.total,
+      ]),
+    );
   }
 
   private getActiveTeamRow(teamId: string): TeamRow | undefined {

@@ -5,17 +5,30 @@ import { annualReview, annualShareText } from '@/domain/stats/annualReview';
 import { clock } from '@/platform/clock';
 import { usePrefs } from '@/stores/prefsStore';
 import { moodService } from './moodService';
-import { progressData, projectData } from './projectData';
+import { getDataRevisions } from '@/stores/dataVersion';
+import { progressData, projectEntities } from './projectData';
 import { waterBinding } from './healthWaterService';
 
 export function getAnnualReviewYears() {
   const today = clock.today();
   const mood = getDatabase().getFirstSync<{ date: string | null }>('SELECT MIN(date) AS date FROM moods');
-  const first = projectData().entities.reduce((date, project) => minDate(date, project.startDate), mood?.date ?? today);
+  const first = projectEntities().reduce((date, project) => minDate(date, project.startDate), mood?.date ?? today);
   return { min: parseLocalDate(minDate(first, today)).year, max: parseLocalDate(today).year };
 }
 
+const reviews = new WeakMap<ReturnType<typeof progressData>, { key: string; report: ReturnType<typeof buildReview> }>();
+
 export function getAnnualReview(year: number) {
+  const data = progressData();
+  const key = [year, clock.today(), usePrefs.getState().weekStart, getDataRevisions().moods].join(':');
+  const cached = reviews.get(data);
+  if (cached?.key === key) return cached.report;
+  const report = buildReview(year);
+  reviews.set(data, { key, report });
+  return report;
+}
+
+function buildReview(year: number) {
   const today = clock.today();
   const from = makeLocalDate(year, 1, 1);
   const to = minDate(makeLocalDate(year, 12, 31), today);
