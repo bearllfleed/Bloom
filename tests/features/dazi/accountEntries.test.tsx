@@ -325,13 +325,23 @@ test('welcome 页在开发门控开启时提供不干扰单机的找回入口，
   const recoverBtn = findButton(root, '换手机了？找回原来的小窝');
   expect(recoverBtn).toBeDefined();
   expect(recoverBtn?.props.variant).toBe('text');
-  await act(async () => recoverBtn?.props.onPress());
+  const input = root.container.queryAll((n) => n.type === 'TextField')[0]!;
+  for (const invalid of ['', '   ', '　\u200b']) {
+    await act(async () => input.props.onChangeText(invalid));
+    expect(findButton(root, '开始使用')?.props.disabled).toBe(true);
+    await act(async () => findButton(root, '开始使用')?.props.onPress());
+    await act(async () => findButton(root, '换手机了？找回原来的小窝')?.props.onPress());
+    expect(mockUpdatePrefs).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  }
+  await act(async () => input.props.onChangeText(' 小雨 '));
+  await act(async () => findButton(root, '换手机了？找回原来的小窝')?.props.onPress());
   expect(mockPush).toHaveBeenCalledWith('/dazi/account?from=welcome');
 
   // 单机主按钮不受影响
   await act(async () => findButton(root, '开始使用')?.props.onPress());
-  expect(mockUpdatePrefs).toHaveBeenCalledWith({ nickname: '', onboarded: true });
-  expect(mockReplace).toHaveBeenCalledWith('/');
+  expect(mockUpdatePrefs).toHaveBeenCalledWith({ nickname: '小雨', onboarded: true });
+  expect(mockUpdatePrefs).toHaveBeenCalledTimes(2);
 
   // 关闭开发门控后不展示搭子入口
   mockDevToolsEnabled = false;

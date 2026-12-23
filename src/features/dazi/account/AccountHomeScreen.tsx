@@ -369,7 +369,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       variant="secondary"
                       onPress={() => router.push('/settings/backup')}
                     />
-                    <CandyButton label="返回欢迎页" variant="text" onPress={() => router.back()} />
+                    <CandyButton label="返回首页" variant="text" onPress={() => router.back()} />
                   </View>
                 ) : null}
               </>

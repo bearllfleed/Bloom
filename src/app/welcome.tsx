@@ -1,5 +1,5 @@
 /**
- * 欢迎页（第 1 期 1-1）：只在首次启动出现一次。
+ * 欢迎页（第 1 期 1-1）：首次启动或历史资料缺少昵称时展示。
  * 朵朵弹入挥手，标题、说明、输入框、按钮依次淡入上移（M10）；键盘弹出时朵朵缩小让出空间。
  */
 import { useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trustCopy } from '@/copy/common';
 import { welcomeCopy, meCopy } from '@/copy/project';
+import { normalizeNickname } from '@/domain/nickname';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { markChangelogSeen } from '@/services/changelogService';
 import { usePrefs } from '@/stores/prefsStore';
@@ -33,10 +34,13 @@ export default function WelcomeScreen() {
   const keyboard = useKeyboardHeight();
   const enter = (index: number) => (reduced ? undefined : FadeInDown.delay(200 + index * 80).duration(240));
 
-  const start = () => {
-    update({ nickname: nickname.trim(), onboarded: true });
+  const name = normalizeNickname(nickname);
+  const start = (recover = false) => {
+    if (!name) return;
     markChangelogSeen();
-    router.replace('/');
+    update({ nickname: name, onboarded: true });
+    // 根导航会自动切回首页，找回小窝时再打开账号页。
+    if (recover) router.push('/dazi/account?from=welcome');
   };
 
   return (
@@ -48,14 +52,15 @@ export default function WelcomeScreen() {
           <Animated.View style={{ alignSelf: 'stretch', marginHorizontal: -(inset.page + 8) }}>
             <WindowScene kind="today" maxHeight={keyboard ? 100 : 230} interactive={false} />
           </Animated.View>
-          <SplitText text="今天想做点什么？" variant="title1" align="center" delayMs={140} charStaggerMs={42} />
+          <SplitText text="怎么称呼你？" variant="title1" align="center" delayMs={140} charStaggerMs={42} />
           <Animated.View entering={enter(1)}>
             <AppText variant="body" tone="secondary" align="center">
-              {welcomeCopy.message}
+              {isDaziEnabled() ? welcomeCopy.message : '填写昵称，开始记录你的日常'}
             </AppText>
           </Animated.View>
           <Animated.View entering={enter(2)} style={styles.field}>
             <TextField
+              accessibilityLabel="昵称，必填"
               paper
               value={nickname}
               onChangeText={setNickname}
@@ -64,14 +69,15 @@ export default function WelcomeScreen() {
             />
           </Animated.View>
           <Animated.View entering={enter(3)} style={styles.field}>
-            <CandyButton label={welcomeCopy.start} onPress={start} />
+            <CandyButton label={welcomeCopy.start} disabled={!name} onPress={() => start()} />
           </Animated.View>
           {isDaziEnabled() ? (
             <CandyButton
               label="换手机了？找回原来的小窝"
               variant="text"
               size="sm"
-              onPress={() => router.push('/dazi/account?from=welcome')}
+              disabled={!name}
+              onPress={() => start(true)}
             />
           ) : null}
           <AppText variant="caption" tone="muted" align="center">

@@ -36,6 +36,7 @@ import { events } from '@/services/events';
 import { bootstrap, onBackground, onForeground, type BootResult } from '@/services/lifecycleService';
 import { achievementService } from '@/services/achievementService';
 import { overlay } from '@/stores/overlayQueue';
+import { normalizeNickname } from '@/domain/nickname';
 import { usePrefs } from '@/stores/prefsStore';
 import { useTodayStore } from '@/stores/todayStore';
 import { AppText, FontAvailabilityProvider } from '@/ui/components/AppText';
@@ -150,6 +151,7 @@ const formScreenOptions = {
 function RootNavigator() {
   const { colors, scheme } = useTheme();
   const router = useRouter();
+  const hasNickname = usePrefs((s) => Boolean(normalizeNickname(s.nickname)));
   const onboarded = usePrefs((s) => s.onboarded);
   const url = Linking.useURL();
   useLifecycle();
@@ -182,6 +184,7 @@ function RootNavigator() {
   }, [router]);
 
   useEffect(() => {
+    if (!hasNickname) return;
     presentPendingGraduations();
     presentPendingUnlocks();
     const stop = events.subscribe((event) => {
@@ -197,10 +200,10 @@ function RootNavigator() {
       stopUnlocks();
       if (timer) clearTimeout(timer);
     };
-  }, [onboarded]);
+  }, [hasNickname, onboarded]);
 
   useEffect(() => {
-    if (!url || !decodeURIComponent(url).includes('.bloom')) return;
+    if (!hasNickname || !url || !decodeURIComponent(url).includes('.bloom')) return;
     try {
       const parsed = parseBackup(files.adopt(url));
       if (!parsed.ok) {
@@ -212,7 +215,7 @@ function RootNavigator() {
     } catch {
       overlay.toast(backupErrorText('corrupt'));
     }
-  }, [router, url]);
+  }, [hasNickname, router, url]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -221,29 +224,33 @@ function RootNavigator() {
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
         screenLayout={focusGateLayout}
       >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="projects" />
-        <Stack.Screen name="me" />
-        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen name="project/new" options={formScreenOptions} />
-        <Stack.Screen name="project/[id]/index" />
-        <Stack.Screen name="project/[id]/edit" options={formScreenOptions} />
-        <Stack.Screen name="focus/[id]" options={{ animation: 'fade', gestureEnabled: true }} />
-        <Stack.Screen name="history" />
-        <Stack.Screen name="annual-review" />
-        <Stack.Screen name="invite" />
-        <Stack.Screen name="mood/index" />
-        <Stack.Screen name="mood/[id]" />
-        <Stack.Screen name="mood/editor" options={formScreenOptions} />
-        <Stack.Screen name="project/[id]/review" />
-        <Stack.Screen name="settings/about" />
-        <Stack.Screen name="settings/reminders" />
-        <Stack.Screen name="settings/backup" />
-        <Stack.Screen name="settings/import" />
-        <Stack.Screen name="settings/preferences" />
-        {isDevToolsEnabled ? <Stack.Screen name="dev" /> : null}
-        {/* iOS 26 的全屏右滑返回会取消小窝的横抚。保留屏幕边缘返回。 */}
-        {isDaziEnabled() ? <Stack.Screen name="dazi" options={{ fullScreenGestureEnabled: false }} /> : null}
+        <Stack.Protected guard={!hasNickname}>
+          <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={hasNickname}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="projects" />
+          <Stack.Screen name="me" />
+          <Stack.Screen name="project/new" options={formScreenOptions} />
+          <Stack.Screen name="project/[id]/index" />
+          <Stack.Screen name="project/[id]/edit" options={formScreenOptions} />
+          <Stack.Screen name="focus/[id]" options={{ animation: 'fade', gestureEnabled: true }} />
+          <Stack.Screen name="history" />
+          <Stack.Screen name="annual-review" />
+          <Stack.Screen name="invite" />
+          <Stack.Screen name="mood/index" />
+          <Stack.Screen name="mood/[id]" />
+          <Stack.Screen name="mood/editor" options={formScreenOptions} />
+          <Stack.Screen name="project/[id]/review" />
+          <Stack.Screen name="settings/about" />
+          <Stack.Screen name="settings/reminders" />
+          <Stack.Screen name="settings/backup" />
+          <Stack.Screen name="settings/import" />
+          <Stack.Screen name="settings/preferences" />
+          {isDevToolsEnabled ? <Stack.Screen name="dev" /> : null}
+          {/* iOS 26 的全屏右滑返回会取消小窝的横抚。保留屏幕边缘返回。 */}
+          {isDaziEnabled() ? <Stack.Screen name="dazi" options={{ fullScreenGestureEnabled: false }} /> : null}
+        </Stack.Protected>
       </Stack>
       <OverlayHost />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

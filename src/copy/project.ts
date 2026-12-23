@@ -149,7 +149,7 @@ export const meCopy = {
   noNickname: '未设置昵称',
   edit: '编辑',
   editTitle: '个人资料',
-  nicknamePlaceholder: '怎么称呼你',
+  nicknamePlaceholder: '请输入昵称（必填）',
   nicknameMax: 10,
   avatar: '选择头像',
   save: '保存',
@@ -160,8 +160,8 @@ export const meCopy = {
 
 export const welcomeCopy = {
   title: '欢迎使用日芽',
-  message: '陪你温和而稳定地建立日常节奏',
-  placeholder: '怎么称呼你',
+  message: '加入或创建小窝时，搭子会看到这个昵称',
+  placeholder: '请输入昵称（必填）',
   start: '开始使用',
 } as const;
 

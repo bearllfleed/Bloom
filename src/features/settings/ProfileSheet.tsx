@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { meCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
+import { normalizeNickname } from '@/domain/nickname';
 import { haptics } from '@/platform/haptics';
 import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
@@ -19,6 +20,7 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
   const { colors } = useTheme();
   const prefs = usePrefs();
   const [nickname, setNickname] = useState(prefs.nickname);
+  const name = normalizeNickname(nickname);
   const [avatarId, setAvatarId] = useState(prefs.avatarId);
 
   return (
@@ -67,8 +69,10 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
       </View>
       <CandyButton
         label={meCopy.save}
+        disabled={!name}
         onPress={() => {
-          prefs.update({ nickname: nickname.trim(), avatarId });
+          if (!name) return;
+          prefs.update({ nickname: name, avatarId });
           onClose();
           overlay.toast(toastCopy.saved);
         }}
