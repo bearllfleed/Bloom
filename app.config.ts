@@ -127,6 +127,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     predictiveBackGestureEnabled: false,
   },
   plugins: [
+    './modules/bloom-widgets/plugin.js',
     [
       'expo-audio',
       {

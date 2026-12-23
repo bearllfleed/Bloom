@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>日芽 · 桌面小组件</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif);
+      color: var(--foreground, #353831);
+    }
+    main {
+      max-width: 842px;
+      margin: auto;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    nav,
+    footer,
+    .group,
+    .row,
+    .mid,
+    .between,
+    .apps,
+    .dock,
+    .pages,
+    .status,
+    .app,
+    .locked,
+    .task,
+    .ring {
+      display: flex;
+      align-items: center;
+    }
+    nav,
+    footer,
+    .between,
+    .status,
+    .apps,
+    .dock {
+      justify-content: space-between;
+    }
+    nav {
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 4px 0 16px;
+    }
+    .group {
+      border-radius: 24px;
+      padding: 3px;
+      background: var(--secondary, #ebece9);
+      font-size: 13px;
+    }
+    .group button {
+      padding: 8px 14px;
+      border-radius: 22px;
+      color: var(--secondary-foreground, #535851);
+    }
+    .group button[aria-pressed='true'] {
+      background: var(--card, #fff);
+      box-shadow: 0 1px 4px #0002;
+      color: var(--foreground, #242620);
+      font-weight: 600;
+    }
+    .group button:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+    footer {
+      font-size: 13px;
+      margin: 14px 0 4px;
+      gap: 10px;
+      color: var(--muted-foreground, #787970);
+    }
+    footer button {
+      color: var(--foreground, #323b32);
+      white-space: nowrap;
+      padding: 6px 1px;
+    }
+    #phones {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      justify-content: center;
+    }
+    .slot {
+      position: relative;
+      aspect-ratio: 393/852;
+      container-type: inline-size;
+    }
+    .phone {
+      --paper: #fffaf0;
+      --ink: #352d26;
+      --dim: #756857;
+      --green: #405b3f;
+      --weak: #e7eddc;
+      --line: #e9e0cd;
+      --accent: #ac471c;
+      --petal: #d96127;
+      --bud: #eeaf79;
+      --cell: #eee6d6;
+      --face: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+      --system: #fff;
+      --shadow: 0 2px 5px #2a21096b;
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 393px;
+      height: 852px;
+      overflow: hidden;
+      border-radius: 56px;
+      isolation: isolate;
+      background: #9b9d8c;
+      color: var(--ink);
+      font-family:
+        'SF Pro Text',
+        -apple-system,
+        'PingFang SC',
+        sans-serif;
+      letter-spacing: 0;
+      font-size: 15px;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      transform-origin: top left;
+      transform: scale(var(--scale, 1));
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .phone:after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      box-shadow:
+        inset 0 0 0 3px #17191a,
+        inset 0 0 0 4px #fff3;
+      pointer-events: none;
+      border-radius: inherit;
+      z-index: 30;
+    }
+    .phone img {
+      display: block;
+      pointer-events: none;
+    }
+    .wall,
+    .veil {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: -2;
+    }
+    .wall {
+      filter: blur(4px);
+      transform: scale(1.045);
+    }
+    .veil {
+      z-index: -1;
+      background: linear-gradient(#675d464a, #5f5b4340 24%, #30291346 65%, #2f291855);
+    }
+    .status {
+      height: 55px;
+      padding: 1px 34px 0 49px;
+      color: var(--system);
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.4px;
+    }
+    .island {
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      transform: translateX(-50%);
+      height: 34px;
+      width: 115px;
+      background: #060607;
+      border-radius: 20px;
+    }
+    .desk {
+      display: grid;
+      grid-template-columns: 160px 160px;
+      gap: 20px 23px;
+      margin: 22px 25px 0;
+    }
+    .span {
+      grid-column: span 2;
+    }
+    .widget {
+      height: 160px;
+      border-radius: 24px;
+      background: var(--paper);
+      box-shadow: 0 3px 13px #3421111a;
+      position: relative;
+      overflow: hidden;
+    }
+    .label,
+    .app span {
+      display: block;
+      color: white;
+      text-align: center;
+      text-shadow: var(--shadow);
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 6px;
+      line-height: 15px;
+    }
+    .head {
+      font: 700 19px/1.2 var(--face);
+    }
+    .sub {
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .mid,
+    .pages,
+    .ring {
+      justify-content: center;
+    }
+    .strong {
+      font-weight: 650;
+      color: var(--green);
+    }
+    .wscene {
+      height: 98px;
+      width: 100%;
+      object-fit: cover;
+      object-position: 67% 52%;
+      mask-image: linear-gradient(#000 76%, transparent);
+    }
+    .window .info {
+      padding: 0 14px;
+      position: absolute;
+      bottom: 13px;
+      left: 0;
+      right: 0;
+    }
+    .window .head {
+      font-size: 18px;
+      margin-bottom: 5px;
+    }
+    .window .sub {
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .window .info {
+      bottom: 14px;
+    }
+    .window .info > div:first-child {
+      flex: none;
+    }
+    .ring {
+      width: 45px;
+      height: 45px;
+      position: relative;
+      flex: none;
+      font-size: 15px;
+      letter-spacing: -0.6px;
+      font-weight: 650;
+    }
+    .ring svg {
+      position: absolute;
+      inset: 0;
+      transform: rotate(-90deg);
+    }
+    .single {
+      padding: 14px 16px;
+    }
+    .single .head {
+      font-size: 19px;
+    }
+    .single img {
+      width: 50px;
+      height: 50px;
+      position: absolute;
+      right: 12px;
+      top: 8px;
+      object-fit: contain;
+      transform: rotate(5deg);
+    }
+    .quantity {
+      height: 29px;
+      white-space: nowrap;
+      margin: 15px 0 7px;
+      display: flex;
+      gap: 4px;
+      align-items: baseline;
+      color: var(--dim);
+      font-size: 12px;
+      letter-spacing: -0.2px;
+    }
+    .quantity b {
+      font-size: 22px;
+      color: var(--ink);
+      font-weight: 600;
+      letter-spacing: -0.9px;
+    }
+    .track {
+      height: 5px;
+      background: var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--green);
+    }
+    .action {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--green);
+      background: var(--weak);
+      height: 32px;
+      min-width: 58px;
+      font-weight: 600;
+      border-radius: 20px;
+      position: relative;
+    }
+    .action:before {
+      content: '';
+      position: absolute;
+      inset: -6px 0;
+    }
+    .action.done {
+      background: none;
+      color: var(--accent);
+      gap: 3px;
+    }
+    .single .action {
+      width: 100%;
+      height: 35px;
+      margin-top: 13px;
+    }
+    .todo {
+      display: flex;
+    }
+    .summary {
+      position: relative;
+      overflow: hidden;
+      padding: 15px 0 0 16px;
+      width: 114px;
+      flex: none;
+      background: linear-gradient(160deg, var(--weak), transparent 105%);
+    }
+    .summary .head {
+      font-size: 18px;
+    }
+    .stat {
+      font-size: 15px;
+      color: var(--dim);
+      margin-top: 4px;
+    }
+    .stat b {
+      font-size: 28px;
+      color: var(--green);
+      font-weight: 600;
+      letter-spacing: -1px;
+    }
+    .summary img {
+      width: 129px;
+      height: 116px;
+      object-fit: contain;
+      position: absolute;
+      bottom: -12px;
+      left: -4px;
+    }
+    .tasks {
+      flex: 1;
+      padding: 5px 12px 5px 10px;
+      display: grid;
+      grid-auto-rows: 50px;
+    }
+    .task {
+      gap: 6px;
+    }
+    .task img {
+      width: 33px;
+      height: 34px;
+      object-fit: contain;
+      flex: none;
+    }
+    .task > div {
+      flex: 1;
+    }
+    .task strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .task .sub {
+      font-size: 11px;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .task .action {
+      font-size: 13px;
+    }
+    .task + .task {
+      border-top: 1px solid var(--line);
+    }
+    .apps {
+      padding: 2px 0 0;
+    }
+    .app {
+      flex-direction: column;
+      width: 62px;
+    }
+    .icon {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 62px;
+      height: 62px;
+      border-radius: 15px;
+      overflow: hidden;
+      background: white;
+      color: #161617;
+      box-shadow: 0 2px 8px #1716141c;
+      position: relative;
+    }
+    .icon svg {
+      width: 100%;
+      height: 100%;
+    }
+    .icon img {
+      width: 100%;
+      height: 100%;
+    }
+    .icon.cal {
+      flex-direction: column;
+      font-size: 36px;
+      line-height: 36px;
+      letter-spacing: -2px;
+      font-weight: 400;
+    }
+    .icon.cal small {
+      font-size: 12px;
+      color: #e44730;
+      line-height: 16px;
+      font-weight: 600;
+      letter-spacing: 0;
+    }
+    .dock {
+      position: absolute;
+      bottom: 22px;
+      left: 16px;
+      right: 16px;
+      height: 94px;
+      padding: 0 15px;
+      background: #fff4;
+      border-radius: 39px;
+      backdrop-filter: blur(22px) saturate(1.35);
+      box-shadow:
+        inset 0 1px 2px #fff7,
+        0 3px 13px #311e0b12;
+    }
+    .pages {
+      position: absolute;
+      bottom: 139px;
+      left: 50%;
+      transform: translateX(-50%);
+      gap: 7px;
+      height: 23px;
+      border-radius: 14px;
+      padding: 0 11px;
+      background: #30281933;
+      backdrop-filter: blur(15px);
+    }
+    .pages i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fff7;
+    }
+    .pages .on {
+      background: white;
+    }
+    .garden {
+      height: 361px;
+      padding: 18px 18px 12px;
+    }
+    .garden .head {
+      font-size: 22px;
+    }
+    .garden .head span {
+      margin-left: 8px;
+      font:
+        500 13px -apple-system,
+        sans-serif;
+      color: var(--dim);
+    }
+    .garden .sub,
+    .garden .count {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .garden .count {
+      font-size: 13px;
+      color: var(--green);
+      font-weight: 600;
+    }
+    .week,
+    .month {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+    }
+    .week {
+      margin: 10px 0 5px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .day {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      height: 40px;
+      font-size: 11px;
+    }
+    .day .date {
+      height: 15px;
+      min-width: 15px;
+      line-height: 15px;
+    }
+    .day.future {
+      color: var(--dim);
+    }
+    .day.today .date {
+      border-radius: 9px;
+      background: var(--green);
+      color: var(--paper);
+      width: 24px;
+      font-weight: 600;
+    }
+    .day.future i,
+    .day.rest i {
+      width: 21px;
+      height: 21px;
+      display: grid;
+      place-items: center;
+    }
+    .day.rest i:before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 100%;
+      background: var(--line);
+    }
+    .legend {
+      margin-top: 5px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    .gardenQuick {
+      position: absolute;
+      bottom: 8px;
+      height: 49px;
+      left: 19px;
+      right: 19px;
+      border-top: 1px solid var(--line);
+      padding-top: 5px;
+    }
+    .gardenQuick .row {
+      gap: 7px;
+    }
+    .gardenQuick img {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+    .gardenQuick .action {
+      padding: 0 12px;
+    }
+    .gardenQuick .sub {
+      font-size: 12px;
+    }
+    .gardenQuick strong {
+      font-size: 14px;
+    }
+    .legend .sub {
+      font-size: 11px;
+    }
+    .legend .row {
+      margin-left: auto;
+      font-size: 11px;
+    }
+    .legend .point {
+      height: 6px;
+      width: 6px;
+      border-radius: 100%;
+      background: var(--line);
+    }
+    .trail {
+      padding: 13px 17px;
+    }
+    .trail .row {
+      gap: 8px;
+    }
+    .trail .head {
+      font-size: 17px;
+    }
+    .trail img {
+      height: 31px;
+      width: 34px;
+      object-fit: contain;
+    }
+    .trail .action {
+      min-width: 64px;
+    }
+    .map {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(7, 10px);
+      grid-template-columns: repeat(12, 10px);
+      gap: 3px;
+    }
+    .map i {
+      background: var(--cell);
+      border-radius: 3px;
+    }
+    .map .hit {
+      background: var(--green);
+    }
+    .map .other {
+      opacity: 0;
+    }
+    .map .now {
+      outline: 1.5px solid var(--green);
+      outline-offset: -1px;
+    }
+    .heat {
+      margin-top: 9px;
+    }
+    .heat .stats {
+      width: 130px;
+    }
+    .stats .sub {
+      font-size: 12px;
+    }
+    .stats b {
+      font-size: 20px;
+      letter-spacing: -0.6px;
+      color: var(--green);
+      font-weight: 600;
+    }
+    .stats .pair {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 4px 0;
+    }
+    .stats .pair span {
+      font-size: 13px;
+    }
+    .dark,
+    .clear {
+      --paper: #242426;
+      --ink: #f2eee6;
+      --dim: #bcb9b2;
+      --green: #bad1a9;
+      --line: #49494a;
+      --weak: #363e36;
+      --accent: #efb183;
+      --petal: #ea925f;
+      --bud: #c9946c;
+      --cell: #434446;
+    }
+    .dark .veil {
+      background: #11152147;
+    }
+    .dark .summary img {
+      bottom: -2px;
+    }
+    .dark .wscene {
+      mask-image: linear-gradient(#000 68%, transparent);
+    }
+    .dark .dock {
+      background: #36333e75;
+    }
+    .clear {
+      --paper: #14213282;
+      --ink: #fff;
+      --dim: #ffffffdb;
+      --green: #fff;
+      --line: #ffffff45;
+      --weak: #ffffff36;
+      --accent: #fff;
+      --petal: #fff;
+      --bud: #ffffffa0;
+      --cell: #ffffff47;
+    }
+    .clear .wall {
+      filter: none;
+      transform: none;
+    }
+    .clear .veil {
+      background: #18253842;
+    }
+    .clear .widget {
+      backdrop-filter: blur(20px) saturate(1.3);
+      box-shadow:
+        inset 0 1px 2px #fff9,
+        inset 0 -1px 1px #fff5,
+        0 4px 14px #1d1d2321;
+      text-shadow: 0 1px 3px #121b2c4d;
+    }
+    .clear .widget img,
+    .clear .icon {
+      filter: grayscale(1) contrast(0.93) brightness(1.16);
+      opacity: 0.93;
+    }
+    .clear .summary {
+      background: linear-gradient(#ffffff1e, #fff0);
+    }
+    .clear .day.today .date {
+      color: #394354;
+    }
+    .clear .dock {
+      background: #fff2;
+    }
+    .android .phone {
+      border-radius: 38px;
+    }
+    .android .island {
+      height: 17px;
+      width: 17px;
+      top: 19px;
+    }
+    .android .status {
+      padding: 0 26px 0 27px;
+      font-size: 15px;
+    }
+    .android .icon {
+      border-radius: 50%;
+    }
+    .android .widget {
+      border-radius: 30px;
+    }
+    .android .label {
+      visibility: hidden;
+    }
+    .android .dock {
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      bottom: 31px;
+    }
+    .android .pages {
+      background: none;
+      bottom: 143px;
+    }
+    .android .phone:before,
+    .lockscreen:before {
+      content: '';
+      position: absolute;
+      bottom: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 4px;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .android .action:before {
+      inset: -8px 0;
+    }
+    .android .desk {
+      row-gap: 0;
+    }
+    .android .apps {
+      margin-top: 10px;
+    }
+    .android .pages {
+      display: none;
+    }
+    .search {
+      position: absolute;
+      bottom: 146px;
+      width: 343px;
+      left: 25px;
+      background: var(--paper);
+      border-radius: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      height: 51px;
+      color: var(--dim);
+      opacity: 0.95;
+    }
+    .search svg {
+      width: 24px;
+      height: 24px;
+    }
+    .lockmode #phones {
+      grid-template-columns: min(100%, 393px);
+    }
+    .lockscreen {
+      background: #16233d;
+      --petal: white;
+      --paper: #192c49;
+    }
+    .lockscreen .wall {
+      filter: none;
+      transform: none;
+      object-position: 49% 100%;
+      inset: auto 0 0;
+      height: 650px;
+      mask-image: linear-gradient(transparent, #000 22%);
+    }
+    .lockscreen:before {
+      z-index: 2;
+    }
+    .lockscreen .sky {
+      position: absolute;
+      inset: 0;
+      height: 800px;
+      width: 100%;
+      object-fit: cover;
+      object-position: 50% 0;
+      z-index: -3;
+      mask-image: linear-gradient(#000 22%, transparent 38%);
+      opacity: 0.7;
+    }
+    .lockscreen .veil {
+      background: linear-gradient(#111b30a6, transparent 58%, #12131845);
+    }
+    .locked {
+      flex-direction: column;
+      color: white;
+      margin-top: 31px;
+      text-shadow: 0 2px 8px #14223233;
+    }
+    .locked .inline {
+      font-weight: 500;
+      font-size: 18px;
+      gap: 7px;
+    }
+    .locked time {
+      font-size: 97px;
+      line-height: 1.07;
+      font-weight: 600;
+      letter-spacing: -5px;
+    }
+    .lockrow {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 15px;
+    }
+    .lockrow .ring {
+      height: 65px;
+      width: 65px;
+      font-size: 21px;
+      --line: #ffffff54;
+      --green: white;
+    }
+    .rect {
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 21px;
+      background: #101b393b;
+      backdrop-filter: blur(14px);
+    }
+    .rect .sub {
+      color: #fffe;
+      font-size: 13px;
+      margin-top: 4px;
+    }
+    .rect button {
+      background: #fff3;
+      border-radius: 24px;
+      padding: 9px 11px;
+      font-weight: 600;
+    }
+    .lockfoot {
+      position: absolute;
+      inset: auto 45px 56px;
+      color: white;
+    }
+    .lockfoot div {
+      height: 52px;
+      width: 52px;
+      background: #19172166;
+      backdrop-filter: blur(14px);
+      border-radius: 100%;
+    }
+    .lockfoot svg {
+      width: 24px;
+    }
+    .note {
+      position: absolute;
+      bottom: 125px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      color: white;
+      background: #191918df;
+      backdrop-filter: blur(12px);
+      font-size: 14px;
+      line-height: 1.4;
+      border-radius: 25px;
+      padding: 12px 19px;
+      white-space: nowrap;
+    }
+    @media (max-width: 620px) {
+      #phones {
+        grid-template-columns: min(100%, 393px);
+        gap: 22px;
+      }
+      nav {
+        justify-content: center;
+        gap: 6px;
+      }
+      .group {
+        font-size: 12px;
+      }
+      .group button {
+        padding: 8px 9px;
+      }
+      footer {
+        font-size: 12px;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .action,
+      .track i {
+        transition:
+          transform 0.15s,
+          width 0.25s;
+      }
+      .action:hover {
+        transform: scale(1.04);
+      }
+    }
+  </style>
+  <main>
+    <nav aria-label="展示选项">
+      <div class="group" id="platform">
+        <button data-value="ios">iOS 桌面</button><button data-value="android">Android</button
+        ><button data-value="lock">锁屏</button>
+      </div>
+      <div class="group" id="theme">
+        <button data-value="light">浅色</button><button data-value="dark">深色</button
+        ><button data-value="clear">透明</button>
+      </div>
+    </nav>
+    <div id="phones"></div>
+    <footer><span id="hint"></span><button data-act="reset">恢复初始进度</button></footer>
+  </main>
+  <div hidden id="art">
+    <img id="scene-today" alt="" src="../../../assets/window-journal/scene-today.webp" />
+    <img id="scene-focus" alt="" src="../../../assets/window-journal/scene-focus.webp" />
+    <img id="obj-water" alt="" src="../../../assets/window-journal/obj-water.webp" />
+    <img id="obj-mat" alt="" src="../../../assets/window-journal/obj-mat.webp" />
+    <img id="obj-book" alt="" src="../../../assets/window-journal/obj-book.webp" />
+    <img id="pet-cat-paw" alt="" src="../../../assets/window-journal/pet-cat-paw.webp" />
+    <img id="pet-cat-sleep" alt="" src="../../../assets/window-journal/pet-cat-sleep.webp" />
+    <img id="print-A27" alt="" src="../../../assets/window-journal/print-A27.webp" />
+    <img id="print-A16" alt="" src="../../../assets/window-journal/print-A16.webp" />
+    <img id="print-A23" alt="" src="../../../assets/window-journal/print-A23.webp" />
+    <img id="print-A22" alt="" src="../../../assets/window-journal/print-A22.webp" />
+    <img id="logo" alt="" src="../../../assets/images/icon.png" />
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      root = document.querySelector('main');
+    const pic = (id, cls = '') => '<img class="' + cls + '" alt="" src="' + $(id).getAttribute('src') + '">';
+    // Example state is local to this design preview.
+    let platform = 'ios',
+      theme = 'light',
+      water = 1250,
+      stretch = false,
+      focus = false;
+    const complete = () => 2 + (water >= 2000) + Number(stretch);
+    const svg = (body, view = '0 0 64 64', a = '') =>
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + view + '" ' + a + ' aria-hidden="true">' + body + '</svg>';
+    function flower(size = 20, level = 2) {
+      const petals = Array.from(
+        { length: 5 },
+        (_, n) => '<ellipse cx="12" cy="6.6" rx="4.25" ry="5.55" transform="rotate(' + 72 * n + ' 12 12)"/>',
+      ).join('');
+      const bud =
+        '<path fill="var(--green)" d="M10.8 21c.8-4-4.3-1.8-6.6-7.4 3.3.2 6 1.3 7.7 3.6 1.1-2.4 4.6-4 8-4-1.5 3.3-4.6 5.1-7.2 5.1l-.2 3z"/><path fill="var(--bud)" d="M12 15C6 14 4 9 7 4c1.4.3 2.3 1.1 3 2.3L12 2l2.2 4.3L17.6 4C20.5 10 17.7 14 12 15Z"/>';
+      return svg(
+        level === 2
+          ? '<g fill="var(--petal)">' + petals + '</g><circle cx="12" cy="12" r="2.8" fill="var(--paper)"/>'
+          : bud,
+        '0 0 24 24',
+        'width="' + size + '" height="' + size + '"',
+      );
+    }
+    function ring(size = 45) {
+      const n = complete(),
+        circ = 2 * Math.PI * 19;
+      return (
+        '<div class="ring">' +
+        svg(
+          '<circle cx="22" cy="22" r="19" stroke="var(--line)"/><circle cx="22" cy="22" r="19" stroke="var(--green)" stroke-linecap="round" stroke-dasharray="' +
+            (circ * n) / 5 +
+            ' ' +
+            circ +
+            '"/>',
+          '0 0 44 44',
+          'width="' + size + '" height="' + size + '" stroke-width="4" fill="none"',
+        ) +
+        n +
+        '/5</div>'
+      );
+    }
+    const action = (type, word, done = false) =>
+      '<button class="action ' +
+      (done ? 'done' : '') +
+      '" data-act="' +
+      (done ? 'records' : type) +
+      '" aria-label="' +
+      { water: '喝水', focus: '阅读', stretch: '晨间拉伸' }[type] +
+      ' ' +
+      (done ? '查看记录' : word) +
+      '">' +
+      (done ? flower(15) + '达标' : word) +
+      '</button>';
+    const number = (n) => n.toLocaleString('en-US');
+    const tile = (name, inside, span = true) =>
+      '<div class="' + (span ? 'span' : '') + '">' + inside + '<div class="label">' + name + '</div></div>';
+    function windowView() {
+      return tile(
+        '日芽',
+        '<div class="widget window">' +
+          pic(theme === 'dark' ? 'scene-focus' : 'scene-today', 'wscene') +
+          '<div class="between info"><div><div class="head">12月23日</div><div class="sub">周三 · 完成 ' +
+          complete() +
+          ' 项</div></div>' +
+          ring() +
+          '</div></div>',
+        false,
+      );
+    }
+    function single() {
+      return tile(
+        '日芽',
+        '<div class="widget single">' +
+          pic('obj-water') +
+          '<div class="head">喝水</div><div class="quantity"><b>' +
+          number(water) +
+          '</b><span>/ 2,000 毫升</span></div><div class="track"><i style="width:' +
+          water / 20 +
+          '%"></i></div>' +
+          action('water', '＋250 毫升', water >= 2000) +
+          '</div>',
+        false,
+      );
+    }
+    function todo() {
+      let items = [
+        ['water', 'water', '喝水', number(water) + ' / 2,000 毫升', '＋250', water >= 2000],
+        ['book', 'focus', '阅读', focus ? '专注中' : '15 / 30 分钟', focus ? '继续' : '▷ 专注', false],
+        ['mat', 'stretch', '晨间拉伸', stretch ? '已完成 1 次' : '每日 1 次', '打卡', stretch],
+      ];
+      let rows = items
+        .sort((a, b) => a[5] - b[5])
+        .map(
+          ([art, type, name, info, word, done]) =>
+            '<div class="task">' +
+            pic('obj-' + art) +
+            '<div><strong>' +
+            name +
+            '</strong><div class="sub">' +
+            info +
+            '</div></div>' +
+            action(type, word, done) +
+            '</div>',
+        )
+        .join('');
+      return tile(
+        '日芽',
+        '<div class="widget todo"><div class="summary"><div class="head">今天的事</div><div class="stat"><b>' +
+          complete() +
+          '</b> / 5 项</div>' +
+          pic(theme === 'dark' ? 'pet-cat-sleep' : 'pet-cat-paw') +
+          '</div><div class="tasks">' +
+          rows +
+          '</div></div>',
+      );
+    }
+    function garden() {
+      const levels = [2, 2, 1, 2, 2, 0, 2, 1, 2, 2, 2, 1, 0, 2, 2, 1, 2, 1, 2, 2, 2, 1, 1];
+      let days = '<div></div>';
+      for (let d = 1; d <= 31; d++) {
+        let level = levels[d - 1];
+        days +=
+          '<div class="day ' +
+          (d === 23 ? 'today' : d > 23 ? 'future' : !level ? 'rest' : '') +
+          '">' +
+          (level ? flower(21, level) : '<i></i>') +
+          '<span class="date">' +
+          d +
+          '</span></div>';
+      }
+      return tile(
+        '日芽',
+        '<div class="widget garden"><div class="between"><div class="head">十二月<span>2026</span></div><div class="count">' +
+          flower(17) +
+          '全勤 ' +
+          levels.filter((v) => v === 2).length +
+          ' 天</div></div><div class="week">' +
+          [...'一二三四五六日'].map((d) => '<div>' + d + '</div>').join('') +
+          '</div><div class="month">' +
+          days +
+          '</div><div class="legend"><div class="sub">' +
+          flower(14) +
+          '全勤</div><div class="sub">' +
+          flower(14, 1) +
+          '有记录</div><div class="sub"><i class="point"></i>休息</div><div class="row strong">今日 ' +
+          complete() +
+          ' / 5</div></div><div class="between gardenQuick"><div class="row">' +
+          pic('obj-water') +
+          '<strong>喝水</strong><span class="sub">' +
+          number(water) +
+          ' / 2,000 毫升</span></div>' +
+          action('water', '＋250', water >= 2000) +
+          '</div></div>',
+      );
+    }
+    function trail() {
+      let cells = '',
+        hits = 0;
+      for (let i = 0; i < 84; i++) {
+        const hit =
+          i === 79
+            ? stretch
+            : i < 79 &&
+              (i >= 73 ||
+                (i !== 72 &&
+                  ![1, 4, 8, 10, 12, 15, 19, 26, 31, 32, 35, 36, 42, 46, 53, 55, 59, 64, 66, 69].includes(i)));
+        if (hit) hits++;
+        cells += '<i class="' + (hit ? 'hit ' : '') + (i === 79 ? 'now' : i > 79 ? 'other' : '') + '"></i>';
+      }
+      return tile(
+        '日芽',
+        '<div class="widget trail"><div class="between"><div class="row">' +
+          pic('obj-mat') +
+          '<div class="head">晨间拉伸</div></div>' +
+          action('stretch', '打卡', stretch) +
+          '</div><div class="between heat"><div class="map">' +
+          cells +
+          '</div><div class="stats"><div class="sub">近 12 周</div><div class="pair"><span>累计</span><span><b>' +
+          hits +
+          '</b> 天</span></div><div class="pair"><span>连续</span><span><b>' +
+          (stretch ? 7 : 6) +
+          '</b> 天</span></div></div></div></div>',
+      );
+    }
+    const signals = svg(
+      '<g fill="currentColor"><rect x="0" y="10" width="3.5" height="5" rx="1"/><rect x="5" y="7" width="3.5" height="8" rx="1"/><rect x="10" y="4" width="3.5" height="11" rx="1"/><rect x="15" y="1" width="3.5" height="14" rx="1"/><path d="M23 6q9-9 18 0l-2.4 2.5q-6.6-6.5-13.2 0Zm3.9 4q5.1-5.6 10.2 0l-2.3 2.4q-2.8-2.8-5.6 0Zm3.4 3.5q1.7-1.8 3.4 0L32 15.4Z"/><rect x="46" y="2" width="24" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".7"/><rect x="48" y="4" width="19" height="8" rx="2"/><rect x="71.5" y="5" width="1.6" height="6" rx="1"/></g>',
+      '0 0 74 16',
+      'width="74"',
+    );
+    const icon = (content, bg = '', cls = '') =>
+      '<div class="icon ' + cls + '" style="background:' + bg + '">' + content + '</div>';
+    function apps() {
+      const photo = ['#ffab11', '#fed030', '#8acf3c', '#16bbab', '#3983f5', '#9155d9', '#f13773', '#ff6415']
+        .map(
+          (fill, i) =>
+            '<rect x="24" y="4" width="16" height="26" rx="8" fill="' +
+            fill +
+            '" opacity=".86" transform="rotate(' +
+            i * 45 +
+            ' 32 32)"/>',
+        )
+        .join('');
+      const icons = [
+        ['日历', icon('<small>星期三</small>23', '#fff', 'cal')],
+        ['照片', icon(svg(photo))],
+        [
+          '备忘录',
+          icon(
+            svg(
+              '<path fill="#ffca30" d="M0 0h64v18H0z"/><path stroke="#dededc" d="M0 32h64M0 44h64M0 56h64"/><path stroke-dasharray="2" stroke="#d5c8af" d="M0 21h64"/>',
+            ),
+          ),
+        ],
+        [
+          '相机',
+          icon(
+            svg(
+              '<path fill="#25252a" d="M9 24q0-4 4-4h7l4-6h16l4 6h7q4 0 4 4v23q0 4-4 4H13q-4 0-4-4Z"/><circle fill="#aaaaae" cx="32" cy="35" r="13"/><circle fill="#19191b" cx="32" cy="35" r="11"/><circle fill="#ffce63" cx="49" cy="25" r="2.5"/>',
+            ),
+            'linear-gradient(#eee,#b2b2b5)',
+          ),
+        ],
+      ];
+      return (
+        '<div class="apps span">' +
+        icons.map(([s, i]) => '<div class="app">' + i + '<span>' + s + '</span></div>').join('') +
+        '</div>'
+      );
+    }
+    function dock() {
+      const green = 'linear-gradient(#67ed73,#10bf36)';
+      const phone = icon(
+        svg(
+          '<path fill="white" d="M13 11q-7 6 2 21t23 21q10 4 15-5l1-3q0-2-4-5l-9-5q-3-1-6 4l-2 2Q22 34 21 29l4-5q2-2 0-5l-7-9q-2-2-5 1Z"/>',
+        ),
+        green,
+      );
+      const chat = icon(
+        svg(
+          '<ellipse cx="32" cy="30" rx="24" ry="20" fill="white"/><path d="M20 44Q20 49 14 54Q26 52 29 47" fill="white"/>',
+        ),
+        green,
+      );
+      const browser = icon(
+        svg(
+          '<circle cx="32" cy="32" r="29" fill="#198bed"/><circle cx="32" cy="32" r="25" fill="none" stroke="white" stroke-width="3" stroke-dasharray="1.2 2.07"/><path fill="#ff443c" d="M52 12 37 37 27 27Z"/><path fill="#fff" d="m12 40 15-25 10 10Z" transform="translate(0 12)"/>',
+        ),
+      );
+      return '<div class="dock">' + phone + chat + browser + icon(pic('logo')) + '</div>';
+    }
+    function lock() {
+      let done = water >= 2000;
+      return (
+        '<div class="locked"><div class="inline mid">12月23日 周三　' +
+        flower(18) +
+        '日芽 ' +
+        complete() +
+        '/5</div><time>21:23</time><div class="lockrow">' +
+        ring(65) +
+        '<div class="rect row"><div><strong>喝水</strong><div class="sub">' +
+        number(water) +
+        ' / 2,000 毫升</div></div><button data-act="' +
+        (done ? 'records' : 'water') +
+        '">' +
+        (done ? '达标' : '＋250') +
+        '</button></div></div></div><div class="between lockfoot"><div class="mid">' +
+        svg(
+          '<path fill="currentColor" d="M17 4h30v10H17zM18 18h28l-7 10v27q-7 6-14 0V28z"/><circle fill="#333" cx="32" cy="36" r="4"/>',
+        ) +
+        '</div><div class="mid">' +
+        svg(
+          '<path fill="currentColor" d="M3 21q0-5 5-5h10l4-7h20l4 7h10q5 0 5 5v29q0 5-5 5H8q-5 0-5-5Z"/><circle fill="#333" cx="32" cy="35" r="14"/>',
+        ) +
+        '</div></div>'
+      );
+    }
+    function screen(page) {
+      const locked = platform === 'lock';
+      const wall = locked ? 'print-A16' : { light: 'print-A27', dark: 'print-A22', clear: 'print-A23' }[theme];
+      const content = locked
+        ? lock()
+        : '<div class="desk">' +
+          (page === 1 ? windowView() + single() + todo() + apps() : garden() + trail()) +
+          '</div><div class="pages"><i class="' +
+          (page === 1 ? 'on' : '') +
+          '"></i><i class="' +
+          (page === 2 ? 'on' : '') +
+          '"></i></div>' +
+          (platform === 'android'
+            ? '<div class="search">' +
+              svg(
+                '<g fill="none" stroke="currentColor" stroke-width="5"><circle cx="26" cy="26" r="17"/><path d="M39 39L56 56"/></g>',
+              ) +
+              svg(
+                '<rect x="24" y="4" width="16" height="32" rx="8" fill="currentColor"/><path d="M14 26a18 18 0 0 0 36 0M32 44v12" stroke-width="5" stroke="currentColor" fill="none"/>',
+              ) +
+              '</div>'
+            : '') +
+          dock();
+      return (
+        '<section class="slot"><div class="phone ' +
+        theme +
+        (locked ? ' lockscreen' : '') +
+        '">' +
+        (locked ? pic(wall, 'sky') : '') +
+        pic(wall, 'wall') +
+        '<div class="veil"></div><div class="status"><span>' +
+        (locked ? '' : theme === 'dark' ? '21:23' : '9:41') +
+        '</span><i class="island"></i>' +
+        signals +
+        '</div>' +
+        content +
+        '</div></section>'
+      );
+    }
+    function resize() {
+      document
+        .querySelectorAll('.slot')
+        .forEach((s) => s.style.setProperty('--scale', s.getBoundingClientRect().width / 393));
+    }
+    function draw() {
+      root.className = platform === 'lock' ? 'lockmode' : platform;
+      $('phones').innerHTML = screen(1) + (platform === 'lock' ? '' : screen(2));
+      for (let id of ['platform', 'theme'])
+        $(id)
+          .querySelectorAll('button')
+          .forEach((b) => {
+            b.setAttribute('aria-pressed', b.dataset.value === (id === 'theme' ? theme : platform));
+            b.disabled =
+              id === 'theme' && (platform === 'lock' || (platform === 'android' && b.dataset.value === 'clear'));
+          });
+      $('theme').style.display = platform === 'lock' ? 'none' : '';
+      $('hint').textContent =
+        platform === 'lock'
+          ? '单行、圆形和矩形组件 · 点击 ＋250 试记'
+          : (theme === 'clear' ? '透明效果模拟 · ' : '') + '点「＋250」或「打卡」，查看进度联动。';
+      resize();
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      let message = '';
+      if (b.dataset.value) {
+        if (b.parentNode.id === 'platform') platform = b.dataset.value;
+        else theme = b.dataset.value;
+        if (platform === 'android' && theme === 'clear') theme = 'light';
+      } else
+        switch (b.dataset.act) {
+          case 'reset':
+            water = 1250;
+            stretch = false;
+            focus = false;
+            break;
+          case 'water':
+            water = Math.min(water + 250, 2000);
+            break;
+          case 'stretch':
+            stretch = true;
+            break;
+          case 'records':
+            message = '打开日芽 · 查看当天记录';
+            break;
+          case 'focus':
+            message = focus ? '回到阅读计时' : '打开日芽 · 进入阅读专注';
+            focus = true;
+            break;
+        }
+      let index = Array.from(document.querySelectorAll('.phone')).indexOf(b.closest('.phone'));
+      draw();
+      if (message) {
+        let node = document.createElement('div');
+        node.className = 'note';
+        node.textContent = message;
+        document.querySelectorAll('.phone')[index].append(node);
+        setTimeout(() => node.remove(), 1800);
+      }
+    });
+    new ResizeObserver(resize).observe(root);
+    draw();
+  </script>
+</html>

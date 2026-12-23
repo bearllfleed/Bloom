@@ -45,9 +45,9 @@ export type CheckInResult =
   | { ok: false; reason: CheckInBlockReason | 'tooFast' | 'writeFailed' | 'notFound' | 'chooseWaterSource' };
 
 export const checkinService = {
-  checkIn(projectId: string, date: LocalDate, amount?: number): CheckInResult {
+  checkIn(projectId: string, date: LocalDate, amount?: number, widget?: { id: string; at: number }): CheckInResult {
     const key = `${projectId}|${date}`;
-    const now = clock.now();
+    const now = widget?.at ?? clock.now();
     const entities = projectEntities();
     const project = entities.find((entity) => entity.id === projectId);
     if (!project) return { ok: false, reason: 'notFound' };
@@ -56,7 +56,7 @@ export const checkinService = {
     const target = dayTargetOf(rule);
     const value = rule.measure ? (amount ?? rule.measure.quick ?? 0) : 1;
     if (!Number.isSafeInteger(value) || value <= 0 || value > 99999999) return { ok: false, reason: 'writeFailed' };
-    if (!rule.measure && target === 1 && now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS)
+    if (!widget && !rule.measure && target === 1 && now - (lastTap.get(key) ?? 0) < DEBOUNCE_MS)
       return { ok: false, reason: 'tooFast' };
     const today = clock.today();
     const counts = checkinRepo.countsByProject(date, date);
@@ -72,7 +72,9 @@ export const checkinService = {
     if (date !== today) achievementService.flushPending();
     let checkinId: string;
     try {
-      checkinId = checkinRepo.insert(projectId, date, 'app', value);
+      checkinId = widget
+        ? checkinRepo.insert(projectId, date, 'widget', value, widget.id, now)
+        : checkinRepo.insert(projectId, date, 'app', value);
     } catch (error) {
       log.error('写入打卡失败', error);
       return { ok: false, reason: 'writeFailed' };

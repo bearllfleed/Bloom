@@ -3,12 +3,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS } from '@/data/db/migrations';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { computeMetrics } from '@/domain/achievement';
+import { widgetBridge } from '@/platform/widgetBridge';
 import { achievementService } from '@/services/achievementService';
 import { checkinService } from '@/services/checkinService';
 import { events } from '@/services/events';
 import { projectData, resetProjectData } from '@/services/projectData';
 import { getDayView, getProjectSummary, listProjects } from '@/services/queries';
 import { getStatsYear } from '@/services/statsQuery';
+import { syncWidgets } from '@/services/widgetService';
 import { invalidateDataDomains } from '@/stores/dataVersion';
 
 const today = '2026-11-22';
@@ -35,14 +37,21 @@ jest.mock('@/platform/clock', () => ({
   clock: {
     today: () => '2026-11-22',
     now: () => Date.parse('2026-11-22T10:00:00+08:00'),
+    toSystemTime: (ms: number) => ms,
+    dayEndHour: 0,
     subscribe: jest.fn(),
   },
 }));
 jest.mock('@/utils/id', () => ({ newId: () => 'new' }));
+jest.mock('@/platform/widgetBridge', () => ({
+  widgetBridge: { pending: jest.fn(() => '[]'), dataset: jest.fn(() => 'new'), publish: jest.fn(() => true) },
+}));
+jest.mock('@/ui/windowJournal/assets', () => ({ resolveSpotObject: () => 'star' }));
 jest.mock('@/platform/logger', () => ({ createLogger: () => ({ warn: jest.fn(), error: jest.fn() }) }));
 jest.mock('@/stores/prefsStore', () => ({ usePrefs: { getState: () => ({ weekStart: 1, dayEndHour: 0 }) } }));
 
 beforeEach(() => {
+  jest.clearAllMocks();
   resetProjectData();
   invalidateDataDomains(['projects', 'checkins']);
   mockDatabase = new DatabaseSync(':memory:');
@@ -58,6 +67,44 @@ beforeEach(() => {
            ('b', 'two', '2026-11-21', 1795226400000, NULL, 'widget', 2),
            ('c', 'two', '2026-11-22', 1795312800000, NULL, 'app', 3);
   `);
+});
+
+const tap = { id: 'offline', projectId: 'one', date: today, value: 1, at: Date.parse('2026-11-22T09:00:00+08:00') };
+const bridge = jest.mocked(widgetBridge!);
+
+test('桌面记录入库后重放同一批只记一次，后续无变更不重复刷新', () => {
+  const json = JSON.stringify([tap]);
+  bridge.pending.mockReturnValueOnce(json).mockReturnValueOnce(json);
+  syncWidgets();
+  syncWidgets();
+  syncWidgets();
+  expect(bridge.publish).toHaveBeenCalledTimes(2);
+  expect(bridge.publish).toHaveBeenCalledWith(expect.any(String), [tap.id]);
+  expect(checkinRepo.getById(tap.id)).toMatchObject({ source: 'widget', checkedAt: tap.at });
+  expect(checkinRepo.listOnDate('one', today)).toHaveLength(1);
+  const snapshot = JSON.parse(bridge.publish.mock.calls[0][0]);
+  expect(snapshot.days[0].items[0]).toMatchObject({ id: 'one', count: 1 });
+});
+
+test('桌面记录写入失败时保留原队列，下一次同步重试', () => {
+  const json = JSON.stringify([tap]);
+  bridge.pending.mockReturnValueOnce(json).mockReturnValueOnce(json);
+  jest.spyOn(checkinRepo, 'insert').mockImplementationOnce(() => {
+    throw Error('disk full');
+  });
+  syncWidgets();
+  expect(bridge.publish).not.toHaveBeenCalled();
+  syncWidgets();
+  expect(checkinRepo.getById(tap.id)).toMatchObject({ source: 'widget' });
+  expect(bridge.publish).toHaveBeenCalledWith(expect.any(String), [tap.id]);
+});
+
+test('恢复备份后清空旧数据集待处理记录，不写入同名项目', () => {
+  bridge.pending.mockReturnValueOnce(JSON.stringify([tap]));
+  bridge.dataset.mockReturnValueOnce('previous');
+  syncWidgets();
+  expect(checkinRepo.getById(tap.id)).toBeNull();
+  expect(bridge.publish).toHaveBeenCalledWith(expect.any(String), [tap.id]);
 });
 
 afterEach(() => {
@@ -137,4 +184,16 @@ test('软删除后统计不保留该项目的次数，恢复项目后重新计�
   mockDatabase.exec("UPDATE projects SET deleted_at = NULL WHERE id = 'two'");
   events.emit({ type: 'projectChanged', projectId: 'two' });
   expect(getStatsYear(2026).stats.total).toBe(3);
+});
+
+test('桌面记录保留点击时间与来源，规则引擎阻止已满项目重复记入', () => {
+  const at = Date.parse('2026-11-22T09:00:00+08:00');
+  const ok = checkinService.checkIn('one', today, 1, { id: 'from-widget', at });
+  expect(ok).toMatchObject({ ok: true, checkinId: 'from-widget', perfect: 'today' });
+  expect(checkinRepo.getById('from-widget')).toMatchObject({ source: 'widget', checkedAt: at, date: today });
+  expect(checkinService.checkIn('one', today, 1, { id: 'next-widget', at: at + 500 })).toEqual({
+    ok: false,
+    reason: 'dailyFull',
+  });
+  expect(getDayView(today).overview.completed).toBe(2);
 });

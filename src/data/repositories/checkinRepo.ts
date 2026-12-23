@@ -12,9 +12,14 @@ import { metaRepo, PENDING_CHECKINS } from './metaRepo';
 
 export const checkinRepo = {
   /** 写入一条打卡记录；date 为归属日期，checked_at 为此刻（补卡时两者不同，见需求 5.5） */
-  insert(projectId: string, date: LocalDate, source: CheckinRow['source'] = 'app', value = 1): string {
-    const id = newId();
-    const now = clock.now();
+  insert(
+    projectId: string,
+    date: LocalDate,
+    source: CheckinRow['source'] = 'app',
+    value = 1,
+    id = newId(),
+    now = clock.now(),
+  ): string {
     const database = getDatabase();
     database.withTransactionSync(() => {
       database.runSync(

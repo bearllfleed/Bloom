@@ -1,4 +1,11 @@
-/**
- * 小组件：写快照、读队列、通知刷新（第 4 期实现）。
- */
-export {};
+import { requireOptionalNativeModule } from 'expo';
+
+export type WidgetTap = { id: string; projectId: string; date: string; value: number; at: number };
+export interface WidgetBridge {
+  dataset(): string;
+  pending(): string;
+  // Compare the queue while holding the native lock. A racing tap triggers a retry.
+  publish(json: string, acknowledged: string[]): boolean;
+}
+
+export const widgetBridge = requireOptionalNativeModule<WidgetBridge>('BloomWidgets');

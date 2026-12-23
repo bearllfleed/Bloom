@@ -209,7 +209,12 @@ function rows(sql: string): Record<string, unknown>[] {
 }
 
 function isInternalMetaKey(key: unknown): boolean {
-  return key === WATER_DATASET_KEY || key === DAZI_DATASET_KEY || key === RESTORE_COMMIT_KEY;
+  return (
+    key === 'private_widget_dataset' ||
+    key === WATER_DATASET_KEY ||
+    key === DAZI_DATASET_KEY ||
+    key === RESTORE_COMMIT_KEY
+  );
 }
 
 function buildPayload(): Payload {

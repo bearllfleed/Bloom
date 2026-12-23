@@ -33,6 +33,7 @@ import { createStartupCommitGate } from '@/platform/startupCommit';
 import { backupErrorText, parseBackup, stageBackup } from '@/services/backupService';
 import { markChangelogSeen, pendingChangelog } from '@/services/changelogService';
 import { events } from '@/services/events';
+import { startWidgets, syncWidgets } from '@/services/widgetService';
 import { bootstrap, onBackground, onForeground, type BootResult } from '@/services/lifecycleService';
 import { achievementService } from '@/services/achievementService';
 import { overlay } from '@/stores/overlayQueue';
@@ -101,16 +102,19 @@ function BootFailure({ result }: { result: Extract<BootResult, { ok: false }> })
 
 /** 前后台切换与零点翻日 */
 function useLifecycle() {
+  useEffect(startWidgets, []);
   useEffect(() => (isDaziEnabled() ? startNestNotifications() : undefined), []);
   useEffect(() => (isDaziEnabled() ? startRecoverySync() : undefined), []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        syncWidgets();
         focusService.refresh();
         void healthWaterService.refresh();
         onForeground();
         useTodayStore.getState().syncWithClock();
       } else if (state === 'background') {
+        syncWidgets();
         releaseSounds();
         onBackground();
         flushPerfTrace(perfLog, { buildId: `${appVersion}(${appBuild})/${appVariant}` });
@@ -121,6 +125,7 @@ function useLifecycle() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(
         () => {
+          syncWidgets();
           onForeground();
           useTodayStore.getState().syncWithClock();
           scheduleMidnight();
@@ -203,8 +208,9 @@ function RootNavigator() {
   }, [hasNickname, onboarded]);
 
   useEffect(() => {
-    if (!hasNickname || !url || !decodeURIComponent(url).includes('.bloom')) return;
+    if (!hasNickname || !url || !/^(file|content):/i.test(url)) return;
     try {
+      if (!decodeURIComponent(url).includes('.bloom')) return;
       const parsed = parseBackup(files.adopt(url));
       if (!parsed.ok) {
         overlay.toast(backupErrorText(parsed.error));
@@ -229,6 +235,7 @@ function RootNavigator() {
         </Stack.Protected>
         <Stack.Protected guard={hasNickname}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="widget" options={{ animation: 'none' }} />
           <Stack.Screen name="projects" />
           <Stack.Screen name="me" />
           <Stack.Screen name="project/new" options={formScreenOptions} />
