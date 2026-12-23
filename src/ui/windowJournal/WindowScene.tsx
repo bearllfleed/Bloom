@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   },
   darkVeil: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(17, 42, 48, 0.28)',
+    backgroundColor: 'rgba(28, 28, 30, 0.28)',
   },
   perfectFlower: {
     position: 'absolute',

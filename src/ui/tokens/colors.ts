@@ -2,12 +2,12 @@
  * 语义颜色：每个变量都有浅色、深色两个取值。
  * 组件只能用这里的语义名，不能直接写色值。
  */
-import { focusPalette, ink, night, paper, persimmon, semantic } from './palette';
+import { focusPalette, ink, night, paper, persimmon, sage, semantic } from './palette';
 
 export type ColorScheme = 'light' | 'dark';
 
 export interface SemanticColors {
-  /** 全局背景（暖纸 / 夜青） */
+  /** 全局背景（暖纸 / 暖炭灰） */
   background: string;
   /** 保留向后兼容的弱点色 */
   dot: string;
@@ -105,7 +105,7 @@ const light = {
 };
 
 const dark = {
-  dot: 'rgba(255,242,213,0.04)',
+  dot: 'rgba(233,231,227,0.04)',
   text: night.text,
   textSecondary: night.textSecondary,
   textMuted: night.textMuted,
@@ -121,17 +121,17 @@ const dark = {
   focusGold: focusPalette.gold,
   focusOnGold: focusPalette.onGold,
   focusHairline: focusPalette.hairline,
-  toast: '#213B40',
-  onToast: '#FFF2D5',
-  toastAction: '#F6CF87',
-  scrim: 'rgba(8,18,20,0.68)',
+  toast: night.journal,
+  onToast: night.text,
+  toastAction: sage.dark,
+  scrim: 'rgba(9,9,10,0.68)',
   success: '#8ED09E',
   successText: '#AEE4BA',
   warning: '#F0BC68',
   warningText: '#F8D495',
   danger: '#EB7D7A',
   dangerText: '#F8ABA8',
-  missedDot: '#3C5459',
+  missedDot: '#49494D',
 };
 
 export const colorSchemes = { light, dark };

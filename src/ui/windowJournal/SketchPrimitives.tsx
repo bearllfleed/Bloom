@@ -101,27 +101,27 @@ function sketchCirclePath(cx: number, cy: number, r: number, seed = 0, amp = 0.5
 
 /** 克制暖纸水彩手账色板（严守 纸白 / 暖沙 / 苔绿 / 橙花） */
 export function useSketchPalette() {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const dark = scheme === 'dark';
   return {
     dark,
     /** 柔和 HB 暖棕铅笔细线（不再抢戏） */
-    ink: dark ? 'rgba(244, 228, 198, 0.24)' : 'rgba(116, 98, 78, 0.32)',
+    ink: dark ? 'rgba(233, 231, 227, 0.24)' : 'rgba(116, 98, 78, 0.32)',
     /** 略深一点的焦点头卡/相框线 */
-    inkMid: dark ? 'rgba(244, 228, 198, 0.38)' : 'rgba(104, 86, 68, 0.48)',
+    inkMid: dark ? 'rgba(233, 231, 227, 0.38)' : 'rgba(104, 86, 68, 0.48)',
     /** 任务日圆章的轻柔收边线 */
-    inkButton: dark ? 'rgba(255, 240, 212, 0.34)' : 'rgba(62, 50, 38, 0.42)',
+    inkButton: dark ? 'rgba(233, 231, 227, 0.34)' : 'rgba(62, 50, 38, 0.42)',
     /** 极浅铅笔虚线与箭头 */
-    inkSoft: dark ? 'rgba(244, 228, 198, 0.22)' : 'rgba(128, 108, 86, 0.24)',
+    inkSoft: dark ? 'rgba(233, 231, 227, 0.22)' : 'rgba(128, 108, 86, 0.24)',
     /** 标题波浪线柔和暖沙色 */
-    waveSoft: dark ? 'rgba(244, 228, 198, 0.30)' : 'rgba(154, 136, 112, 0.46)',
+    waveSoft: dark ? 'rgba(233, 231, 227, 0.30)' : 'rgba(154, 136, 112, 0.46)',
     /** 极淡暖纸投影（仅用于拍立得） */
     paperShadow: dark ? 'rgba(0, 0, 0, 0.22)' : 'rgba(120, 100, 74, 0.07)',
-    cardFill: dark ? '#1E353A' : '#FFFBF2',
-    inputFill: dark ? '#1A3035' : '#F8F2E4',
-    trackFill: dark ? '#162A2F' : '#EFE7D7',
-    tabActiveFill: dark ? '#29454B' : '#FFFBF2',
-    tabActiveBorder: dark ? 'rgba(244, 228, 198, 0.16)' : 'rgba(140, 118, 92, 0.16)',
+    cardFill: dark ? colors.card : '#FFFBF2',
+    inputFill: dark ? colors.journalBg : '#F8F2E4',
+    trackFill: dark ? colors.background : '#EFE7D7',
+    tabActiveFill: dark ? colors.weak : '#FFFBF2',
+    tabActiveBorder: dark ? 'rgba(233, 231, 227, 0.16)' : 'rgba(140, 118, 92, 0.16)',
     sageWash: dark ? 'rgba(136, 178, 132, 0.18)' : '#E8EFE0',
     /** 半透明手撕和纸胶带（无深色外描边） */
     tape: dark ? 'rgba(232, 198, 144, 0.36)' : 'rgba(224, 198, 158, 0.62)',

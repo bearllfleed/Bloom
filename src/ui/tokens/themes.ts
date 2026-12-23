@@ -1,5 +1,5 @@
 /**
- * 窗边日记深浅主题：仅保留经过手工调校的「暖纸日间」与「深青夜窗」两套语义配色，
+ * 窗边日记深浅主题：仅保留经过手工调校的「暖纸日间」与「暖炭灰」两套语义配色，
  * 保证全站按钮、插画、图表与悬浮玻璃层始终视觉统一。
  */
 import { colorSchemes, type ColorScheme, type SemanticColors } from './colors';
@@ -9,7 +9,7 @@ import { ink, night, paper, sage } from './palette';
 export type ThemeColor = string;
 
 const LIGHT_HEAT = ['#E7EDDC', '#C2D1B8', '#98B28E', '#6D8E66', sage[500]] as const;
-const DARK_HEAT = ['#244046', '#566457', '#8B8968', '#C0AC77', sage.dark] as const;
+const DARK_HEAT = [night.weak, '#4B564B', '#657860', '#859B7B', sage.dark] as const;
 
 export function themeFor(scheme: ColorScheme) {
   const dark = scheme === 'dark';
@@ -19,14 +19,14 @@ export function themeFor(scheme: ColorScheme) {
   const card = dark ? night.card : paper.card;
   const weak = dark ? night.weak : paper.mist;
   const hairline = dark ? night.hairline : ink[200];
-  const shadow = dark ? '#081315' : '#42331C';
+  const shadow = dark ? '#09090A' : '#42331C';
 
   const accent = dark ? sage.dark : sage[500];
   const primaryEdge = dark ? sage.darkDeep : sage[600];
-  const onPrimary = dark ? '#241E18' : '#FFFAF0';
-  const link = dark ? '#F8D89B' : sage[600];
-  const accentSoft = dark ? '#2C494E' : paper.mist;
-  const accentSofter = dark ? '#284448' : sage[50];
+  const onPrimary = dark ? '#1C211B' : '#FFFAF0';
+  const link = dark ? sage.dark : sage[600];
+  const accentSoft = dark ? '#343C33' : paper.mist;
+  const accentSofter = dark ? '#2B302B' : sage[50];
 
   const colors: SemanticColors = {
     ...base,
@@ -41,10 +41,10 @@ export function themeFor(scheme: ColorScheme) {
     link,
     accentSoft,
     accentSofter,
-    chartBar: dark ? '#79A089' : '#64805C',
-    focusRing: dark ? '#C6B07B' : '#687E66',
-    hiddenBadge: dark ? '#264147' : '#DDD5C5',
-    hiddenBadgeInk: dark ? '#D9D3C4' : '#5F5446',
+    chartBar: dark ? '#8CA980' : '#64805C',
+    focusRing: dark ? '#ABC5A0' : '#687E66',
+    hiddenBadge: dark ? night.weak : '#DDD5C5',
+    hiddenBadgeInk: dark ? night.text : '#5F5446',
     cardEdge: hairline,
     hairline,
     secondaryEdge: hairline,

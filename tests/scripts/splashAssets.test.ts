@@ -124,7 +124,7 @@ describe('splash 视觉资源', () => {
       backgroundColor: '#FFFAF0',
       dark: {
         image: './assets/images/splash-icon-dark.png',
-        backgroundColor: '#15282B',
+        backgroundColor: '#1C1C1E',
       },
     });
   });

@@ -94,7 +94,7 @@ export function CollapsibleGlassHeader({ title, scrollY, sidePadding, right, bot
   }));
 
   const useFrost = Platform?.OS === 'ios' && !reduceTransparency;
-  const tintOverlay = scheme === 'dark' ? 'rgba(21, 40, 43, 0.72)' : 'rgba(255, 250, 240, 0.78)';
+  const tintOverlay = scheme === 'dark' ? 'rgba(28, 28, 30, 0.72)' : 'rgba(255, 250, 240, 0.78)';
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>

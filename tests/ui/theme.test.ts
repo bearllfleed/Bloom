@@ -25,11 +25,21 @@ test.each(['light', 'dark'] as const)('%s 下保持单一窗边日记配色且�
   expect(contrast(colors.background, colors.text)).toBeGreaterThanOrEqual(7);
 });
 
-test('浅色保持暖纸松绿、深色保持深青夜窗与台灯暖金', () => {
+test('浅色保持暖纸松绿、深色保持暖炭灰与鼠尾草绿', () => {
   const light = themeFor('light');
   const dark = themeFor('dark');
   expect(light.colors.background).toBe('#FFFAF0');
   expect(light.colors.primary).toBe('#405B3F');
-  expect(dark.colors.background).toBe('#15282B');
-  expect(dark.colors.primary).toBe('#F6CF87');
+  expect(dark.colors.background).toBe('#1C1C1E');
+  expect(dark.colors.primary).toBe('#A5BC98');
+  expect(dark.colors.card).toBe('#28282B');
+  expect(dark.colors.text).toBe('#E9E7E3');
+  expect(dark.colors.textSecondary).toBe('#A5A39F');
+  expect(dark.colors.emphasis).toBe('#E6A477');
+  expect(dark.colors.focusBg).toBe('#112A30');
+  expect(dark.colors.focusGold).toBe('#F6CF87');
+  for (const surface of [dark.colors.background, dark.colors.card, dark.colors.sunken]) {
+    expect(contrast(surface, dark.colors.textSecondary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(surface, dark.colors.primary)).toBeGreaterThanOrEqual(4.5);
+  }
 });

@@ -19,7 +19,7 @@ export const paper = {
   mist: '#E7EDDC',
 } as const;
 
-/** 主强调色：窗边深叶绿（日间） / 台灯暖黄（夜间） */
+/** 主强调色：窗边深叶绿（日间） / 鼠尾草绿（夜间） */
 export const sage = {
   50: '#F2F5EC',
   100: '#E7EDDC',
@@ -28,20 +28,20 @@ export const sage = {
   500: '#405B3F',
   600: '#334B32',
   700: '#273A26',
-  dark: '#F6CF87',
-  darkDeep: '#D9AE62',
+  dark: '#A5BC98',
+  darkDeep: '#849E79',
 } as const;
 
 /** 窗边强调色：柿红花瓣与杏桃胶囊 */
 export const persimmon = {
   light: '#AC471C',
-  dark: '#FFBC87',
+  dark: '#E6A477',
   petalLight: '#D96127',
-  petalDark: '#FF9257',
+  petalDark: '#EA925F',
   pillLight: '#FBE8D6',
-  pillDark: 'rgba(255, 188, 135, 0.18)',
+  pillDark: 'rgba(230, 164, 119, 0.15)',
   dotLight: '#DF803C',
-  dotDark: '#FFBC87',
+  dotDark: '#E6A477',
 } as const;
 
 /** 保留点缀色给徽章与部分统计图表 */
@@ -59,18 +59,18 @@ export const semantic = {
   danger: { graphic: '#B83630', text: '#9E2B25' },
 } as const;
 
-/** 深色模式原始色（深青夜窗） */
+/** 深色模式原始色（暖炭灰） */
 export const night = {
-  base: '#15282B',
-  card: '#1D3539',
-  sunken: '#244046',
-  journal: '#213B40',
-  text: '#FFF2D5',
-  textSecondary: '#C6CAB6',
-  textMuted: '#99A59B',
-  hairline: '#395056',
-  weak: '#244046',
-  edge: '#395056',
+  base: '#1C1C1E',
+  card: '#28282B',
+  sunken: '#353538',
+  journal: '#2D2C2E',
+  text: '#E9E7E3',
+  textSecondary: '#A5A39F',
+  textMuted: '#9D9B98',
+  hairline: '#404043',
+  weak: '#353538',
+  edge: '#404043',
 } as const;
 
 /** 专注夜窗专属色 */

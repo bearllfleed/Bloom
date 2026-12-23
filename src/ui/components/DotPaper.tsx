@@ -1,5 +1,5 @@
 /**
- * 页面背景容器：统一消费窗边纸色（日间 #FFFAF0 / 夜间 #15282B）。
+ * 页面背景容器：统一消费窗边纸色（日间 #FFFAF0 / 夜间 #1C1C1E）。
  */
 import { StyleSheet, View, type ViewProps } from 'react-native';
 

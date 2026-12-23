@@ -16,7 +16,7 @@ const suffix = variant === 'production' ? '' : `.${variant === 'development' ? '
 const displayName = variant === 'production' ? '日芽' : variant === 'preview' ? '日芽 内测' : '日芽 开发';
 
 const PAPER = '#FFFAF0';
-const NIGHT = '#15282B';
+const NIGHT = '#1C1C1E';
 const ACCENT = '#405B3F';
 const enableRemoteNotifications = process.env.BLOOM_LOCAL_IOS_PERSONAL_TEAM !== '1';
 const enableHealthKit = process.env.BLOOM_ENABLE_HEALTHKIT === '1' && enableRemoteNotifications;

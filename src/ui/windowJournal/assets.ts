@@ -1,6 +1,8 @@
 /** 窗景、宠物肖像、心情、手绘物件与图鉴的静态资源。 */
 import type { ImageSourcePropType } from 'react-native';
 
+import { night } from '../tokens/palette';
+
 export const WINDOW_SCENES = {
   today: require('../../../assets/window-journal/scene-today.webp') as ImageSourcePropType,
   dog: require('../../../assets/window-journal/scene-dog.webp') as ImageSourcePropType,
@@ -27,24 +29,24 @@ export interface SceneCoverTheme {
 
 /**
  * 各窗景插画的顶部取色与文字深浅适配表（方案 6）：
- * 取样自每幅水粉窗景上沿真实色温，用于通顶融边与滚动收敛回暖纸/深青。
+ * 取样自每幅水粉窗景上沿真实色温，用于通顶融边与滚动收敛回暖纸/暖炭灰。
  */
 export const WINDOW_SCENE_THEMES: Record<WindowSceneKind, SceneCoverTheme> = {
   today: {
     light: { topTint: '#F4E4C6', ink: '#3A5438', subInk: '#5E4B39' },
-    dark: { topTint: '#23393D', ink: '#FFF2D5', subInk: '#C6CAB6' },
+    dark: { topTint: night.base, ink: night.text, subInk: night.textSecondary },
   },
   nest: {
     light: { topTint: '#E2E4C6', ink: '#2F432E', subInk: '#5B624B' },
-    dark: { topTint: '#1D3438', ink: '#FFF2D5', subInk: '#C6CAB6' },
+    dark: { topTint: night.base, ink: night.text, subInk: night.textSecondary },
   },
   dog: {
     light: { topTint: '#E2E4C6', ink: '#2F432E', subInk: '#5B624B' },
-    dark: { topTint: '#1D3438', ink: '#FFF2D5', subInk: '#C6CAB6' },
+    dark: { topTint: night.base, ink: night.text, subInk: night.textSecondary },
   },
   memory: {
     light: { topTint: '#E8DFC0', ink: '#352D26', subInk: '#665845' },
-    dark: { topTint: '#1E3338', ink: '#FFF2D5', subInk: '#C6CAB6' },
+    dark: { topTint: night.base, ink: night.text, subInk: night.textSecondary },
   },
   focus: {
     light: { topTint: '#112A30', ink: '#FFF2D5', subInk: '#C6CAB6' },
