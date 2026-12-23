@@ -3,14 +3,14 @@
  * 进行中 / 已暂停 / 已毕业三组，支持管理模式拖拽排序与上移/下移。
  */
 import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
-import { ProjectListCard } from '@/features/projects/ProjectListCard';
+import { closeActiveProjectSwipe, ProjectListCard } from '@/features/projects/ProjectListCard';
 import { SortList } from '@/features/projects/SortList';
 import { projectService } from '@/services/projectService';
 import { clock } from '@/platform/clock';
@@ -54,9 +54,12 @@ export default function ProjectsScreen() {
   );
 
   const handleGroupChange = useCallback((next: Group) => {
+    closeActiveProjectSwipe(true);
     setGroup(next);
     setSorting(false);
   }, []);
+
+  useEffect(() => () => closeActiveProjectSwipe(true), []);
 
   const renderItem = useCallback(
     ({ item }: { item: ProjectSummary }) => <ProjectListCard summary={item} day={items.get(item.project.id)} />,
@@ -88,7 +91,10 @@ export default function ProjectsScreen() {
             {canSort || sorting ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setSorting((s) => !s)}
+                onPress={() => {
+                  closeActiveProjectSwipe(true);
+                  setSorting((s) => !s);
+                }}
                 hitSlop={8}
                 style={[styles.sortButton, { backgroundColor: sorting ? colors.accentSoft : 'transparent' }]}
               >
@@ -133,7 +139,6 @@ export default function ProjectsScreen() {
             initialNumToRender={6}
             maxToRenderPerBatch={6}
             windowSize={5}
-            removeClippedSubviews
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.giant }]}
           />

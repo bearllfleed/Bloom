@@ -262,7 +262,7 @@ test('心情编辑页：纸面工具栏打开照片面板，关闭后唤起相�
   expect(useOverlayStore.getState().sheets).toHaveLength(0);
 });
 
-test('关联项目优先显示打过卡的项目，多选时位置稳定，完整列表可搜索，重新打开优先展示已选', async () => {
+test('关联项目全程使用环形选择：优先显示已打卡，超过 6 项分页切换，多选位置稳定，重开优先展示已选', async () => {
   const button = (name: string) =>
     root.container.queryAll((n) => n.type === 'Pressable' && n.props.accessibilityLabel === name)[0];
   const press = async (name: string) => act(async () => button(name).props.onPress());
@@ -270,20 +270,19 @@ test('关联项目优先显示打过卡的项目，多选时位置稳定，完�
     root.container.queryAll((n) => n.props.accessibilityRole === 'checkbox').map((n) => n.props.accessibilityLabel);
   await act(async () => root.render(<MoodEditor date="2026-12-19" saved={null} />));
   await press('关联项目');
+  expect(root.container.queryAll((n) => n.type === 'FlatList')).toHaveLength(0);
+  expect(root.container.queryAll((n) => n.props.accessibilityLabel === '搜索项目')).toHaveLength(0);
   const first = ['练琴', '喝水', '阅读', '冥想', '运动'];
   expect(names()).toEqual(first);
   await press('阅读');
   await press('冥想');
   expect(names()).toEqual(first);
   expect(button('阅读').props.accessibilityState.checked).toBe(true);
-  await press('全部项目');
-  await act(async () =>
-    root.container.queryAll((n) => n.props.accessibilityLabel === '搜索项目')[0].props.onChangeText(' 日记 '),
-  );
-  const list = root.container.queryAll((n) => n.type === 'FlatList')[0];
-  expect(list.props.data.map((item: { label: string }) => item.label)).toEqual(['写日记']);
-  await act(async () => list.props.renderItem({ item: list.props.data[0] }).props.onPress());
-  await press('返回环形选择');
+  await press('换一组，第 1 / 2 页');
+  expect(root.container.queryAll((n) => n.type === 'FlatList')).toHaveLength(0);
+  expect(names()).toEqual(['散步', '早睡', '写日记']);
+  await press('写日记');
+  await press('换一组，第 2 / 2 页');
   expect(names()).toEqual(first);
   await press('关闭项目选择');
   await press('关联项目，已选 3 项');

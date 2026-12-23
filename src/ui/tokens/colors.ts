@@ -65,6 +65,8 @@ export interface SemanticColors {
   warning: string;
   warningText: string;
   danger: string;
+  /** 删除按钮实底正红（深浅色均保持红色，避免深色下偏粉） */
+  dangerSolid: string;
   dangerText: string;
   /** 小圆点（有计划但没完成的过去日期） */
   missedDot: string;
@@ -100,6 +102,7 @@ const light = {
   warning: semantic.warning.graphic,
   warningText: semantic.warning.text,
   danger: semantic.danger.graphic,
+  dangerSolid: semantic.danger.graphic,
   dangerText: semantic.danger.text,
   missedDot: '#D6CCB8',
 };
@@ -130,6 +133,7 @@ const dark = {
   warning: '#F0BC68',
   warningText: '#F8D495',
   danger: '#EB7D7A',
+  dangerSolid: '#C53A34',
   dangerText: '#F8ABA8',
   missedDot: '#49494D',
 };
