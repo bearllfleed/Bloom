@@ -10,9 +10,10 @@ import {
   openSync,
   readFileSync,
   realpathSync,
+  writeFileSync,
   writeSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertLoopbackHost, startAccountServer } from './accountHttp';
@@ -256,11 +257,46 @@ function resolveSecret(args: string[], dbPath: string): { secret: string; source
   return { secret: randomBytes(32).toString('hex'), source: 'ephemeral' };
 }
 
+/** 仅供 dev 子命令使用，密钥和数据库始终成对存放在项目之外。 */
+export function localDevStore(dir: string) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const folder = lstatSync(dir);
+  if (!folder.isDirectory() || (folder.mode & 0o077) !== 0) {
+    throw new Error('开发数据目录必须是当前用户的私有目录（0700）');
+  }
+  const dbPath = join(dir, 'account.sqlite');
+  const keyPath = join(dir, 'account.key');
+  if (!existsSync(keyPath)) {
+    if (existsSync(dbPath)) throw new Error('开发库已存在但密钥缺失，请恢复原 account.key');
+    writeFileSync(keyPath, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
+  }
+  const key = lstatSync(keyPath);
+  if (!key.isFile() || (key.mode & 0o077) !== 0) throw new Error('开发密钥必须是私有文件（0600）');
+  const secret = readFileSync(keyPath, 'utf8').trim();
+  if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error('开发密钥文件损坏，请恢复原 account.key');
+  return { dbPath, secret, source: 'local' as const };
+}
+
+async function runDev() {
+  if ((process.env.EXPO_PUBLIC_APP_VARIANT ?? 'development') !== 'development') {
+    throw new Error('dazi:dev 仅用于 development 环境');
+  }
+  const url = new URL(process.env.EXPO_PUBLIC_BLOOM_ACCOUNT_URL || 'http://127.0.0.1:8788');
+  if (url.protocol !== 'http:') throw new Error('本机开发服务需要 HTTP 地址');
+  const host = url.hostname === '[::1]' ? '::1' : url.hostname;
+  const allowLan = process.env.EXPO_PUBLIC_BLOOM_ALLOW_LAN_HTTP === '1';
+  assertLoopbackHost(host, allowLan);
+  const args = ['--host', host, '--port', url.port || '80', '--allow-test-mailbox'];
+  if (allowLan) args.push('--allow-lan');
+  await runServe(args, localDevStore(join(homedir(), '.local', 'share', 'bloom', 'dazi-dev')));
+}
+
 export function formatCliHelp(): string {
   return [
     'Bloom M2 独立账号与项目接续服务 CLI（仅限本机开发与联调，严禁公网部署）',
     '',
     '用法:',
+    '  npm run dazi:dev  # 独立开发库，自动保存密钥，开启本地测试邮箱',
     '  BLOOM_ACCOUNT_SECRET=<stable-secret> npx tsx server/dazi/accountCli.ts serve [--db <path>] [--host 127.0.0.1] [--port 8788] [--allow-test-mailbox | --test-mailbox <tempPath>]',
     '  BLOOM_ACCOUNT_SECRET=<stable-secret> npx tsx server/dazi/accountCli.ts seed-fixture [--db <path>] [--alice-email <email>] [--bob-email <email>] [--alice-tier free|pro]',
     '',
@@ -273,8 +309,8 @@ export function formatCliHelp(): string {
   ].join('\n');
 }
 
-async function runServe(args: string[]): Promise<void> {
-  const dbPath = readArgValue(args, '--db') ?? defaultAccountDbPath();
+async function runServe(args: string[], store?: ReturnType<typeof localDevStore>): Promise<void> {
+  const dbPath = store?.dbPath ?? readArgValue(args, '--db') ?? defaultAccountDbPath();
   const host = readArgValue(args, '--host') ?? '127.0.0.1';
   const allowLan = args.includes('--allow-lan');
   const portRaw = readArgValue(args, '--port') ?? '8788';
@@ -292,7 +328,7 @@ async function runServe(args: string[]): Promise<void> {
     ...(mailboxArg !== undefined ? { filePath: mailboxArg } : {}),
   });
 
-  const { secret, source } = resolveSecret(args, dbPath);
+  const { secret, source } = store ?? resolveSecret(args, dbPath);
 
   const running = await startAccountServer({
     dbPath,
@@ -310,11 +346,13 @@ async function runServe(args: string[]): Promise<void> {
   console.log(`[account-dev] 独立数据库: ${dbPath}`);
   console.log(
     `[account-dev] 签名密钥来源: ${
-      source === 'env'
-        ? '环境变量 BLOOM_ACCOUNT_SECRET'
-        : source === 'arg'
-          ? '--secret 参数'
-          : '进程临时密钥（仅内存库）'
+      source === 'local'
+        ? '本机开发目录 account.key'
+        : source === 'env'
+          ? '环境变量 BLOOM_ACCOUNT_SECRET'
+          : source === 'arg'
+            ? '--secret 参数'
+            : '进程临时密钥（仅内存库）'
     }`,
   );
   if (mailbox.enabled && mailbox.filePath) {
@@ -418,6 +456,10 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   const [subcommand, ...rest] = argv;
   if (!subcommand || subcommand === '--help' || subcommand === '-h') {
     console.log(formatCliHelp());
+    return;
+  }
+  if (subcommand === 'dev') {
+    await runDev();
     return;
   }
   if (subcommand === 'serve') {

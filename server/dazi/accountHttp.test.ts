@@ -11,7 +11,7 @@ import {
   type RecoveryResponse,
   type RecoverySuccessEnvelope,
 } from '../../src/domain/dazi/recoveryContract';
-import { assertRestrictedTempFilePath, createTestLocalMailboxAdapter } from './accountCli';
+import { assertRestrictedTempFilePath, createTestLocalMailboxAdapter, localDevStore } from './accountCli';
 import { assertLoopbackHost, startAccountServer } from './accountHttp';
 import { seedSyntheticJiaYiFixture } from './accountOverviewFixtures';
 import { AccountService } from './accountService';
@@ -101,6 +101,29 @@ function snapshotDbCounts(db: DatabaseSync): Record<string, number> {
   }
   return counts;
 }
+
+describe('本机开发库', () => {
+  it('首次生成私有密钥，重启复用，已有库丢失密钥时拒绝重建', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'bloom-dev-store-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const dir = join(root, 'dev');
+    const key = join(dir, 'account.key');
+    const first = localDevStore(dir);
+    assert.equal(statSync(dir).mode & 0o777, 0o700);
+    assert.equal(statSync(key).mode & 0o777, 0o600);
+    assert.equal(first.secret.length, 64);
+    writeFileSync(first.dbPath, '');
+    assert.ok(localDevStore(dir).secret === first.secret);
+    chmodSync(key, 0o644);
+    assert.throws(() => localDevStore(dir), /私有文件/);
+    chmodSync(key, 0o600);
+    writeFileSync(key, '');
+    assert.throws(() => localDevStore(dir), /损坏/);
+    unlinkSync(key);
+    assert.throws(() => localDevStore(dir), /密钥缺失/);
+    assert.throws(() => statSync(key), { code: 'ENOENT' });
+  });
+});
 
 describe('Bloom M2 服务端只读找回与账号 HTTP + SQLite 联调测试', () => {
   it('回环守卫、URL 格式、环境隔离（不挂 V2 路由/不认 V2 测试码）、请求限长与无敏感日志', async () => {

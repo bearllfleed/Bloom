@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "expo start",
+    "dazi:dev": "node --env-file-if-exists=.env.local --import tsx server/dazi/accountCli.ts dev",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "lint": "expo lint",
