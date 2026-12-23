@@ -966,6 +966,16 @@ describe('Bloom 搭子小窝 V2 (/v2/dazi) HTTP + SQLite 联调测试', () => {
         reaction: 'flower',
       });
       assert.equal(reactNonParticipant.status, 404);
+
+      // 直接给成员送花不占用项目，也不能绕过项目提醒规则。
+      const direct = { type: 'react', nestId, rowId: 'member-inbox', memberId: carolId } as const;
+      assert.equal((await postNest(srv.url, bob.token, { ...direct, reaction: 'remind' })).status, 400);
+      assert.equal((await postNest(srv.url, bob.token, { ...direct, reaction: 'flower' })).status, 200);
+      assert.equal((await postNest(srv.url, carol.token, { ...direct, reaction: 'highFive' })).status, 400);
+      const received = findNest((await postNest(srv.url, carol.token, { type: 'list' })).body, nestId);
+      assert.equal(received.rows.length, 2);
+      assert.ok(received.messages.some((m) => m.rowId === direct.rowId && m.from === bobId && m.reaction === 'flower'));
+      assert.equal((await postNest(srv.url, carol.token, { type: 'leave', nestId })).status, 200);
     } finally {
       await srv.close();
     }

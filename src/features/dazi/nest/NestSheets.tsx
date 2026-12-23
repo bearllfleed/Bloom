@@ -11,6 +11,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions
 import {
   encouragements,
   MAX_CUSTOM_MESSAGE_LEN,
+  MEMBER_INBOX,
   type Nest,
   type NestMessage,
   type NestRow,
@@ -307,7 +308,7 @@ function InboxSheetBody({
                   accessibilityLabel={`${fromAlias}${formatMessageBody(message, nest.petName)}`}
                   onPress={() => {
                     onSelectNest(nest.id, row?.id);
-                    if (!row) overlay.toast('这项分享已结束');
+                    if (!row && message.rowId !== MEMBER_INBOX) overlay.toast('这项分享已结束');
                     close();
                   }}
                   style={[styles.rowCard, { borderColor: colors.hairline }]}

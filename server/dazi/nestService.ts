@@ -19,6 +19,7 @@ import type {
   Snapshot,
   Visibility,
 } from '../../src/domain/dazi/nest';
+import { MEMBER_INBOX } from '../../src/domain/dazi/nest';
 import { beijingDate } from '../../src/domain/dazi/rules';
 import { hashDigest, randomId, randomInviteCode, randomToken, withTransaction } from './db';
 import { validateSharedProjectTemplate } from './nestValidate';
@@ -139,11 +140,17 @@ export function isQuietHoursBeijing(now: number): boolean {
   return hour >= 22 || hour < 8;
 }
 
+// 收件箱沿用消息表的外键、推送及已读机制。内部地址不符合公开项目 ID 格式，
+// 没有参与者，不会出现在项目列表中，也不能被加入。
+function inboxRowId(nestId: string) {
+  return '@inbox/' + nestId;
+}
+
 function removeMemberCleanup(db: DatabaseSync, nest: NestTableRow, target: NestMemberRow, now: number): void {
   db.prepare('DELETE FROM nest_participants WHERE nest_id = ? AND member_id = ?').run(nest.id, target.id);
   db.prepare(
-    'DELETE FROM nest_rows WHERE nest_id = ? AND id NOT IN (SELECT DISTINCT row_id FROM nest_participants WHERE nest_id = ?)',
-  ).run(nest.id, nest.id);
+    'DELETE FROM nest_rows WHERE nest_id = ? AND id != ? AND id NOT IN (SELECT DISTINCT row_id FROM nest_participants WHERE nest_id = ?)',
+  ).run(nest.id, inboxRowId(nest.id), nest.id);
   db.prepare('DELETE FROM nest_messages WHERE nest_id = ? AND (from_member_id = ? OR to_member_id = ?)').run(
     nest.id,
     target.id,
@@ -1141,14 +1148,15 @@ export class NestService {
     if (target.id === me.id) {
       return { ok: false, status: 400, error: '不能给自己发送互动' };
     }
-    const targetPart = this.getParticipantRow(nestId, rowId, target.id);
-    if (!targetPart) {
+    const today = beijingDate(now);
+    const memberOnly = rowId === MEMBER_INBOX;
+    const targetPart = memberOnly ? undefined : this.getParticipantRow(nestId, rowId, target.id);
+    if (!memberOnly && !targetPart) {
       return { ok: false, status: 404, error: '对方未参加该分享项目' };
     }
-
-    const today = beijingDate(now);
-    if (targetPart.sync_state === 'paused') return { ok: false, status: 409, error: '该项目暂未更新' };
+    if (targetPart?.sync_state === 'paused') return { ok: false, status: 409, error: '该项目暂未更新' };
     if (reaction === 'remind' || reaction === 'petRemind') {
+      if (!targetPart) return { ok: false, status: 400, error: '请选择要提醒的项目' };
       if (targetPart.progress_date === today && targetPart.progress_percent === 100) {
         return { ok: false, status: 409, error: '对方今天已完成该项目，无需再提醒' };
       }
@@ -1170,6 +1178,12 @@ export class NestService {
       }
     }
 
+    if (memberOnly) {
+      rowId = inboxRowId(nestId);
+      this.db
+        .prepare('INSERT OR IGNORE INTO nest_rows (id, nest_id, created_at) VALUES (?, ?, ?)')
+        .run(rowId, nestId, now);
+    }
     const msgId = randomId('nmsg', 10);
     this.db
       .prepare(
@@ -1327,7 +1341,7 @@ export class NestService {
       const messages: NestMessage[] = msgRows.map((m) => ({
         id: m.id,
         from: m.from_member_id,
-        rowId: m.row_id,
+        rowId: m.row_id === inboxRowId(nestRow.id) ? MEMBER_INBOX : m.row_id,
         reaction: m.reaction,
         ...(m.reaction === 'encourage' && m.phrase !== null ? { phrase: m.phrase } : {}),
         ...(m.text ? { text: m.text } : {}),

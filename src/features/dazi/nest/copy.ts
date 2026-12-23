@@ -3,6 +3,7 @@
  */
 import type { Nest, NestMessage, NestRow, Participant, Pet, ProjectKind, Reaction } from '@/domain/dazi/nest';
 import { encouragements } from '@/domain/dazi/nest';
+import { normalizeNickname } from '@/domain/nickname';
 import { stageInfoOf } from '@/domain/dazi/growth';
 
 import { inviteShareUrl, normalizeInviteCode } from './inviteLinks';
@@ -123,8 +124,8 @@ export function memberAliasOf(nest: Pick<Nest, 'members'>, memberId: string): st
   const idx = nest.members.findIndex((m) => m.id === memberId);
   if (idx === -1) return '搭子';
   const member = nest.members[idx]!;
-  const label = (member.nickname || member.alias || '').trim();
-  return label || `成员 ${idx + 1}`;
+  const label = normalizeNickname(member.nickname) || normalizeNickname(member.alias);
+  return label || (nest.members.length <= 2 ? '搭子' : `搭子 ${idx + 1}`);
 }
 
 export function formatInviteShareMessage(nest: Pick<Nest, 'name' | 'petName'>, token: string): string {

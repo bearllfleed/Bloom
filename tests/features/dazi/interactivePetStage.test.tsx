@@ -256,6 +256,20 @@ describe('petStageConfig 情境与挂点逻辑', () => {
     expect(resolvePetToy('cat', { props: { right: 'ball' } }).id).toBe('ball');
   });
 
+  test('双人小窝的旧成员缺少昵称时显示搭子', () => {
+    const nest = makeNest();
+    const members = nest.members.map((m) => ({ ...m, nickname: '　', alias: '' }));
+    const context = summarizeNestPetContext(
+      { ...nest, members },
+      {
+        hour: 15,
+        todayStr: '2026-12-19',
+        hasUnreadMessages: false,
+      },
+    );
+    expect(context.partnerDoneAlias).toBe('搭子');
+  });
+
   test('情境状态正确响应碰爪日、未读消息、搭子先达标与深夜打盹', () => {
     const nest = makeNest();
     const partnerDoneCtx = summarizeNestPetContext(nest, {

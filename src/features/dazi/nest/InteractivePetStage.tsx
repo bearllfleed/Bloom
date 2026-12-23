@@ -34,6 +34,8 @@ import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { AppText } from '@/ui/components/AppText';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
+import { useAppActive, useScreenActiveEffect } from '@/ui/motion/screenActive';
+import { idleMotionAllowed } from '@/ui/motion/idleState';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { SPOT_OBJECTS, sceneCoverThemeOf, type PetSpritePose } from '@/ui/windowJournal/assets';
 import { JournalIcon } from '@/ui/windowJournal/NavIcons';
@@ -181,16 +183,21 @@ const FloatingParticle = memo(function FloatingParticle({
 
 /** 深夜打盹时轻缓浮升的 zZz */
 const SnoozeMark = memo(function SnoozeMark({ reduced, color }: { reduced: boolean; color: string }) {
+  const appActive = useAppActive();
   const drift = useSharedValue(0);
 
-  useEffect(() => {
-    if (reduced) {
-      drift.value = 0;
-      return;
-    }
-    drift.value = withRepeat(withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }), -1, false);
-    return () => cancelAnimation(drift);
-  }, [drift, reduced]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!idleMotionAllowed(reduced, appActive, screenActive)) {
+        cancelAnimation(drift);
+        drift.value = 0;
+        return;
+      }
+      drift.value = withRepeat(withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }), -1, false);
+      return () => cancelAnimation(drift);
+    },
+    [appActive, drift, reduced],
+  );
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: reduced ? 0.72 : Math.sin(drift.value * Math.PI) * 0.85,
@@ -210,7 +217,7 @@ const SnoozeMark = memo(function SnoozeMark({ reduced, color }: { reduced: boole
   );
 });
 
-export function InteractivePetStage({
+export const InteractivePetStage = memo(function InteractivePetStage({
   pet,
   petName,
   situation,
@@ -230,6 +237,7 @@ export function InteractivePetStage({
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { colors, scheme } = useTheme();
   const reduced = useMotionReduced();
+  const appActive = useAppActive();
   const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const featherGradId = `ips-top-${rawId}`;
 
@@ -363,58 +371,70 @@ export function InteractivePetStage({
   }, [displayPose, isLifted, petScaleX, petScaleY, reduced]);
 
   // Continuous living breathing animation
-  useEffect(() => {
-    if (reduced) {
-      breathSV.value = 0;
-      return;
-    }
-    const halfPeriod = displayPose === 'sleep' ? 2100 : 1650;
-    breathSV.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: halfPeriod, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: halfPeriod, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-    return () => cancelAnimation(breathSV);
-  }, [breathSV, displayPose, reduced]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!idleMotionAllowed(reduced, appActive, screenActive)) {
+        cancelAnimation(breathSV);
+        breathSV.value = 0;
+        return;
+      }
+      const halfPeriod = displayPose === 'sleep' ? 2100 : 1650;
+      breathSV.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: halfPeriod, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: halfPeriod, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+      return () => cancelAnimation(breathSV);
+    },
+    [appActive, breathSV, displayPose, reduced],
+  );
 
   // Subtle periodic micro-perk when awake & idle so the pet feels quietly alive
-  useEffect(() => {
-    if (reduced || displayPose === 'sleep' || isLifted) {
-      idleSwaySV.value = withTiming(0, { duration: 180 });
-      return;
-    }
-    const timer = setInterval(() => {
-      idleSwaySV.value = withSequence(
-        withTiming(pet === 'dog' ? 3.2 : 2.1, { duration: 220, easing: Easing.out(Easing.quad) }),
-        withTiming(pet === 'dog' ? -2.4 : -1.5, { duration: 240, easing: Easing.inOut(Easing.quad) }),
-        withTiming(0, { duration: 280, easing: Easing.out(Easing.quad) }),
-      );
-    }, 7800);
-    return () => clearInterval(timer);
-  }, [displayPose, idleSwaySV, isLifted, pet, reduced]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!idleMotionAllowed(reduced, appActive, screenActive) || displayPose === 'sleep' || isLifted) {
+        cancelAnimation(idleSwaySV);
+        idleSwaySV.value = withTiming(0, { duration: 180 });
+        return;
+      }
+      const timer = setInterval(() => {
+        idleSwaySV.value = withSequence(
+          withTiming(pet === 'dog' ? 3.2 : 2.1, { duration: 220, easing: Easing.out(Easing.quad) }),
+          withTiming(pet === 'dog' ? -2.4 : -1.5, { duration: 240, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0, { duration: 280, easing: Easing.out(Easing.quad) }),
+        );
+      }, 7800);
+      return () => clearInterval(timer);
+    },
+    [appActive, displayPose, idleSwaySV, isLifted, pet, reduced],
+  );
 
   // Unread letter gentle jiggle
-  useEffect(() => {
-    if (!hasUnreadMessages || reduced) {
-      mailWiggleSV.value = 0;
-      return;
-    }
-    const playWiggle = () => {
-      mailWiggleSV.value = withSequence(
-        withTiming(-5, { duration: 90 }),
-        withTiming(5, { duration: 110 }),
-        withTiming(-3.5, { duration: 100 }),
-        withTiming(2.5, { duration: 90 }),
-        withTiming(0, { duration: 110 }),
-      );
-    };
-    playWiggle();
-    const timer = setInterval(playWiggle, 4600);
-    return () => clearInterval(timer);
-  }, [hasUnreadMessages, mailWiggleSV, reduced]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!hasUnreadMessages || !idleMotionAllowed(reduced, appActive, screenActive)) {
+        cancelAnimation(mailWiggleSV);
+        mailWiggleSV.value = 0;
+        return;
+      }
+      const playWiggle = () => {
+        mailWiggleSV.value = withSequence(
+          withTiming(-5, { duration: 90 }),
+          withTiming(5, { duration: 110 }),
+          withTiming(-3.5, { duration: 100 }),
+          withTiming(2.5, { duration: 90 }),
+          withTiming(0, { duration: 110 }),
+        );
+      };
+      playWiggle();
+      const timer = setInterval(playWiggle, 4600);
+      return () => clearInterval(timer);
+    },
+    [appActive, hasUnreadMessages, mailWiggleSV, reduced],
+  );
 
   // Helpers: temporary pose, speech bubble, particles
   const showPoseTemporarily = useCallback((pose: PetSpritePose, durationMs = 1550) => {
@@ -724,133 +744,143 @@ export function InteractivePetStage({
   const maxPetLiftUp = expanded ? Math.round(expandedHeight * 0.36) : Math.round(compactHeight * 0.32);
 
   // 自主生活小脑：宠物清醒且空闲时自己溜达换位、轻拨玩具、主动挥爪或歪头看信封
-  useEffect(() => {
-    if (reduced || ambient.basePose === 'sleep' || isLifted || isRubbing) {
-      if (autoTimerRef.current) {
-        clearTimeout(autoTimerRef.current);
-        autoTimerRef.current = null;
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (
+        !idleMotionAllowed(reduced, appActive, screenActive) ||
+        ambient.basePose === 'sleep' ||
+        isLifted ||
+        isRubbing
+      ) {
+        if (autoTimerRef.current) {
+          clearTimeout(autoTimerRef.current);
+          autoTimerRef.current = null;
+        }
+        cancelAutonomousAction();
+        return;
       }
-      return;
-    }
 
-    let disposed = false;
+      let disposed = false;
 
-    const scheduleNext = () => {
-      if (disposed) return;
-      const delay = AUTONOMOUS_MIN_DELAY_MS + Math.round(Math.random() * AUTONOMOUS_JITTER_MS);
-      autoTimerRef.current = setTimeout(() => {
+      const scheduleNext = () => {
         if (disposed) return;
-        const sinceUser = clock.now() - lastUserInteractAtRef.current;
-        if (lockedRef.current || sinceUser < USER_IDLE_COOLDOWN_MS) {
-          scheduleNext();
-          return;
-        }
-
-        autoStepRef.current += 1;
-        const action = pickAutonomousPetAction({
-          step: autoStepRef.current,
-          currentX: petX.value,
-          maxOffsetX: maxPetOffsetX,
-          hasUnreadMessages,
-        });
-
-        if (action.kind === 'wander') {
-          const dx = action.targetX - petX.value;
-          if (Math.abs(dx) > 6) {
-            // 默认立绘朝左前方；向右挪窝时水平翻转面向行进方向
-            petFacingX.value = dx > 0 ? -1 : 1;
+        const delay = AUTONOMOUS_MIN_DELAY_MS + Math.round(Math.random() * AUTONOMOUS_JITTER_MS);
+        autoTimerRef.current = setTimeout(() => {
+          if (disposed) return;
+          const sinceUser = clock.now() - lastUserInteractAtRef.current;
+          if (lockedRef.current || sinceUser < USER_IDLE_COOLDOWN_MS) {
+            scheduleNext();
+            return;
           }
-          setOverridePose('play');
-          petX.value = withTiming(action.targetX, {
-            duration: action.durationMs,
-            easing: Easing.inOut(Easing.quad),
+
+          autoStepRef.current += 1;
+          const action = pickAutonomousPetAction({
+            step: autoStepRef.current,
+            currentX: petX.value,
+            maxOffsetX: maxPetOffsetX,
+            hasUnreadMessages,
           });
-          petY.value = withSequence(
-            withTiming(-10, { duration: 130, easing: Easing.out(Easing.quad) }),
-            withTiming(0, { duration: 130, easing: Easing.inOut(Easing.quad) }),
-            withTiming(-9, { duration: 130, easing: Easing.out(Easing.quad) }),
-            withTiming(0, { duration: 130, easing: Easing.inOut(Easing.quad) }),
-            withTiming(-7, { duration: 130, easing: Easing.out(Easing.quad) }),
-            withSpring(0, LANDING_SPRING),
-          );
-          petTilt.value = withSequence(
-            withTiming(-4, { duration: 190 }),
-            withTiming(4, { duration: 190 }),
-            withTiming(-3, { duration: 190 }),
-            withSpring(0, springs.gentle),
-          );
 
-          cancelAutonomousAction();
-          autoFinishTimerRef.current = setTimeout(() => {
-            autoFinishTimerRef.current = null;
-            if (disposed || lockedRef.current) return;
-            setOverridePose(null);
-            // 落定后若停在右侧靠近玩具，顺手轻拨一下毛线球/小网球
-            if (action.nudgeToy) {
-              toyX.value = withSequence(
-                withTiming(-16, { duration: 180, easing: Easing.out(Easing.quad) }),
-                withSpring(0, LANDING_SPRING),
-              );
-              toyY.value = withSequence(
-                withTiming(-12, { duration: 130, easing: Easing.out(Easing.quad) }),
-                withSpring(0, LANDING_SPRING),
-              );
-              toyRotate.value = withTiming(toyRotate.value - 135, {
-                duration: 420,
-                easing: Easing.out(Easing.quad),
-              });
+          if (action.kind === 'wander') {
+            const dx = action.targetX - petX.value;
+            if (Math.abs(dx) > 6) {
+              // 默认立绘朝左前方；向右挪窝时水平翻转面向行进方向
+              petFacingX.value = dx > 0 ? -1 : 1;
             }
-          }, action.durationMs + 40);
-        } else if (action.kind === 'greet') {
-          petFacingX.value = 1;
-          showPoseTemporarily(action.pose, action.durationMs);
-          petY.value = withSequence(
-            withTiming(-8, { duration: 140, easing: Easing.out(Easing.quad) }),
-            withSpring(0, LANDING_SPRING),
-          );
-        } else {
-          petGazeX.value = withSequence(
-            withTiming(action.leanX, { duration: 360, easing: Easing.out(Easing.quad) }),
-            withDelay(Math.max(300, action.durationMs - 720), withSpring(0, springs.gentle)),
-          );
-          petGazeTilt.value = withSequence(
-            withTiming(action.tiltDeg, { duration: 360, easing: Easing.out(Easing.quad) }),
-            withDelay(Math.max(300, action.durationMs - 720), withSpring(0, springs.gentle)),
-          );
+            setOverridePose('play');
+            petX.value = withTiming(action.targetX, {
+              duration: action.durationMs,
+              easing: Easing.inOut(Easing.quad),
+            });
+            petY.value = withSequence(
+              withTiming(-10, { duration: 130, easing: Easing.out(Easing.quad) }),
+              withTiming(0, { duration: 130, easing: Easing.inOut(Easing.quad) }),
+              withTiming(-9, { duration: 130, easing: Easing.out(Easing.quad) }),
+              withTiming(0, { duration: 130, easing: Easing.inOut(Easing.quad) }),
+              withTiming(-7, { duration: 130, easing: Easing.out(Easing.quad) }),
+              withSpring(0, LANDING_SPRING),
+            );
+            petTilt.value = withSequence(
+              withTiming(-4, { duration: 190 }),
+              withTiming(4, { duration: 190 }),
+              withTiming(-3, { duration: 190 }),
+              withSpring(0, springs.gentle),
+            );
+
+            cancelAutonomousAction();
+            autoFinishTimerRef.current = setTimeout(() => {
+              autoFinishTimerRef.current = null;
+              if (disposed || lockedRef.current) return;
+              setOverridePose(null);
+              // 落定后若停在右侧靠近玩具，顺手轻拨一下毛线球/小网球
+              if (action.nudgeToy) {
+                toyX.value = withSequence(
+                  withTiming(-16, { duration: 180, easing: Easing.out(Easing.quad) }),
+                  withSpring(0, LANDING_SPRING),
+                );
+                toyY.value = withSequence(
+                  withTiming(-12, { duration: 130, easing: Easing.out(Easing.quad) }),
+                  withSpring(0, LANDING_SPRING),
+                );
+                toyRotate.value = withTiming(toyRotate.value - 135, {
+                  duration: 420,
+                  easing: Easing.out(Easing.quad),
+                });
+              }
+            }, action.durationMs + 40);
+          } else if (action.kind === 'greet') {
+            petFacingX.value = 1;
+            showPoseTemporarily(action.pose, action.durationMs);
+            petY.value = withSequence(
+              withTiming(-8, { duration: 140, easing: Easing.out(Easing.quad) }),
+              withSpring(0, LANDING_SPRING),
+            );
+          } else {
+            petGazeX.value = withSequence(
+              withTiming(action.leanX, { duration: 360, easing: Easing.out(Easing.quad) }),
+              withDelay(Math.max(300, action.durationMs - 720), withSpring(0, springs.gentle)),
+            );
+            petGazeTilt.value = withSequence(
+              withTiming(action.tiltDeg, { duration: 360, easing: Easing.out(Easing.quad) }),
+              withDelay(Math.max(300, action.durationMs - 720), withSpring(0, springs.gentle)),
+            );
+          }
+
+          scheduleNext();
+        }, delay);
+      };
+
+      scheduleNext();
+      return () => {
+        disposed = true;
+        if (autoTimerRef.current) {
+          clearTimeout(autoTimerRef.current);
+          autoTimerRef.current = null;
         }
-
-        scheduleNext();
-      }, delay);
-    };
-
-    scheduleNext();
-    return () => {
-      disposed = true;
-      if (autoTimerRef.current) {
-        clearTimeout(autoTimerRef.current);
-        autoTimerRef.current = null;
-      }
-      cancelAutonomousAction();
-    };
-  }, [
-    ambient.basePose,
-    cancelAutonomousAction,
-    hasUnreadMessages,
-    isLifted,
-    isRubbing,
-    maxPetOffsetX,
-    petFacingX,
-    petGazeTilt,
-    petGazeX,
-    petTilt,
-    petX,
-    petY,
-    reduced,
-    showPoseTemporarily,
-    toyRotate,
-    toyX,
-    toyY,
-  ]);
+        cancelAutonomousAction();
+      };
+    },
+    [
+      ambient.basePose,
+      appActive,
+      cancelAutonomousAction,
+      hasUnreadMessages,
+      isLifted,
+      isRubbing,
+      maxPetOffsetX,
+      petFacingX,
+      petGazeTilt,
+      petGazeX,
+      petTilt,
+      petX,
+      petY,
+      reduced,
+      showPoseTemporarily,
+      toyRotate,
+      toyX,
+      toyY,
+    ],
+  );
 
   // Pet gestures composed with useCompetingGestures:
   // - Quick tap -> region tap (head/paw/belly + 3x combo)
@@ -1330,7 +1360,7 @@ export function InteractivePetStage({
 
             {/* 深夜打盹 zZz */}
             {ambient.showSnooze && displayPose === 'sleep' ? (
-              <SnoozeMark reduced={reduced} color={scheme === 'dark' ? '#FFF2D5' : '#4A4035'} />
+              <SnoozeMark reduced={reduced} color={scheme === 'dark' ? colors.text : '#4A4035'} />
             ) : null}
           </Animated.View>
         </GestureDetector>
@@ -1378,7 +1408,7 @@ export function InteractivePetStage({
           style={[
             styles.bubblePill,
             {
-              backgroundColor: scheme === 'dark' ? 'rgba(29, 53, 57, 0.94)' : 'rgba(255, 253, 247, 0.94)',
+              backgroundColor: scheme === 'dark' ? 'rgba(40, 40, 43, 0.94)' : 'rgba(255, 253, 247, 0.94)',
               borderColor: scheme === 'dark' ? 'rgba(244, 228, 198, 0.24)' : 'rgba(116, 98, 78, 0.26)',
             },
           ]}
@@ -1399,7 +1429,7 @@ export function InteractivePetStage({
         style={({ pressed }) => [
           styles.expandBtn,
           {
-            backgroundColor: scheme === 'dark' ? 'rgba(21, 40, 43, 0.78)' : 'rgba(255, 250, 240, 0.84)',
+            backgroundColor: scheme === 'dark' ? 'rgba(28, 28, 30, 0.78)' : 'rgba(255, 250, 240, 0.84)',
             borderColor: scheme === 'dark' ? 'rgba(244, 228, 198, 0.22)' : 'rgba(116, 98, 78, 0.22)',
           },
           pressed && styles.propPressed,
@@ -1428,7 +1458,7 @@ export function InteractivePetStage({
             style={[
               styles.collapsePillSurface,
               {
-                backgroundColor: scheme === 'dark' ? 'rgba(21, 40, 43, 0.72)' : 'rgba(255, 250, 240, 0.80)',
+                backgroundColor: scheme === 'dark' ? 'rgba(28, 28, 30, 0.72)' : 'rgba(255, 250, 240, 0.80)',
               },
             ]}
           >
@@ -1453,7 +1483,7 @@ export function InteractivePetStage({
   }
 
   return sceneBody;
-}
+});
 
 const styles = StyleSheet.create({
   bleedShell: {

@@ -8,6 +8,8 @@ export type { Alias, Pet } from './contract';
 export type Visibility = 'percent' | 'detail' | 'private';
 export type AudienceScope = 'nest' | 'confirmed';
 export type ProjectKind = Choice['kind'];
+// 保留的互动地址，和服务器生成的项目 ID 分开；不关联任何打卡项目。
+export const MEMBER_INBOX = 'member-inbox';
 export type Reaction = 'highFive' | 'flower' | 'remind' | 'petRemind' | 'encourage';
 export const MAX_CUSTOM_MESSAGE_LEN = 80;
 export const MAX_NICKNAME_LEN = 20;

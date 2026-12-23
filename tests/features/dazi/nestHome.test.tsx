@@ -7,12 +7,7 @@ import DaziIndexRoute from '@/app/dazi/index';
 import DaziJoinRoute from '@/app/dazi/join';
 import DaziNestRoute from '@/app/dazi/[id]';
 import DaziPrivacyRoute from '@/app/dazi/privacy';
-import {
-  NEST_REFRESH_INTERVAL_MS,
-  NestHome,
-  formatTrackStatus,
-  summarizeNestToday,
-} from '@/features/dazi/nest/NestHome';
+import { NEST_REFRESH_INTERVAL_MS, NestHome, formatTrackStatus } from '@/features/dazi/nest/NestHome';
 import { resetCustomPhrasesCache } from '@/features/dazi/nest/customPhrases';
 import { resetLocalNestDraft, resetSeenMessages } from '@/features/dazi/nest/localDraft';
 import { NestCreateScreen } from '@/features/dazi/nest/NestCreateScreen';
@@ -551,7 +546,7 @@ test('互动窗台展开由舞台内部处理，外层下拉刷新与项目内�
   expect(root.container.queryAll((node) => node.props.accessibilityLabel === '管理喝水')).toHaveLength(1);
 });
 
-test('已连接小窝：双人不显示筛选、多窝才可切换、私密禁加入、一键加入调用 joinRow、快捷送花与加油', async () => {
+test('已连接小窝：双人不显示筛选、多窝可切换、私密禁加入、一键加入调用 joinRow、成员互动不绑定项目', async () => {
   const nests = sampleNests();
   setNestState({
     ...nestState,
@@ -572,9 +567,12 @@ test('已连接小窝：双人不显示筛选、多窝才可切换、私密禁�
     expect.objectContaining({ pet: 'cat', petName: '汤圆', footprints: 13, action: 'pawBump' }),
   );
   const text = allText(root);
-  expect(text).toContain('1,500 / 2,000 毫升');
-  expect(text).toContain('私人项目');
-  expect(text).toContain('晨间瑜伽');
+  expect(text).toContain('1,500 毫升');
+  expect(text).toContain('目标 2,000 毫升');
+  expect(text).not.toContain('晨间瑜伽');
+  await act(async () => findPressable(root, '搭子分享')?.props.onPress());
+  expect(allText(root)).toContain('私人项目');
+  expect(allText(root)).toContain('晨间瑜伽');
 
   // 仅 2 人时不显示成员筛选条
   expect(findPressable(root, '筛选 阿杰')).toBeUndefined();
@@ -597,31 +595,21 @@ test('已连接小窝：双人不显示筛选、多窝才可切换、私密禁�
   await act(async () => findPressable(root, '加入 晨间瑜伽')?.props.onPress());
   expect(mockNestClient.joinRow).toHaveBeenCalledWith('nest-1', 'row-joinable');
 
-  // 快捷互动：已完成 100% 一键送花；进行中 60% 一键加油
-  await act(async () => findPressable(root, '给阿杰送花')?.props.onPress({ stopPropagation: jest.fn() }));
-  expect(mockNestClient.send).toHaveBeenCalledWith(
-    {
-      type: 'react',
-      nestId: 'nest-1',
-      rowId: 'row-water',
-      memberId: 'm2',
-      reaction: 'flower',
-    },
-    expect.any(String),
-  );
-  await act(async () => findPressable(root, '给阿杰加油')?.props.onPress({ stopPropagation: jest.fn() }));
-  expect(mockNestClient.send).toHaveBeenCalledWith(
-    {
-      type: 'react',
-      nestId: 'nest-1',
-      rowId: 'row-private-other',
-      memberId: 'm2',
-      reaction: 'encourage',
-      text: '一起加油呀！',
-    },
-    expect.any(String),
-  );
-
+  expect(text).toContain('点头像互动');
+  for (const [label, reaction] of [
+    ['送花', 'flower'],
+    ['击掌', 'highFive'],
+    ['鼓励', 'encourage'],
+  ]) {
+    await act(async () => findPressable(root, '和阿杰互动，成员头像')?.props.onPress());
+    expect(allText(root)).not.toContain('点头像互动');
+    await act(async () => findPressable(root, '给阿杰' + label)?.props.onPress());
+    expect(mockNestClient.send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'react', nestId: 'nest-1', rowId: 'member-inbox', memberId: 'm2', reaction }),
+      expect.any(String),
+    );
+    expect(findPressable(root, '给阿杰送花')).toBeUndefined();
+  }
   // 多个小窝时点击顶部标题打开切换弹层并切换到读书小组
   await act(async () => findPressable(root, '切换小窝，当前 早起小窝')?.props.onPress());
   await renderLatestSheet(sheetRoot);
@@ -630,6 +618,17 @@ test('已连接小窝：双人不显示筛选、多窝才可切换、私密禁�
   expect(allText(root)).toContain('还没有分享项目');
   // 单人创建者小窝突出显示「邀请朋友」
   expect(findPressable(root, '邀请朋友')).toBeDefined();
+});
+
+test('只有一个小窝时也能从左上角创建或加入小窝', async () => {
+  setNestState({ ...nestState, configured: true, connected: true, nests: [sampleNests()[0]!] });
+  await act(async () => root.render(<NestHome />));
+  await act(async () => findPressable(root, '切换小窝，当前 早起小窝')?.props.onPress());
+  await renderLatestSheet(sheetRoot);
+  expect(findListRow(sheetRoot, '早起小窝')).toBeDefined();
+  expect(findListRow(sheetRoot, '加入小窝')).toBeDefined();
+  await act(async () => findListRow(sheetRoot, '创建小窝')?.props.onPress());
+  expect(mockPush).toHaveBeenCalledWith('/dazi/create');
 });
 
 test('仅创建者可邀请朋友；普通成员菜单与卡片均不出现邀请入口', async () => {
@@ -644,8 +643,6 @@ test('仅创建者可邀请朋友；普通成员菜单与卡片均不出现邀�
   setNestState({ ...nestState, configured: true, connected: true, nests: [memberNest] });
 
   await act(async () => root.render(<NestHome action="menu" actionKey={1} />));
-  // 单个小窝无切换箭头
-  expect(findPressable(root, '切换小窝，当前 早起小窝')).toBeUndefined();
   expect(findPressable(root, '邀请朋友')).toBeUndefined();
 
   await renderLatestSheet(sheetRoot);
@@ -653,6 +650,23 @@ test('仅创建者可邀请朋友；普通成员菜单与卡片均不出现邀�
   expect(findListRow(sheetRoot, '小窝设置')).toBeUndefined();
   expect(findButton(sheetRoot, '解散小窝')).toBeUndefined();
   expect(findButton(sheetRoot, '退出小窝')).toBeDefined();
+});
+
+test('自己分享但无人加入的项目单列，头像互动失败时保留选项和请求标识', async () => {
+  const nest = sampleNests()[0]!;
+  const row = nest.rows[0]!;
+  nest.rows = [{ ...row, participants: row.participants.filter((p) => p.memberId === nest.me) }];
+  setNestState({ ...nestState, configured: true, connected: true, nests: [nest] });
+  await act(async () => root.render(<NestHome />));
+  expect(allText(root)).toContain('等待搭子加入');
+  expect(allText(root)).not.toContain('1 项');
+  await act(async () => findPressable(root, '和阿杰互动，成员头像')?.props.onPress());
+  mockNestClient.send.mockRejectedValueOnce(new Error('网络波动'));
+  await act(async () => findPressable(root, '给阿杰送花')?.props.onPress());
+  expect(findPressable(root, '给阿杰送花')).toBeDefined();
+  await act(async () => findPressable(root, '给阿杰送花')?.props.onPress());
+  expect(mockNestClient.send).toHaveBeenCalledTimes(2);
+  expect(mockNestClient.send.mock.calls[0][1]).toBe(mockNestClient.send.mock.calls[1][1]);
 });
 
 test('互动弹层支持自由输入、改写预设、保存/编辑/删除本机常用语与失败保留草稿幂等重试', async () => {
@@ -1073,6 +1087,13 @@ test('detail 数值与长单位自适应换行排版，3人小窝显示成员筛
   await act(async () => friendRow?.props.onPress());
   await renderLatestSheet(sheetRoot);
   expect(allText(sheetRoot)).toContain('给 阿杰');
+  await act(async () => findPressable(root, '筛选 小雨')?.props.onPress());
+  const avatar = findPressable(root, '和小雨互动，成员头像');
+  expect(avatar).toBeDefined();
+  await act(async () => avatar?.props.onLongPress());
+  await renderLatestSheet(sheetRoot);
+  await act(async () => findPressable(sheetRoot, '查看 阿杰')?.props.onPress());
+  expect(findPressable(root, '和阿杰互动，成员头像')).toBeDefined();
 });
 
 test('NestJoinForm 邀请码统一大写并清理分隔符，绑定预览对应码并忽略过时预览回复', async () => {
@@ -1169,7 +1190,7 @@ test('NestJoinForm 邀请码统一大写并清理分隔符，绑定预览对应�
   expect(mockBack).toHaveBeenCalled();
 });
 
-test('方案 A 紧凑双轨布局：窗景无遮挡胶囊、展示今日完成摘要、未打卡与达标语义清晰且支持一键打气', async () => {
+test('双人手账：按项目计数，点对方进度进入项目互动', async () => {
   const nest: Nest = {
     id: 'nest-plan-a',
     name: '两个小懒蛋',
@@ -1239,7 +1260,6 @@ test('方案 A 紧凑双轨布局：窗景无遮挡胶囊、展示今日完成�
     pct: 100,
     paused: false,
   });
-  expect(summarizeNestToday(nest.rows)).toEqual({ done: 1, total: 4 });
 
   setNestState({ ...nestState, configured: true, connected: true, nests: [nest] });
   await act(async () => root.render(<NestHome />));
@@ -1250,13 +1270,13 @@ test('方案 A 紧凑双轨布局：窗景无遮挡胶囊、展示今日完成�
   const text = allText(root);
   // 相伴天数数字滚入：读屏与终值一致
   expect(root.container.queryAll((n) => n.props.accessibilityLabel === '滚滚 · 相伴 1 天').length).toBeGreaterThan(0);
-  expect(text).toContain('今日 1 / 4');
+  expect(text).toContain('2 项');
+  expect(text).not.toContain('今日 1 / 4');
   expect(text).toContain('未打卡');
   expect(text).toContain('已达标');
   expect(text.split('\n')).not.toContain('0%');
 
-  // 搭子未打卡时点击右侧「打个气」打开互动面板
-  const nudge = findPressable(root, '给二狗子打气');
+  const nudge = findPressable(root, '和二狗子互动');
   expect(nudge).toBeDefined();
   await act(async () => nudge?.props.onPress());
   await renderLatestSheet(sheetRoot);

@@ -14,6 +14,8 @@ import {
   type PetToyId,
 } from '@/ui/windowJournal/assets';
 
+import { memberAliasOf } from './copy';
+
 export type PetTapZone = 'head' | 'paw' | 'belly';
 export type PetTimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 
@@ -429,8 +431,7 @@ export function summarizeNestPetContext(
   if (partnerDoneId) {
     const idx = nest.members.findIndex((m) => m.id === partnerDoneId);
     if (idx >= 0) {
-      const m = nest.members[idx]!;
-      partnerDoneAlias = (m.nickname || m.alias || '').trim() || `成员 ${idx + 1}`;
+      partnerDoneAlias = memberAliasOf(nest, partnerDoneId);
     }
   }
 

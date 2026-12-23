@@ -1,9 +1,8 @@
 /**
  * 搭子小窝主界面（窗边日记新版 — docs/window-journal/daily.jpg 右图 & interaction.md 5）：
  * - 未登录/无小窝：通栏窗座插图 + 一起坚持吧 + 邀请朋友 / 我有邀请码 / 已有小窝登录；
- * - 有小窝：窝名（多窝可切）、通栏窗座小猫、同伴天数与共同回忆栏、一起坚持分组列表；
- * - 项目行：手绘物件 + 标题 + 未加入时右侧「＋ 加入」与下方短提示「加入后同步你的进度」；
- * - 朋友行：已完成一键「❀ 送花」（轻触 + 送花纸张声），进行中一键「加油」（轻触无声），点人打开互动面板。
+ * - 有小窝：窝名（切换、创建或加入）、通栏窗座小猫、同伴天数与共同回忆栏、一起坚持分组列表；
+ * - 双人按列对照，点头像给成员互动，点进度查看项目或就该项目互动。
  */
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -27,7 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Nest, NestRow, Participant } from '@/domain/dazi/nest';
+import type { Nest, NestRow, Participant, Reaction } from '@/domain/dazi/nest';
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
 import { clock } from '@/platform/clock';
@@ -40,6 +39,7 @@ import { CountUpText } from '@/ui/components/CountUpText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { PetalBurst, type PetalBurstTone } from '@/ui/components/PetalBurst';
+import { useUsingNativeTabBar } from '@/ui/components/tabBarMode';
 import { Icon } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -49,6 +49,7 @@ import { GlassGroup, GlassSurface } from '@/ui/windowJournal/GlassSurface';
 import { JournalIcon } from '@/ui/windowJournal/NavIcons';
 import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
+import { JournalMembers } from './JournalMembers';
 import { InteractivePetStage } from './InteractivePetStage';
 import { summarizeNestPetContext } from './petStageConfig';
 
@@ -122,19 +123,6 @@ export function formatTrackStatus(
   return { text: `${pct}%`, pct, paused: false };
 }
 
-export function summarizeNestToday(rows: readonly NestRow[]): { done: number; total: number } {
-  let done = 0;
-  let total = 0;
-  for (const row of rows) {
-    for (const p of row.participants) {
-      if (p.syncState === 'paused') continue;
-      total += 1;
-      if ((p.progress?.percent ?? 0) >= 100) done += 1;
-    }
-  }
-  return { done, total };
-}
-
 export function NestHome({
   initialNestId,
   welcome,
@@ -154,8 +142,9 @@ export function NestHome({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, scheme } = useTheme();
+  const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
-  const { width, height: screenHeight } = useWindowDimensions();
+  const { width, height: screenHeight, fontScale } = useWindowDimensions();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
   const state = useNestState();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -172,10 +161,8 @@ export function NestHome({
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const [refreshing, setRefreshing] = useState(false);
   const [stageLocked, setStageLocked] = useState(false);
-  const [isFocused, setIsFocused] = useState(true);
-  const [isForeground, setIsForeground] = useState(AppState.currentState === 'active');
   const [joiningRowId, setJoiningRowId] = useState<string | null>(null);
-  const [quickReactKey, setQuickReactKey] = useState<string | null>(null);
+  const [shareToggle, setShareToggle] = useState<{ nestId: string; open: boolean } | null>(null);
   const [burstEvent, setBurstEvent] = useState<{ key: string; seq: number; tone: PetalBurstTone } | null>(null);
   const burstDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerRowBurst = useCallback((key: string, tone: PetalBurstTone, delayMs = 0) => {
@@ -204,6 +191,7 @@ export function NestHome({
   const selectedRow = useRef<ComponentRef<typeof View>>(null);
   const showInboxRow = useCallback((nestId: string, rowId?: string) => {
     setMemberFilter('all');
+    setShareToggle(rowId ? { nestId, open: true } : null);
     setSelectedNestId(nestId);
     setHighlight(rowId ? { nestId, rowId } : null);
   }, []);
@@ -232,8 +220,10 @@ export function NestHome({
   const handledShareProjectRef = useRef<string | undefined>(undefined);
   const prevMemberCountRef = useRef<number | null>(null);
   const prevFlowerCountRef = useRef<number | null>(null);
-  const focusedRef = useRef(isFocused);
-  focusedRef.current = isFocused;
+  const focusedRef = useRef(false);
+  const foregroundRef = useRef(AppState.currentState === 'active');
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastFocusRefreshAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   const mountedScrollTop = useRef(scrollTopToken);
   useEffect(() => {
@@ -313,37 +303,53 @@ export function NestHome({
     }
   }, [activeNest, memberFilter]);
 
+  const syncPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    const current = nestClient.getState();
+    if (!focusedRef.current || !foregroundRef.current || !current.connected || current.offline) return;
+    pollTimerRef.current = setInterval(() => {
+      void nestClient.refresh().catch(() => {});
+    }, NEST_REFRESH_INTERVAL_MS);
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      setIsFocused(true);
-      if (state.connected && !state.offline) {
+      focusedRef.current = true;
+      syncPolling();
+      const now = clock.now();
+      if (state.connected && !state.offline && now - lastFocusRefreshAtRef.current >= 5000) {
+        lastFocusRefreshAtRef.current = now;
         void nestClient.refresh().catch(() => {});
       }
       return () => {
-        setIsFocused(false);
+        focusedRef.current = false;
+        syncPolling();
       };
-    }, [state.connected, state.offline]),
+    }, [state.connected, state.offline, syncPolling]),
   );
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       const foreground = next === 'active';
-      setIsForeground(foreground);
+      foregroundRef.current = foreground;
+      syncPolling();
       const current = nestClient.getState();
       if (foreground && focusedRef.current && current.connected && !current.offline) {
+        lastFocusRefreshAtRef.current = clock.now();
         void nestClient.refresh().catch(() => {});
       }
     });
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    if (!isFocused || !isForeground || !state.connected || state.offline) return;
-    const timer = setInterval(() => {
-      void nestClient.refresh().catch(() => {});
-    }, NEST_REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [isFocused, isForeground, state.connected, state.offline]);
+    return () => {
+      sub.remove();
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [syncPolling]);
 
   useEffect(() => {
     if (!pendingShareProjectId || !state.connected) return;
@@ -491,54 +497,13 @@ export function NestHome({
     [joiningRowId, state.offline],
   );
 
-  const handleQuickReact = useCallback(
-    async (nest: Nest, row: NestRow, participant: Participant, done: boolean) => {
-      const key = `${row.id}:${participant.memberId}`;
-      if (quickReactKey || state.offline) return;
-      const alias = memberAliasOf(nest, participant.memberId);
-      const reqId = `quick:${nest.id}:${key}:${clock.now()}`;
-      setQuickReactKey(key);
-      try {
-        if (done) {
-          await nestClient.send(
-            {
-              type: 'react',
-              nestId: nest.id,
-              rowId: row.id,
-              memberId: participant.memberId,
-              reaction: 'flower',
-            },
-            reqId,
-          );
-          feedback.sendFlower(reqId);
-          setFlowerKey((k) => k + 1);
-          triggerRowBurst(key, 'petal');
-          overlay.toast(`已给${alias}送了一朵花`);
-        } else {
-          await nestClient.send(
-            {
-              type: 'react',
-              nestId: nest.id,
-              rowId: row.id,
-              memberId: participant.memberId,
-              reaction: 'encourage',
-              text: '一起加油呀！',
-            },
-            reqId,
-          );
-          feedback.mutateSuccess();
-          triggerRowBurst(key, 'moss');
-          overlay.toast(`已给${alias}加油`);
-        }
-      } catch (err) {
-        feedback.error(`nest-react:${key}`);
-        overlay.toast(err instanceof Error ? err.message : '发送失败，请稍后重试');
-      } finally {
-        setQuickReactKey(null);
-      }
-    },
-    [quickReactKey, state.offline, triggerRowBurst],
-  );
+  function celebrate(reaction: Reaction, key?: string) {
+    if (reaction === 'highFive') setClapKey((k) => k + 1);
+    if (reaction === 'flower') setFlowerKey((k) => k + 1);
+    if (key && (reaction === 'highFive' || reaction === 'flower' || reaction === 'encourage')) {
+      triggerRowBurst(key, reaction === 'encourage' ? 'moss' : 'petal', 140);
+    }
+  }
 
   const handlePetPress = useCallback((petName: string, species: 'cat' | 'dog') => {
     feedback.petAnimal();
@@ -546,7 +511,9 @@ export function NestHome({
   }, []);
 
   const bottomPad = inTabBar
-    ? Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16
+    ? usingNativeTabBar
+      ? Math.max(insets.bottom + 24, 108)
+      : Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16
     : Math.max(insets.bottom, 16) + space.giant;
 
   const renderStatusBanners = () => (
@@ -714,17 +681,207 @@ export function NestHome({
 
   const topBleed = topInset + NEST_HEADER_EXPANDED;
   const sceneHeight = Math.round(Math.min(width * 0.46, screenHeight * 0.23, 194));
-  const todaySummary = summarizeNestToday(filteredRows);
+  const partner = activeNest.members.find((m) => m.id !== activeNest.me && (!showFilter || m.id === memberFilter));
+  const stackRows = width < 355 || fontScale > 1.2;
+  const joined = filteredRows.filter((row) => row.participants.some((p) => p.memberId === activeNest.me));
+  const together = joined.filter((row) => row.participants.length > 1);
+  const solo = joined.filter((row) => row.participants.length === 1);
+  const shared = filteredRows.filter((row) => !row.participants.some((p) => p.memberId === activeNest.me));
+  const expanded = shareToggle?.nestId === activeNest.id ? shareToggle.open : !joined.length;
+  const switchMember = () =>
+    openNestMembersSheet({ nest: activeNest, offline: state.offline, onFilterMember: setMemberFilter });
   const currentHour = new Date(clock.now()).getHours();
   const petSituation = summarizeNestPetContext(activeNest, {
     hour: currentHour,
     todayStr,
     hasUnreadMessages,
   });
-  const partnerDotSwatches =
-    scheme === 'dark'
-      ? [colors.petal, '#E7B96B', '#8BC29A', '#E59A7D']
-      : [colors.petal, '#C9892E', '#5B8266', '#B86A4B'];
+  const renderRow = (row: NestRow) => {
+    const meta = rowDisplayMeta(row, activeNest.me);
+    const participants = sortedParticipants(row, activeNest.me).filter(
+      (p) => !partner || !showFilter || p.memberId === activeNest.me || p.memberId === partner.id,
+    );
+    const mine = participants.find((p) => p.memberId === activeNest.me);
+    const other = participants.find((p) => p.memberId !== activeNest.me);
+    const comparing = !!(
+      partner &&
+      mine &&
+      other &&
+      !stackRows &&
+      participants.every((p) => (p.progress?.detail?.unit.length ?? 0) <= 4)
+    );
+    const detail = mine?.visibility === 'detail' ? mine.progress?.detail : undefined;
+    const theirs = other?.visibility === 'detail' ? other.progress?.detail : undefined;
+    const common =
+      comparing &&
+      detail &&
+      theirs &&
+      detail.target === theirs.target &&
+      detail.unit === theirs.unit &&
+      mine?.syncState !== 'paused' &&
+      other?.syncState !== 'paused'
+        ? detail
+        : undefined;
+    const rule = row.template?.rule;
+    const period = !rule
+      ? '目标'
+      : rule.kind.startsWith('weekly')
+        ? '每周'
+        : rule.kind.startsWith('monthly')
+          ? '每月'
+          : rule.kind === 'daily'
+            ? '每天'
+            : '每次';
+    const once =
+      common &&
+      !rule?.kind.startsWith('weekly') &&
+      !rule?.kind.startsWith('monthly') &&
+      !rule?.measure &&
+      common.target === 1 &&
+      (!common.unit || common.unit === '次');
+    const selected = highlight?.nestId === activeNest.id && highlight.rowId === row.id;
+    const retry = nestClient.pendingJoinFor?.(activeNest.id, row.id);
+    const joining = joiningRowId === row.id;
+    const title = (
+      <>
+        {meta.allPrivate ? (
+          <Icon name="lock" size={24} color={colors.primary} />
+        ) : (
+          <SpotIllustration
+            iconId={meta.iconId ?? kindIconMeta(meta.kind).iconId}
+            name={meta.title}
+            size={width < 360 ? 28 : 36}
+          />
+        )}
+        <View style={{ flex: 1 }}>
+          <AppText variant="callout" style={styles.boldText} numberOfLines={2}>
+            {meta.title}
+          </AppText>
+          {common ? (
+            <AppText variant="caption" tone="secondary">
+              {period} {common.target.toLocaleString('en-US')} {common.unit || '次'}
+            </AppText>
+          ) : null}
+        </View>
+      </>
+    );
+    return (
+      <View
+        key={row.id}
+        ref={selected ? selectedRow : null}
+        collapsable={false}
+        style={[
+          styles.entry,
+          { borderBottomColor: colors.hairline },
+          comparing && styles.pair,
+          selected && { backgroundColor: colors.accentSoft },
+        ]}
+      >
+        <View style={comparing ? styles.projectColumn : styles.titleLine}>
+          {meta.joined ? (
+            <Pressable
+              style={styles.title}
+              accessibilityRole="button"
+              accessibilityLabel={`管理${meta.title}`}
+              onPress={() => openNestProjects({ mode: 'manage', nestId: activeNest.id, rowId: row.id })}
+            >
+              {title}
+            </Pressable>
+          ) : (
+            <View style={styles.title}>{title}</View>
+          )}
+          {meta.canJoin ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`加入 ${meta.title}`}
+              disabled={joining || (state.offline && !retry)}
+              onPress={() => void handleDirectJoinRow(activeNest.id, row.id)}
+              style={[styles.join, { opacity: state.offline && !retry ? 0.45 : 1 }]}
+            >
+              {joining ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText variant="callout" color={colors.primary}>
+                  {retry ? '重试加入' : '＋ 加入'}
+                </AppText>
+              )}
+            </Pressable>
+          ) : null}
+        </View>
+        {participants.map((p) => {
+          const me = p.memberId === activeNest.me;
+          const alias = me ? '我' : memberAliasOf(activeNest, p.memberId);
+          const status = formatTrackStatus(p, row);
+          const key = row.id + ':' + p.memberId;
+          const value =
+            common && !once && p.progress?.detail
+              ? `${p.progress.detail.value.toLocaleString('en-US')} ${common.unit}`
+              : status.text === '今日已完成'
+                ? '已完成'
+                : status.text;
+          const showBar =
+            !status.paused &&
+            !once &&
+            (p.visibility === 'detail' && p.progress?.detail
+              ? status.text !== '今日已完成' && status.text !== '未开始'
+              : status.pct > 0 && status.pct < 100);
+          return (
+            <Pressable
+              key={p.memberId}
+              accessibilityRole="button"
+              disabled={status.paused && !me}
+              accessibilityLabel={me ? `查看我的项目 ${meta.title}` : `和${alias}互动`}
+              accessibilityHint={me ? '查看个人项目' : meta.title}
+              accessibilityValue={{ text: status.text }}
+              style={({ pressed }) => [comparing ? styles.column : styles.line, pressed && styles.pressed]}
+              onPress={() => {
+                if (me) {
+                  openProjectTarget(activeNest.id, row.id);
+                  return;
+                }
+                openNestInteractSheet({
+                  nest: activeNest,
+                  row,
+                  participant: p,
+                  offline: state.offline,
+                  onBurst: (reaction) => celebrate(reaction, key),
+                });
+              }}
+            >
+              {!comparing ? (
+                <AppText variant="caption" tone="secondary" style={styles.name}>
+                  {alias}
+                </AppText>
+              ) : null}
+              <View style={comparing ? styles.value : styles.wideValue}>
+                <AppText
+                  variant="numberS"
+                  style={styles.tabularNums}
+                  color={
+                    status.pct >= 100
+                      ? colors.primary
+                      : status.paused || status.pct === 0
+                        ? colors.textSecondary
+                        : colors.text
+                  }
+                >
+                  {value}
+                </AppText>
+                {showBar ? (
+                  <View style={[styles.rail, { backgroundColor: colors.sunken }]}>
+                    <View style={[styles.rail, { backgroundColor: colors.primary, width: `${status.pct}%` }]} />
+                  </View>
+                ) : null}
+              </View>
+              {!me ? (
+                <PetalBurst trigger={burstEvent?.key === key ? burstEvent.seq : 0} tone={burstEvent?.tone} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.root}>
@@ -738,39 +895,33 @@ export function NestHome({
               titleWidth.value = e.nativeEvent.layout.width;
             }}
           >
-            {state.nests.length > 1 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`切换小窝，当前 ${activeNest.name}`}
-                onPress={() =>
-                  openNestSwitcherSheet({
-                    nests: state.nests,
-                    activeNestId: activeNest.id,
-                    onOpenCreate: openCreateRoute,
-                    onOpenJoin: openJoinRoute,
-                    onSelect: (id) => {
-                      setMemberFilter('all');
-                      setSelectedNestId(id);
-                    },
-                  })
-                }
-                style={styles.nestSwitchBtn}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`切换小窝，当前 ${activeNest.name}`}
+              onPress={() =>
+                openNestSwitcherSheet({
+                  nests: state.nests,
+                  activeNestId: activeNest.id,
+                  onOpenCreate: openCreateRoute,
+                  onOpenJoin: openJoinRoute,
+                  onSelect: (id) => {
+                    setMemberFilter('all');
+                    setSelectedNestId(id);
+                  },
+                })
+              }
+              style={styles.nestSwitchBtn}
+            >
+              <AppText
+                style={{ flexShrink: 1 }}
+                variant={showInlineHeader ? 'title1' : 'title2'}
+                color={scheme === 'dark' ? colors.text : colors.primary}
+                numberOfLines={1}
               >
-                <AppText
-                  style={{ flexShrink: 1 }}
-                  variant={showInlineHeader ? 'title1' : 'title2'}
-                  color={coverTone.ink}
-                  numberOfLines={1}
-                >
-                  {activeNest.name}
-                </AppText>
-                <JournalIcon name="down" size={18} color={coverTone.subInk} />
-              </Pressable>
-            ) : (
-              <AppText variant={showInlineHeader ? 'title1' : 'title2'} color={coverTone.ink} numberOfLines={1}>
                 {activeNest.name}
               </AppText>
-            )}
+              <JournalIcon name="down" size={18} color={coverTone.subInk} />
+            </Pressable>
           </Animated.View>
 
           {showInlineHeader ? (
@@ -876,7 +1027,6 @@ export function NestHome({
               onPress={() => openNestInviteSheet(activeNest, state.offline)}
               style={({ pressed }) => [styles.metaLeftBtn, pressed && styles.pressed]}
             >
-              <View style={[styles.metaDot, { backgroundColor: colors.petal }]} />
               <AppText variant="caption" color={colors.text} style={styles.boldText} numberOfLines={1}>
                 {activeNest.petName}
               </AppText>
@@ -902,7 +1052,6 @@ export function NestHome({
               }
               style={({ pressed }) => [styles.metaLeftBtn, pressed && styles.pressed]}
             >
-              <View style={[styles.metaDot, { backgroundColor: colors.petal }]} />
               <CountUpText
                 key={activeNest.id}
                 value={days}
@@ -935,13 +1084,13 @@ export function NestHome({
 
         {state.offline || state.error ? <View style={styles.bannersTop}>{renderStatusBanners()}</View> : null}
 
-        {/* 一起坚持标题行：左标题 + 今日摘要，右轻文字「＋ 分享」 */}
+        {/* 一起坚持标题行：只统计共同参与的项目，按项目计一次 */}
         <View style={[styles.sectionHead, { paddingHorizontal: sidePad }]}>
           <View style={styles.sectionTitleGroup}>
             <AppText variant="title2">一起坚持</AppText>
-            {todaySummary.total > 0 ? (
+            {together.length > 0 ? (
               <AppText variant="caption" tone="secondary" style={styles.summaryCount}>
-                {`今日 ${todaySummary.done} / ${todaySummary.total}`}
+                {`${together.length} 项`}
               </AppText>
             ) : null}
           </View>
@@ -955,14 +1104,14 @@ export function NestHome({
             >
               <JournalIcon name="plus" size={14} color={colors.primary} />
               <AppText variant="callout" color={colors.primary} style={styles.boldText}>
-                分享
+                分享项目
               </AppText>
             </Pressable>
           ) : null}
         </View>
 
         {/* 成员筛选条：仅 3 人及以上显示 */}
-        {showFilter ? (
+        {showFilter && !partner ? (
           <FadingHorizontalScroll contentContainerStyle={[styles.chipRow, { paddingHorizontal: sidePad }]}>
             <Pressable
               accessibilityRole="button"
@@ -1030,7 +1179,25 @@ export function NestHome({
           </View>
         ) : null}
 
-        {/* 方案 A：紧凑双轨对比项目列表 */}
+        {partner ? (
+          <View style={{ paddingHorizontal: sidePad }}>
+            <JournalMembers
+              key={activeNest.id + partner.id}
+              nest={activeNest}
+              partnerId={partner.id}
+              offline={state.offline}
+              onSwitch={switchMember}
+              onSent={celebrate}
+            />
+            {showFilter ? (
+              <Pressable style={styles.join} accessibilityRole="button" onPress={() => setMemberFilter('all')}>
+                <AppText variant="caption" color={colors.primary}>
+                  查看全部成员
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         {filteredRows.length === 0 ? (
           <View style={[styles.emptyRowsBox, { paddingHorizontal: sidePad }]}>
             <AppText variant="callout" tone="secondary" align="center">
@@ -1048,323 +1215,51 @@ export function NestHome({
           </View>
         ) : (
           <View style={{ paddingHorizontal: sidePad }}>
-            {filteredRows.map((row, rowIndex) => {
-              const meta = rowDisplayMeta(row, activeNest.me);
-              const iconMeta = kindIconMeta(meta.kind);
-              const participants = sortedParticipants(row, activeNest.me);
-              const otherParticipants = participants.filter((p) => p.memberId !== activeNest.me);
-              const singlePartner = otherParticipants.length === 1 ? otherParticipants[0]! : null;
-              const singlePartnerAlias = singlePartner ? memberAliasOf(activeNest, singlePartner.memberId) : '';
-              const singlePartnerStatus = singlePartner ? formatTrackStatus(singlePartner, row) : null;
-              const singlePartnerReactKey = singlePartner ? `${row.id}:${singlePartner.memberId}` : '';
-              const singlePartnerSending = Boolean(singlePartner && quickReactKey === singlePartnerReactKey);
-              const isJoining = joiningRowId === row.id;
-              const hasPendingRetry = Boolean(nestClient.pendingJoinFor?.(activeNest.id, row.id));
-              const isLastRow = rowIndex === filteredRows.length - 1;
-              const multiTrack = participants.length >= 2;
-              const multiPartner = otherParticipants.length >= 2;
-
-              const openPartnerInteract = (participant: Participant) => {
-                openNestInteractSheet({
-                  nest: activeNest,
-                  row,
-                  participant,
-                  offline: state.offline,
-                  onBurst: (reaction) => {
-                    const rowKey = `${row.id}:${participant.memberId}`;
-                    if (reaction === 'highFive') {
-                      setClapKey((k) => k + 1);
-                      triggerRowBurst(rowKey, 'petal', 140);
-                    } else if (reaction === 'flower') {
-                      setFlowerKey((k) => k + 1);
-                      triggerRowBurst(rowKey, 'petal', 140);
-                    } else if (reaction === 'encourage') {
-                      triggerRowBurst(rowKey, 'moss', 140);
-                    }
-                  },
-                });
-              };
-
-              const titleContent = (
-                <View style={styles.groupTitleRow}>
-                  {meta.allPrivate ? (
-                    <View style={[styles.privateIcon, { backgroundColor: colors.accentSoft }]}>
-                      <Icon name="lock" size={16} color={colors.primary} />
-                    </View>
-                  ) : (
-                    <SpotIllustration iconId={meta.iconId ?? iconMeta.iconId} name={meta.title} size={34} />
-                  )}
-                  <AppText variant="title3" numberOfLines={1} style={styles.groupTitle}>
-                    {meta.title}
-                  </AppText>
-                </View>
-              );
-
-              return (
-                <View
-                  key={row.id}
-                  ref={highlight?.nestId === activeNest.id && highlight.rowId === row.id ? selectedRow : null}
-                  collapsable={false}
-                  style={[
-                    styles.projectGroup,
-                    !isLastRow && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
-                    highlight?.nestId === activeNest.id &&
-                      highlight.rowId === row.id && { backgroundColor: colors.accentSoft, borderRadius: 12 },
-                  ]}
+            {together.map(renderRow)}
+            {solo.length ? (
+              <>
+                <AppText variant="callout" tone="secondary" style={{ marginTop: 16 }}>
+                  我分享的 · 等待搭子加入
+                </AppText>
+                {solo.map(renderRow)}
+              </>
+            ) : null}
+            {shared.length ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="搭子分享"
+                  accessibilityState={{ expanded }}
+                  onPress={() => setShareToggle({ nestId: activeNest.id, open: !expanded })}
+                  style={styles.disclosure}
                 >
-                  {/* 行 1：项目标题（已加入点击直接管理）+ 右侧单一胶囊动作 */}
-                  <View style={styles.groupHead}>
-                    {meta.joined ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`管理${meta.title}`}
-                        hitSlop={4}
-                        onPress={() => openNestProjects({ mode: 'manage', nestId: activeNest.id, rowId: row.id })}
-                        style={({ pressed }) => [styles.groupTitlePress, pressed && styles.pressed]}
-                      >
-                        {titleContent}
-                      </Pressable>
-                    ) : (
-                      <View style={styles.groupTitlePress}>{titleContent}</View>
-                    )}
-
-                    {!meta.joined && meta.canJoin ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`加入 ${meta.title}`}
-                        disabled={isJoining || (state.offline && !hasPendingRetry)}
-                        onPress={() => void handleDirectJoinRow(activeNest.id, row.id)}
-                        style={({ pressed }) => [
-                          styles.actionPill,
-                          {
-                            backgroundColor: colors.accentSoft,
-                            opacity: isJoining || (state.offline && !hasPendingRetry) ? 0.5 : pressed ? 0.72 : 1,
-                          },
-                        ]}
-                      >
-                        {isJoining ? (
-                          <ActivityIndicator size="small" color={colors.primary} />
+                  <AppText variant="title3">搭子分享</AppText>
+                  <AppText variant="caption" tone="secondary">
+                    {shared.length} 项
+                  </AppText>
+                  <View style={{ flex: 1 }} />
+                  {!expanded
+                    ? shared.slice(0, 2).map((row) => {
+                        const meta = rowDisplayMeta(row, activeNest.me);
+                        return meta.allPrivate ? (
+                          <Icon key={row.id} name="lock" size={18} color={colors.textSecondary} />
                         ) : (
-                          <AppText variant="caption" color={colors.primary} style={styles.boldText}>
-                            {hasPendingRetry ? '重试加入' : '＋ 加入'}
-                          </AppText>
-                        )}
-                      </Pressable>
-                    ) : singlePartner && singlePartnerStatus && !singlePartnerStatus.paused ? (
-                      singlePartnerStatus.pct >= 100 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`给${singlePartnerAlias}送花`}
-                          hitSlop={6}
-                          disabled={singlePartnerSending || state.offline}
-                          onPress={() => void handleQuickReact(activeNest, row, singlePartner, true)}
-                          style={({ pressed }) => [
-                            styles.actionPill,
-                            { backgroundColor: colors.tabPill },
-                            (singlePartnerSending || state.offline) && styles.disabledPill,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          {singlePartnerSending ? (
-                            <ActivityIndicator size="small" color={colors.emphasis} />
-                          ) : (
-                            <>
-                              <SpotIllustration spot="poppy" size={15} />
-                              <AppText variant="caption" color={colors.emphasis} style={styles.boldText}>
-                                送花
-                              </AppText>
-                            </>
-                          )}
-                          <PetalBurst
-                            trigger={burstEvent?.key === singlePartnerReactKey ? burstEvent.seq : 0}
-                            tone="petal"
+                          <SpotIllustration
+                            key={row.id}
+                            iconId={meta.iconId ?? kindIconMeta(meta.kind).iconId}
+                            size={26}
+                            name={meta.title}
                           />
-                        </Pressable>
-                      ) : singlePartnerStatus.pct > 0 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`给${singlePartnerAlias}加油`}
-                          hitSlop={6}
-                          disabled={singlePartnerSending || state.offline}
-                          onPress={() => void handleQuickReact(activeNest, row, singlePartner, false)}
-                          style={({ pressed }) => [
-                            styles.actionPill,
-                            { backgroundColor: colors.accentSoft },
-                            (singlePartnerSending || state.offline) && styles.disabledPill,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          {singlePartnerSending ? (
-                            <ActivityIndicator size="small" color={colors.primary} />
-                          ) : (
-                            <AppText variant="caption" color={colors.primary} style={styles.boldText}>
-                              加油
-                            </AppText>
-                          )}
-                          <PetalBurst
-                            trigger={burstEvent?.key === singlePartnerReactKey ? burstEvent.seq : 0}
-                            tone={burstEvent?.key === singlePartnerReactKey ? burstEvent.tone : 'moss'}
-                          />
-                        </Pressable>
-                      ) : (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`给${singlePartnerAlias}打气`}
-                          hitSlop={6}
-                          onPress={() => openPartnerInteract(singlePartner)}
-                          style={({ pressed }) => [
-                            styles.actionPill,
-                            styles.nudgePill,
-                            { backgroundColor: colors.card, borderColor: colors.hairline },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <AppText variant="caption" tone="secondary" style={styles.boldText}>
-                            打个气
-                          </AppText>
-                          <PetalBurst
-                            trigger={burstEvent?.key === singlePartnerReactKey ? burstEvent.seq : 0}
-                            tone={burstEvent?.key === singlePartnerReactKey ? burstEvent.tone : 'petal'}
-                          />
-                        </Pressable>
-                      )
-                    ) : null}
+                        );
+                      })
+                    : null}
+                  <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
+                    <JournalIcon name="down" size={16} color={colors.textSecondary} />
                   </View>
-
-                  {!meta.joined && meta.canJoin ? (
-                    <AppText variant="caption" tone="secondary" style={styles.joinHintIndented}>
-                      加入后同步你的进度
-                    </AppText>
-                  ) : null}
-
-                  {/* 行 2：双人并排双轨 / 多人紧凑双列进度轨 */}
-                  <View style={[styles.tracksGrid, multiTrack && styles.tracksGridDual]}>
-                    {participants.map((participant) => {
-                      const isMe = participant.memberId === activeNest.me;
-                      const alias = isMe ? '我' : memberAliasOf(activeNest, participant.memberId);
-                      const status = formatTrackStatus(participant, row);
-                      const partnerOrder = isMe
-                        ? -1
-                        : Math.max(
-                            0,
-                            otherParticipants.findIndex((p) => p.memberId === participant.memberId),
-                          );
-                      const dotColor = isMe
-                        ? colors.primary
-                        : partnerDotSwatches[partnerOrder % partnerDotSwatches.length]!;
-                      const reactKey = `${row.id}:${participant.memberId}`;
-                      const sendingQuick = quickReactKey === reactKey;
-                      const valueColor =
-                        status.pct >= 100 && !status.paused
-                          ? colors.emphasis
-                          : status.pct === 0 || status.paused
-                            ? colors.textSecondary
-                            : colors.text;
-
-                      return (
-                        <View
-                          key={participant.memberId}
-                          style={
-                            participants.length === 1
-                              ? styles.trackCellFull
-                              : participants.length === 2
-                                ? styles.trackCellHalf
-                                : styles.trackCellMulti
-                          }
-                        >
-                          <Pressable
-                            disabled={status.paused && !isMe}
-                            accessibilityRole="button"
-                            accessibilityLabel={isMe ? `查看我的项目 ${meta.title}` : `和${alias}互动`}
-                            accessibilityValue={{ text: status.text }}
-                            onPress={() => {
-                              if (status.paused && isMe) {
-                                overlay.toast('正在自动同步，请稍后刷新');
-                                return;
-                              }
-                              if (isMe) {
-                                openProjectTarget(activeNest.id, row.id);
-                              } else {
-                                openPartnerInteract(participant);
-                              }
-                            }}
-                            style={({ pressed }) => [styles.trackPress, pressed && styles.pressed]}
-                          >
-                            <View style={styles.trackMeta}>
-                              <View style={styles.trackWhoRow}>
-                                <View style={[styles.trackDot, { backgroundColor: dotColor }]} />
-                                <AppText
-                                  variant="caption"
-                                  color={colors.text}
-                                  numberOfLines={1}
-                                  style={styles.trackWhoText}
-                                >
-                                  {alias}
-                                </AppText>
-                              </View>
-                              <AppText variant="numberS" color={valueColor} style={styles.trackValue}>
-                                {status.text}
-                              </AppText>
-                            </View>
-
-                            <View style={[styles.trackBarBg, { backgroundColor: colors.weak }]}>
-                              <View
-                                style={[
-                                  styles.trackBarFill,
-                                  {
-                                    width: `${status.paused ? 0 : status.pct}%`,
-                                    backgroundColor: dotColor,
-                                  },
-                                ]}
-                              />
-                            </View>
-                          </Pressable>
-
-                          {multiPartner && !isMe && !status.paused && status.pct > 0 ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={status.pct >= 100 ? `给${alias}送花` : `给${alias}加油`}
-                              hitSlop={4}
-                              disabled={sendingQuick || state.offline}
-                              onPress={() => void handleQuickReact(activeNest, row, participant, status.pct >= 100)}
-                              style={({ pressed }) => [
-                                styles.miniTrackPill,
-                                { backgroundColor: status.pct >= 100 ? colors.tabPill : colors.accentSoft },
-                                pressed && styles.pressed,
-                              ]}
-                            >
-                              {sendingQuick ? (
-                                <ActivityIndicator
-                                  size="small"
-                                  color={status.pct >= 100 ? colors.emphasis : colors.primary}
-                                />
-                              ) : status.pct >= 100 ? (
-                                <>
-                                  <SpotIllustration spot="poppy" size={13} />
-                                  <AppText variant="micro" color={colors.emphasis} style={styles.boldText}>
-                                    送花
-                                  </AppText>
-                                </>
-                              ) : (
-                                <AppText variant="micro" color={colors.primary} style={styles.boldText}>
-                                  加油
-                                </AppText>
-                              )}
-                              <PetalBurst
-                                trigger={burstEvent?.key === reactKey ? burstEvent.seq : 0}
-                                tone={status.pct >= 100 ? 'petal' : 'moss'}
-                                count={6}
-                                radius={26}
-                              />
-                            </Pressable>
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
+                </Pressable>
+                {expanded ? shared.map(renderRow) : null}
+              </>
+            ) : null}
           </View>
         )}
       </Animated.ScrollView>
@@ -1485,11 +1380,6 @@ const styles = StyleSheet.create({
     minHeight: 40,
     flexShrink: 1,
   },
-  metaDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
   metaRightBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1543,125 +1433,19 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingVertical: space.xl,
   },
-  projectGroup: {
-    paddingVertical: 13,
-    gap: 8,
-  },
-  groupHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  groupTitlePress: {
-    flex: 1,
-    minWidth: 0,
-  },
-  groupTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minWidth: 0,
-  },
-  privateIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  groupTitle: {
-    flex: 1,
-    fontWeight: '600',
-  },
-  actionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    minHeight: 30,
-    paddingHorizontal: 11,
-    borderRadius: 15,
-    flexShrink: 0,
-  },
-  nudgePill: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  disabledPill: {
-    opacity: 0.45,
-  },
-  joinHintIndented: {
-    paddingLeft: 44,
-    marginTop: -4,
-  },
-  tracksGrid: {
-    paddingLeft: 44,
-  },
-  tracksGridDual: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 14,
-    rowGap: 10,
-  },
-  trackCellFull: {
-    width: '100%',
-  },
-  trackCellHalf: {
-    flex: 1,
-    minWidth: 0,
-  },
-  trackCellMulti: {
-    width: '47%',
-    flexGrow: 1,
-  },
-  trackPress: {
-    gap: 5,
-    paddingVertical: 3,
-  },
-  trackMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    columnGap: 6,
-    rowGap: 2,
-  },
-  trackWhoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flexShrink: 1,
-  },
-  trackDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  trackWhoText: {
-    fontWeight: '600',
-  },
-  trackValue: {
-    fontVariant: ['tabular-nums'],
-  },
-  trackBarBg: {
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  trackBarFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  miniTrackPill: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    minHeight: 24,
-    borderRadius: 12,
-    marginTop: 4,
-  },
+  entry: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 72 },
+  pair: { flexDirection: 'row', alignItems: 'center' },
+  titleLine: { flexDirection: 'row', alignItems: 'center' },
+  title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44 },
+  projectColumn: { width: '40%', paddingRight: 5, flexDirection: 'row' },
+  column: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 16 },
+  name: { width: '28%' },
+  wideValue: { flex: 1, gap: 5 },
+  value: { gap: 6 },
+  rail: { height: 3, borderRadius: 2 },
+  join: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 5 },
+  disclosure: { flexDirection: 'row', alignItems: 'center', minHeight: 64, gap: 7 },
   pressed: {
     opacity: 0.65,
   },
