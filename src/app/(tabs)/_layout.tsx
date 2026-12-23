@@ -115,8 +115,16 @@ function TabShell({ tabs }: { tabs: readonly FloatingTabItem[] }) {
   return (
     <View style={styles.body}>
       <TabWarmup />
-      <TabSlot detachInactiveScreens={false} style={styles.slot} renderFn={renderTabScreen} />
-      <FloatingTabBar tabs={tabs} activeIndex={activeIndex} onSwitchTab={handleSwitch} />
+      <View nativeID="bloom-tabs-backdrop" collapsable={false} style={styles.slot}>
+        <TabSlot detachInactiveScreens={false} style={styles.slot} renderFn={renderTabScreen} />
+      </View>
+      <FloatingTabBar
+        tabs={tabs}
+        activeIndex={activeIndex}
+        onSwitchTab={handleSwitch}
+        backdropSourceId="bloom-tabs-backdrop"
+        backdropRefreshKey={activeRouteName}
+      />
     </View>
   );
 }

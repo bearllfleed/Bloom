@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
-  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -19,6 +18,7 @@ import Svg, { Line, Path } from 'react-native-svg';
 
 import { haptics } from '@/platform/haptics';
 import { AppText } from '@/ui/components/AppText';
+import { LiquidGlassTabs } from '@/ui/components/LiquidGlassTabs';
 
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
@@ -329,7 +329,7 @@ export interface SketchTabOption<T extends string> {
   disabled?: boolean;
 }
 
-/** 安静无框亚麻分段槽（柔和纸底 + 双弹簧暖白纸片滑块） */
+/** 液态玻璃分段槽（偏好设置等视图使用，iOS 26+ 为原生 UIGlassEffect） */
 export function SketchTabs<T extends string>({
   options,
   value,
@@ -339,134 +339,17 @@ export function SketchTabs<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }) {
-  const { colors } = useTheme();
-  const sketch = useSketchPalette();
-  const reduced = useMotionReduced();
-  const [width, setWidth] = useState(0);
-  const [visual, setVisual] = useState<T>(value);
-  const lastIndexRef = useRef<number | null>(null);
-  const lastSegRef = useRef(0);
-
-  useEffect(() => {
-    setVisual(value);
-  }, [value]);
-
-  const pad = 4;
-  const height = 42;
-  const index = Math.max(
-    0,
-    options.findIndex((o) => o.value === visual),
-  );
-  const seg = width > 0 ? (width - pad * 2) / Math.max(1, options.length) : 0;
-  const startX = useSharedValue(0);
-  const endX = useSharedValue(0);
-
-  const moveThumb = (nextIdx: number, prevIdx: number | null, segW: number, animate: boolean) => {
-    const nextStart = nextIdx * segW;
-    const nextEnd = nextStart + segW;
-    cancelAnimation(startX);
-    cancelAnimation(endX);
-    if (!animate || prevIdx === null || prevIdx === nextIdx) {
-      startX.value = nextStart;
-      endX.value = nextEnd;
-      return;
-    }
-    if (reduced) {
-      startX.value = withTiming(nextStart, timing.reduced);
-      endX.value = withTiming(nextEnd, timing.reduced);
-      return;
-    }
-    if (nextIdx > prevIdx) {
-      endX.value = withSpring(nextEnd, springs.elasticLead);
-      startX.value = withSpring(nextStart, springs.elasticTrail);
-    } else {
-      startX.value = withSpring(nextStart, springs.elasticLead);
-      endX.value = withSpring(nextEnd, springs.elasticTrail);
-    }
-  };
-
-  useEffect(() => {
-    if (seg <= 0) return;
-    const widthChanged = Math.abs(lastSegRef.current - seg) > 0.5;
-    const prevIdx = lastIndexRef.current;
-    lastSegRef.current = seg;
-    lastIndexRef.current = index;
-    if (prevIdx === null || widthChanged) {
-      moveThumb(index, null, seg, false);
-      return;
-    }
-    if (prevIdx === index) return;
-    moveThumb(index, prevIdx, seg, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, reduced, seg]);
-
-  const thumbStyle = useAnimatedStyle(() => {
-    const left = Math.min(startX.value, endX.value);
-    const thumbW = Math.max(0, Math.abs(endX.value - startX.value));
-    return {
-      transform: [{ translateX: left }],
-      width: thumbW,
-    };
-  });
-
-  const thumbH = height - pad * 2;
-
   return (
-    <View
-      accessibilityRole="tablist"
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[styles.tabsRoot, { height, padding: pad, backgroundColor: sketch.trackFill }]}
-    >
-      {seg > 0 ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.tabsThumb,
-            {
-              top: pad,
-              left: pad,
-              height: thumbH,
-              backgroundColor: sketch.tabActiveFill,
-              borderColor: sketch.tabActiveBorder,
-            },
-            thumbStyle,
-          ]}
-        />
-      ) : null}
-
-      {options.map((option, optIdx) => {
-        const selected = option.value === visual;
-        const disabled = Boolean(option.disabled);
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="radio"
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
-            onPress={() => {
-              if (disabled || (option.value === value && option.value === visual)) return;
-              haptics.selection();
-              const prevIdx = lastIndexRef.current ?? index;
-              setVisual(option.value);
-              if (seg > 0) {
-                lastIndexRef.current = optIdx;
-                moveThumb(optIdx, prevIdx, seg, true);
-              }
-              onChange(option.value);
-            }}
-            style={[styles.tabItem, disabled && !selected && styles.tabDisabled]}
-          >
-            <AppText
-              variant="callout"
-              color={selected ? colors.emphasis : colors.textSecondary}
-              style={selected ? styles.tabLabelActive : undefined}
-            >
-              {option.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
+    <LiquidGlassTabs
+      options={options}
+      value={value}
+      onChange={onChange}
+      height={44}
+      padding={4}
+      tone="emphasis"
+      itemRole="radio"
+      deferChange
+    />
   );
 }
 
@@ -903,27 +786,6 @@ const styles = StyleSheet.create({
   tapeWrap: {
     alignSelf: 'center',
     zIndex: 3,
-  },
-  tabsRoot: {
-    flexDirection: 'row',
-    position: 'relative',
-    borderRadius: 13,
-  },
-  tabsThumb: {
-    position: 'absolute',
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabDisabled: {
-    opacity: 0.45,
-  },
-  tabLabelActive: {
-    fontWeight: '600',
   },
   iconFrame: {
     width: 80,

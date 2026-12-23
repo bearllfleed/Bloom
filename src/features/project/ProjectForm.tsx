@@ -444,6 +444,7 @@ export function ProjectForm({
             </AppText>
             <FormTabs
               disabled={graduated || !!lockedRecordMode || mode === 'edit'}
+              optimistic={false}
               value={recordMode}
               options={[
                 { value: 'count', label: '次数' },

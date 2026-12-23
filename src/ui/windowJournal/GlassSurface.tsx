@@ -9,6 +9,7 @@ import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type Vie
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isLiquidGlassAvailable, type GlassStyle } from 'expo-glass-effect';
 
+import { AndroidBackdropSurface, isAndroidBackdropReady } from '@/ui/components/AndroidBackdropSurface';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 let reduceTransparencyValue = false;
@@ -52,7 +53,7 @@ export function useReduceTransparency(): boolean {
   return useSyncExternalStore(subscribeReduceTransparency, readReduceTransparency, readReduceTransparency);
 }
 
-function nativeLiquidGlassReady(): boolean {
+export function isNativeLiquidGlassReady(): boolean {
   if (Platform?.OS !== 'ios') return false;
   try {
     return typeof isLiquidGlassAvailable === 'function' && isLiquidGlassAvailable();
@@ -69,6 +70,10 @@ export interface GlassSurfaceProps {
   borderRadius: number;
   glassStyle?: GlassStyle;
   isInteractive?: boolean;
+  /** Android 12+ 使用 Kyant0/AndroidLiquidGlass 采样指定 sibling nativeID 视图 */
+  backdropSourceId?: string;
+  /** 切换页面或内容变更时触发 Android Backdrop 重录 */
+  backdropRefreshKey?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -138,7 +143,7 @@ function resolveBorder(variant: GlassVariant, dark: boolean): string {
 
 export function GlassGroup({ children, spacing = 10, style }: GlassGroupProps) {
   const reduceTransparency = useReduceTransparency();
-  if (!reduceTransparency && nativeLiquidGlassReady() && GlassContainer) {
+  if (!reduceTransparency && isNativeLiquidGlassReady() && GlassContainer) {
     return (
       <GlassContainer spacing={spacing} style={style}>
         {children}
@@ -154,6 +159,8 @@ export function GlassSurface({
   borderRadius,
   glassStyle,
   isInteractive = false,
+  backdropSourceId,
+  backdropRefreshKey,
   style,
 }: GlassSurfaceProps) {
   const { colors, scheme = 'light', surfaces } = useTheme();
@@ -197,7 +204,7 @@ export function GlassSurface({
     style,
   ];
 
-  if (!reduceTransparency && nativeLiquidGlassReady()) {
+  if (!reduceTransparency && isNativeLiquidGlassReady()) {
     // 原生 GlassView 不叠加描边与 overflow:hidden，保留 UIKit 液态玻璃的高光折射边缘。
     return (
       <GlassView
@@ -221,6 +228,32 @@ export function GlassSurface({
           tint={useDark ? 'dark' : 'light'}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
+        />
+        {children}
+      </View>
+    );
+  }
+
+  if (!reduceTransparency && backdropSourceId && isAndroidBackdropReady()) {
+    const blurRadiusDp = variant === 'dock' ? 10 : 12;
+    const refractionHeightDp = variant === 'dock' ? 16 : 12;
+    const refractionAmountDp = variant === 'dock' ? 28 : 20;
+    return (
+      <View style={[{ borderRadius }, style]}>
+        <AndroidBackdropSurface
+          sourceNativeId={backdropSourceId}
+          refreshKey={backdropRefreshKey}
+          borderRadius={borderRadius}
+          tintColor={resolveNativeGlassTint(variant, isDarkScheme)}
+          fallbackColor={solidBg}
+          isDark={useDark}
+          blurRadiusDp={blurRadiusDp}
+          refractionHeightDp={refractionHeightDp}
+          refractionAmountDp={refractionAmountDp}
+          depthEffect
+          highlightAlpha={useDark ? 0.55 : 0.88}
+          shadowAlpha={useDark ? 0.34 : 0.14}
+          style={StyleSheet.absoluteFill}
         />
         {children}
       </View>

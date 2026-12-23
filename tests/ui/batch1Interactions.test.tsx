@@ -23,6 +23,14 @@ const mockHapticSelection = jest.fn();
 const mockTabSwitchFeedback = jest.fn();
 
 jest.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceTransparencyEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} }),
+  },
+  Platform: {
+    OS: 'android',
+    select: (map: Record<string, unknown>) => map.android ?? map.default,
+  },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: {
@@ -31,6 +39,21 @@ jest.mock('react-native', () => ({
     hairlineWidth: 1,
   },
   View: 'View',
+}));
+
+jest.mock('expo-blur', () => ({ BlurView: 'BlurView' }));
+jest.mock('expo-glass-effect', () => ({
+  isLiquidGlassAvailable: () => false,
+  GlassView: 'GlassView',
+  GlassContainer: 'GlassContainer',
+}));
+jest.mock('@/ui/components/AndroidBackdropSurface', () => ({
+  isAndroidBackdropReady: () => false,
+  isAndroidLensReady: () => false,
+  AndroidBackdropSurface: () => null,
+}));
+jest.mock('@/ui/components/NativeSegmentedControl', () => ({
+  NativeSegmentedControl: () => null,
 }));
 
 jest.mock('react-native-gesture-handler', () => ({
@@ -136,7 +159,11 @@ jest.mock('@/ui/theme/ThemeProvider', () => ({
   }),
 }));
 
-jest.mock('@/ui/windowJournal/GlassSurface', () => ({ GlassSurface: 'GlassSurface' }));
+jest.mock('@/ui/windowJournal/GlassSurface', () => ({
+  GlassSurface: 'GlassSurface',
+  useReduceTransparency: () => false,
+  isNativeLiquidGlassReady: () => false,
+}));
 jest.mock('@/ui/windowJournal/NavIcons', () => ({ JournalIcon: 'JournalIcon' }));
 jest.mock('@/ui/windowJournal/PoppyMark', () => ({ PoppyMark: 'PoppyMark' }));
 jest.mock('@/ui/windowJournal/assets', () => ({ ALBUM_PRINTS: {} }));

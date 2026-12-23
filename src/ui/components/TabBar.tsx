@@ -25,13 +25,18 @@ import { tabLabels } from '@/copy/common';
 import { feedback } from '@/platform/feedback';
 import { useNewBadges } from '@/stores/achievementSignals';
 import { useTabNavigation, type PrimaryTabKey } from '@/stores/tabNavigation';
+import {
+  AndroidBackdropSurface,
+  isAndroidBackdropReady,
+  isAndroidLensReady,
+} from '@/ui/components/AndroidBackdropSurface';
 import { AppText } from '@/ui/components/AppText';
 import { springs, useMotionReduced } from '@/ui/motion';
 import { samplePress } from '@/ui/motion/pressTrace';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { FLOATING_TAB_BAR_BOTTOM_GAP, FLOATING_TAB_BAR_HEIGHT } from '@/ui/tokens';
-import { GlassSurface } from '@/ui/windowJournal/GlassSurface';
+import { GlassSurface, useReduceTransparency } from '@/ui/windowJournal/GlassSurface';
 import { JournalIcon, type JournalIconName } from '@/ui/windowJournal/NavIcons';
 
 export const TAB_BAR_HEIGHT = FLOATING_TAB_BAR_HEIGHT;
@@ -40,6 +45,7 @@ export type TabKey = PrimaryTabKey;
 const DOCK_PADDING = 5;
 const DOCK_RADIUS = 32;
 const PILL_RADIUS = 27;
+const DOCK_CONTENT_NATIVE_ID = 'bloom-tabs-dock-content';
 const TAB_HOP_PEAK_Y = -3.5;
 const TAB_HOP_PEAK_SCALE = 1.09;
 const TAB_HOP_RISE_MS = 105;
@@ -180,20 +186,36 @@ export interface FloatingTabBarProps {
   tabs: readonly FloatingTabItem[];
   activeIndex: number;
   onSwitchTab: (tab: FloatingTabItem) => void;
+  backdropSourceId?: string;
+  backdropRefreshKey?: string;
 }
 
-export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBarProps) {
-  const { colors } = useTheme();
+export function FloatingTabBar({
+  tabs,
+  activeIndex,
+  onSwitchTab,
+  backdropSourceId,
+  backdropRefreshKey,
+}: FloatingTabBarProps) {
+  const { colors, scheme = 'light' } = useTheme();
+  const isDark = scheme === 'dark';
+  const reduceTransparency = useReduceTransparency();
   const insets = useSafeAreaInsets();
   const reduced = useMotionReduced();
   const triggerScrollTop = useTabNavigation((s) => s.triggerScrollTop);
   const [innerWidth, setInnerWidth] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const useAndroidGlassDroplet = !reduceTransparency && Boolean(backdropSourceId) && isAndroidLensReady();
+  const useAndroidTranslucentPill =
+    !useAndroidGlassDroplet && !reduceTransparency && Boolean(backdropSourceId) && isAndroidBackdropReady();
 
   const count = Math.max(1, tabs.length);
   const slotWidth = innerWidth > 0 ? innerWidth / count : 0;
 
   const pillX = useSharedValue(0);
   const dragging = useSharedValue(0);
+  const dragScale = useSharedValue(0);
   const hoveredIndex = useSharedValue(-1);
   const widthRef = useSharedValue(0);
   const countRef = useSharedValue(count);
@@ -300,6 +322,10 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
       const c = countRef.value;
       if (w <= 0 || c <= 1) return;
       dragging.value = 1;
+      if (!reduced) {
+        dragScale.value = withSpring(1, springs.tabHop);
+      }
+      scheduleOnRN(setIsDragging, true);
       const slot = w / c;
       const localX = event.x - DOCK_PADDING;
       const idx = Math.max(0, Math.min(c - 1, Math.floor(localX / slot)));
@@ -339,6 +365,8 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
       const c = countRef.value;
       const finalHover = hoveredIndex.value;
       dragging.value = 0;
+      dragScale.value = reduced ? 0 : withSpring(0, springs.tabHop);
+      scheduleOnRN(setIsDragging, false);
       hoveredIndex.value = -1;
       if (w <= 0 || c <= 1) return;
       const slot = w / c;
@@ -356,47 +384,100 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
     },
   });
 
-  const pillStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: pillX.value }],
-  }));
+  const pillStyle = useAnimatedStyle(() => {
+    const swell = dragScale.value;
+    if (swell === 0) {
+      return { transform: [{ translateX: pillX.value }] };
+    }
+    return {
+      transform: [{ translateX: pillX.value }, { scaleX: 1 + 0.06 * swell }, { scaleY: 1 + 0.1 * swell }],
+    };
+  });
 
   const bottomOffset = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_BOTTOM_GAP;
+  const dropletRefreshKey = `${backdropRefreshKey ?? ''}:${visualIndex}:${isDragging ? 1 : 0}`;
+  const dropletTint = isDragging
+    ? isDark
+      ? 'rgba(255, 255, 255, 0.08)'
+      : 'rgba(255, 252, 245, 0.14)'
+    : isDark
+      ? 'rgba(255, 255, 255, 0.12)'
+      : 'rgba(255, 252, 245, 0.24)';
+  const fallbackPillBg = useAndroidTranslucentPill
+    ? isDark
+      ? 'rgba(255, 255, 255, 0.14)'
+      : 'rgba(255, 252, 245, 0.72)'
+    : colors.tabPill;
 
   return (
     <View pointerEvents="box-none" style={[styles.anchor, { bottom: bottomOffset }]}>
       <GestureDetector gesture={pan}>
         <View>
-          <GlassSurface variant="dock" borderRadius={DOCK_RADIUS} isInteractive style={styles.dock}>
+          <GlassSurface
+            variant="dock"
+            borderRadius={DOCK_RADIUS}
+            isInteractive
+            backdropSourceId={backdropSourceId}
+            backdropRefreshKey={backdropRefreshKey}
+            style={styles.dock}
+          >
             <View
               style={styles.inner}
               onLayout={(e) => setInnerWidth(e.nativeEvent.layout.width)}
               accessibilityRole="tablist"
             >
-              {slotWidth > 0 ? (
+              {slotWidth > 0 && !useAndroidGlassDroplet ? (
                 <Animated.View
                   pointerEvents="none"
                   style={[
                     styles.pill,
                     {
                       width: slotWidth,
-                      backgroundColor: colors.tabPill,
+                      backgroundColor: fallbackPillBg,
                     },
                     pillStyle,
                   ]}
                 />
               ) : null}
-              {tabs.map((item, idx) => (
-                <DockTabButton
-                  key={item.key}
-                  item={item}
-                  index={idx}
-                  total={tabs.length}
-                  isFocused={idx === visualIndex}
-                  routeFocused={idx === activeIndex}
-                  hoveredIndex={hoveredIndex}
-                  onSelect={commitIndex}
-                />
-              ))}
+              <View nativeID={DOCK_CONTENT_NATIVE_ID} collapsable={false} style={styles.itemsLayer}>
+                {tabs.map((item, idx) => (
+                  <DockTabButton
+                    key={item.key}
+                    item={item}
+                    index={idx}
+                    total={tabs.length}
+                    isFocused={idx === visualIndex}
+                    routeFocused={idx === activeIndex}
+                    hoveredIndex={hoveredIndex}
+                    onSelect={commitIndex}
+                  />
+                ))}
+              </View>
+              {slotWidth > 0 && useAndroidGlassDroplet && backdropSourceId ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.pill, styles.glassDroplet, { width: slotWidth }, pillStyle]}
+                >
+                  <AndroidBackdropSurface
+                    sourceNativeId={backdropSourceId}
+                    overlayNativeId={DOCK_CONTENT_NATIVE_ID}
+                    refreshKey={dropletRefreshKey}
+                    borderRadius={PILL_RADIUS}
+                    tintColor={dropletTint}
+                    fallbackColor={isDark ? colors.card : colors.background}
+                    isDark={isDark}
+                    blurRadiusDp={isDragging ? 1.2 : 0}
+                    refractionHeightDp={isDragging ? 14 : 4}
+                    refractionAmountDp={isDragging ? 26 : 7}
+                    depthEffect
+                    chromaticAberration={isDragging}
+                    trackPosition
+                    highlightAlpha={isDark ? 0.72 : 0.94}
+                    shadowAlpha={isDark ? 0.36 : 0.14}
+                    style={StyleSheet.absoluteFill}
+                  />
+                </Animated.View>
+              ) : null}
             </View>
           </GlassSurface>
         </View>
@@ -442,12 +523,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     position: 'relative',
   },
+  itemsLayer: {
+    flex: 1,
+    flexDirection: 'row',
+  },
   pill: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
     borderRadius: PILL_RADIUS,
+  },
+  glassDroplet: {
+    zIndex: 4,
   },
   item: {
     flex: 1,
