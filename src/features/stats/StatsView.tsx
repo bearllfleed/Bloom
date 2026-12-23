@@ -44,6 +44,7 @@ import {
   CollapsibleGlassHeader,
 } from '@/ui/components/CollapsibleGlassHeader';
 import { DotPaper } from '@/ui/components/DotPaper';
+import { useUsingNativeTabBar } from '@/ui/components/tabBarMode';
 import { FlowerMark } from '@/ui/components/FlowerMark';
 import { HeatGrid } from '@/ui/components/HeatGrid';
 import { StatTile } from '@/ui/components/StatTile';
@@ -79,6 +80,7 @@ export function StatsView() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { colors } = useTheme();
+  const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
 
@@ -105,14 +107,13 @@ export function StatsView() {
 
   const selectTab = useCallback(
     (next: ReviewTab) => {
-      if (next === tab) return;
       feedback.select();
       startStatsTrace();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       scrollY.value = 0;
       setTab(next);
     },
-    [scrollY, startStatsTrace, tab],
+    [scrollY, startStatsTrace],
   );
 
   const tabs: { value: ReviewTab; label: string }[] = [
@@ -121,7 +122,9 @@ export function StatsView() {
     { value: 'records', label: '记录' },
   ];
 
-  const bottomPad = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
+  const bottomPad = usingNativeTabBar
+    ? Math.max(insets.bottom + 24, 108)
+    : Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
   const headerExpandedHeight = insets.top + COLLAPSIBLE_TITLE_EXPANDED + COLLAPSIBLE_TABS_HEIGHT;
 
   return (
@@ -144,7 +147,15 @@ export function StatsView() {
             <JournalIcon name="right" size={16} color={colors.textSecondary} />
           </Pressable>
         }
-        bottom={<UnderlineTabs options={tabs} value={tab} onChange={selectTab} style={{ marginHorizontal: sidePad }} />}
+        bottom={
+          <UnderlineTabs
+            deferChange
+            options={tabs}
+            value={tab}
+            onChange={selectTab}
+            style={{ marginHorizontal: sidePad }}
+          />
+        }
       />
 
       <Animated.ScrollView

@@ -48,7 +48,9 @@ import { useTabNavigation } from '@/stores/tabNavigation';
 import { useTodayStore } from '@/stores/todayStore';
 import { AppText } from '@/ui/components/AppText';
 import { DotPaper } from '@/ui/components/DotPaper';
+import { useUsingNativeTabBar } from '@/ui/components/tabBarMode';
 import { useMotionReduced } from '@/ui/motion';
+import { useScreenActive, useScreenActiveEffect } from '@/ui/motion/idle';
 import { ContentTransition } from '@/ui/motion/ContentTransition';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -65,12 +67,14 @@ function LiveFocusBannerText({ session }: { session: FocusSession }) {
   const { colors } = useTheme();
   const [now, setNow] = useState(clock.now);
 
+  const active = useScreenActive();
   useEffect(() => {
+    if (!active) return;
     setNow(clock.now());
     if (session.status !== 'running') return;
     const timer = setInterval(() => setNow(clock.now()), 500);
     return () => clearInterval(timer);
-  }, [session]);
+  }, [active, session]);
 
   const elapsed = focusService.elapsed(session, now);
   const label =
@@ -88,10 +92,10 @@ function LiveFocusBannerText({ session }: { session: FocusSession }) {
 }
 
 function SceneDateOverlay({ date, narrow }: { date: LocalDate; narrow: boolean }) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const { month, day } = parseLocalDate(date);
   const weekText = weekdayLabel(date).replace('周', '星期');
-  const inkColor = scheme === 'dark' ? '#FFF2D5' : '#492F20';
+  const inkColor = scheme === 'dark' ? colors.text : '#492F20';
   const body = (
     <>
       <View style={styles.dateNumRow}>
@@ -106,9 +110,7 @@ function SceneDateOverlay({ date, narrow }: { date: LocalDate; narrow: boolean }
   if (scheme === 'dark') {
     return (
       <View pointerEvents="none" style={styles.dateOverlay}>
-        <GlassSurface variant="darkPill" borderRadius={16} style={styles.dateOverlayDarkPill}>
-          {body}
-        </GlassSurface>
+        <View style={[styles.dateOverlayDarkPill, { backgroundColor: colors.scrim }]}>{body}</View>
       </View>
     );
   }
@@ -160,6 +162,7 @@ export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
   const { colors } = useTheme();
+  const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
 
@@ -204,15 +207,18 @@ export default function TodayScreen() {
 
   // 专注在收起状态自然到点时给一条轻提示（不强打断当前操作）
   const notifiedCompletedRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!lastCompleted || lastCompleted.source !== 'auto') return;
-    if (notifiedCompletedRef.current === lastCompleted.sessionId) return;
-    notifiedCompletedRef.current = lastCompleted.sessionId;
-    const mins = Math.max(1, Math.round(lastCompleted.totalSeconds / 60));
-    const projName = view.items.find((i) => i.project.id === lastCompleted.projectId)?.project.name ?? '专注';
-    overlay.toast(`已记入${projName} ${mins} 分钟`);
-    focusService.clearCompleted();
-  }, [lastCompleted, view.items]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!screenActive || !lastCompleted || lastCompleted.source !== 'auto') return;
+      if (notifiedCompletedRef.current === lastCompleted.sessionId) return;
+      notifiedCompletedRef.current = lastCompleted.sessionId;
+      const mins = Math.max(1, Math.round(lastCompleted.totalSeconds / 60));
+      const projName = view.items.find((i) => i.project.id === lastCompleted.projectId)?.project.name ?? '专注';
+      overlay.toast(`已记入${projName} ${mins} 分钟`);
+      focusService.clearCompleted();
+    },
+    [lastCompleted, view.items],
+  );
 
   // 再次点「今日」页签回到顶部，保留日期和筛选
   const mountedScrollToken = useRef(scrollTopToken);
@@ -230,22 +236,25 @@ export default function TodayScreen() {
   const targetIndex = items.findIndex((item) => item.project.id === (focusId ?? plantedId));
   const headerHeight = useRef(0);
 
-  useEffect(() => {
-    if (!focusId && !plantedId) return;
-    const frame = requestAnimationFrame(() => {
-      if (targetIndex >= 0) {
-        scroll.current?.scrollToIndex({ index: targetIndex, viewPosition: 0.45, animated: !reduced });
-      }
-    });
-    const timer = setTimeout(() => {
-      if (focusId) useTodayStore.getState().clearFocus();
-      else clearPlanted();
-    }, 1400);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [clearPlanted, focusId, focusToken, plantedId, reduced, targetIndex]);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!screenActive || (!focusId && !plantedId)) return;
+      const frame = requestAnimationFrame(() => {
+        if (targetIndex >= 0) {
+          scroll.current?.scrollToIndex({ index: targetIndex, viewPosition: 0.45, animated: !reduced });
+        }
+      });
+      const timer = setTimeout(() => {
+        if (focusId) useTodayStore.getState().clearFocus();
+        else clearPlanted();
+      }, 1400);
+      return () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(timer);
+      };
+    },
+    [clearPlanted, focusId, focusToken, plantedId, reduced, targetIndex],
+  );
 
   const cancelFlight = flight.cancel;
   const changeMode = useCallback(
@@ -414,7 +423,9 @@ export default function TodayScreen() {
             });
           }}
           contentContainerStyle={{
-            paddingBottom: Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16,
+            paddingBottom: usingNativeTabBar
+              ? Math.max(insets.bottom + 24, 108)
+              : Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16,
           }}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
@@ -541,6 +552,7 @@ const styles = StyleSheet.create({
     maxWidth: '44%',
   },
   dateOverlayDarkPill: {
+    borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },

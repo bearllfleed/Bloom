@@ -166,6 +166,65 @@ afterEach(async () => {
 });
 
 describe('底栏图标克制上跳反馈', () => {
+  test('路由提交前连续切换再点回今日，最后一次点击仍会导航', async () => {
+    const onSwitchTab = jest.fn();
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={0} onSwitchTab={onSwitchTab} />));
+    const bar = root.container.queryAll((n) => n.props.accessibilityRole === 'tablist')[0]!;
+    await act(async () => bar.props.onLayout({ nativeEvent: { layout: { width: 320 } } }));
+    const tabs = root.container.queryAll((n) => n.props.accessibilityRole === 'tab');
+    await act(async () => {
+      for (const i of [1, 2, 3, 0]) tabs[i]!.props.onPress();
+    });
+    expect(onSwitchTab.mock.calls.map(([tab]) => tab.key)).toEqual(['nest', 'stats', 'achievements', 'today']);
+    expect(mockTabSwitchFeedback).toHaveBeenCalledTimes(4);
+    expect(mockWithTiming.mock.invocationCallOrder[0]).toBeLessThan(onSwitchTab.mock.invocationCallOrder[0]!);
+  });
+
+  test('快速连续切页时视觉高亮立即跟随，并忽略过期的中间路由提交', async () => {
+    const onSwitchTab = jest.fn();
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={0} onSwitchTab={onSwitchTab} />));
+    const tabs = () => root.container.queryAll((n) => n.props.accessibilityRole === 'tab');
+
+    await act(async () => {
+      tabs()[1]!.props.onPress();
+      tabs()[2]!.props.onPress();
+    });
+    expect(tabs()[2]!.props.accessibilityState.selected).toBe(true);
+    expect(tabs()[1]!.props.accessibilityState.selected).toBe(false);
+
+    // 较早的第 1 项路由迟到提交时，高亮仍稳定留在第 2 项
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={1} onSwitchTab={onSwitchTab} />));
+    expect(tabs()[2]!.props.accessibilityState.selected).toBe(true);
+
+    // 目标第 2 项最终提交后同步完成，后续外部路由变更仍能正常跟随
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={2} onSwitchTab={onSwitchTab} />));
+    expect(tabs()[2]!.props.accessibilityState.selected).toBe(true);
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={3} onSwitchTab={onSwitchTab} />));
+    expect(tabs()[3]!.props.accessibilityState.selected).toBe(true);
+  });
+
+  test('相邻页签快速来回切换（0 → 1 → 0）时，迟到的第 1 项路由提交不会把高亮拉回', async () => {
+    const onSwitchTab = jest.fn();
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={0} onSwitchTab={onSwitchTab} />));
+    const tabs = () => root.container.queryAll((n) => n.props.accessibilityRole === 'tab');
+
+    await act(async () => {
+      tabs()[1]!.props.onPress();
+      tabs()[0]!.props.onPress();
+    });
+    expect(tabs()[0]!.props.accessibilityState.selected).toBe(true);
+    expect(tabs()[1]!.props.accessibilityState.selected).toBe(false);
+
+    // 较早发出的第 1 项导航迟到提交时，仍停留在用户最后选择的第 0 项
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={1} onSwitchTab={onSwitchTab} />));
+    expect(tabs()[0]!.props.accessibilityState.selected).toBe(true);
+    expect(tabs()[1]!.props.accessibilityState.selected).toBe(false);
+
+    // 后续外部路由切换到第 3 项仍能正常跟随
+    await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={3} onSwitchTab={onSwitchTab} />));
+    expect(tabs()[3]!.props.accessibilityState.selected).toBe(true);
+  });
+
   test('首屏挂载不触发上跳，切入新页签触发克制上跳与弹簧回弹，减弱动态下跳过', async () => {
     const onSwitchTab = jest.fn();
     await act(async () => root.render(<FloatingTabBar tabs={TABS} activeIndex={0} onSwitchTab={onSwitchTab} />));
@@ -192,6 +251,24 @@ describe('底栏图标克制上跳反馈', () => {
 });
 
 describe('双弹簧弹性下划线标签', () => {
+  test.each([true, false])('分段按钮快速切回时以最后一次选择为准，underline=%s', async (underline) => {
+    const onChange = jest.fn();
+    const options = [
+      { value: 'a', label: '甲' },
+      { value: 'b', label: '乙' },
+    ];
+    await act(async () =>
+      root.render(<SegmentedControl underline={underline} options={options} value="a" onChange={onChange} />),
+    );
+    const tabs = root.container.queryAll((n) => n.props.accessibilityRole === 'tab');
+    await act(async () => {
+      tabs[1]!.props.onPress();
+      tabs[1]!.props.onPress();
+      tabs[0]!.props.onPress();
+    });
+    expect(onChange.mock.calls).toEqual([['b'], ['a']]);
+  });
+
   test('记录方式等待面板确认，取消时保留原选项，锁定后不可操作', async () => {
     const onChange = jest.fn();
     const options = [

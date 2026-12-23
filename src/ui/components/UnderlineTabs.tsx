@@ -81,6 +81,7 @@ export function UnderlineTabs<T extends string>({
   const { colors } = useTheme();
   const reduced = useMotionReduced();
   const [visualValue, setVisualValue] = useState<T>(value);
+  const requestedValue = useRef(value);
   const [measured, setMeasured] = useState(false);
 
   const layoutsRef = useRef<Partial<Record<T, TabLayout>>>({});
@@ -91,6 +92,7 @@ export function UnderlineTabs<T extends string>({
   const endX = useSharedValue(0);
 
   useEffect(() => {
+    requestedValue.current = value;
     setVisualValue(value);
   }, [value]);
 
@@ -194,9 +196,10 @@ export function UnderlineTabs<T extends string>({
             disabled={disabled}
             onLayout={(event) => handleTabLayout(option.value, event)}
             onPress={() => {
-              if (option.value === value && option.value === visualValue) return;
+              if (option.value === requestedValue.current) return;
               if (haptic) haptics.selection();
               if (optimistic) {
+                requestedValue.current = option.value;
                 setVisualValue(option.value);
                 moveIndicator(option.value, true);
               }

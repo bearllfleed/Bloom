@@ -63,10 +63,12 @@ function CapsuleSegmentedControl<T extends string>({
   const reduced = useMotionReduced();
   const [width, setWidth] = useState(0);
   const [visualValue, setVisualValue] = useState<T>(value);
+  const requestedValue = useRef(value);
   const lastIndexRef = useRef<number | null>(null);
   const lastWidthRef = useRef(0);
 
   useEffect(() => {
+    requestedValue.current = value;
     setVisualValue(value);
   }, [value]);
 
@@ -132,11 +134,11 @@ function CapsuleSegmentedControl<T extends string>({
 
   const isFocus = surface === 'focus';
   const trackBg = isFocus ? 'rgba(255, 242, 213, 0.08)' : colors.sunken;
-  const thumbBg = isFocus ? 'rgba(246, 207, 135, 0.22)' : scheme === 'dark' ? '#315157' : colors.card;
+  const thumbBg = isFocus ? 'rgba(246, 207, 135, 0.22)' : scheme === 'dark' ? '#49494D' : colors.card;
   const thumbBorder = isFocus
     ? 'rgba(246, 207, 135, 0.26)'
     : scheme === 'dark'
-      ? 'rgba(255, 242, 213, 0.12)'
+      ? 'rgba(233, 231, 227, 0.12)'
       : 'rgba(66, 51, 28, 0.06)';
   const activeColor = isFocus ? colors.focusGold : colors.primary;
   const idleColor = isFocus ? colors.focusSecondary : colors.textSecondary;
@@ -170,9 +172,10 @@ function CapsuleSegmentedControl<T extends string>({
             accessibilityState={{ selected }}
             style={styles.item}
             onPress={() => {
-              if (option.value === value && option.value === visualValue) return;
+              if (option.value === requestedValue.current) return;
               haptics.selection();
               const prevIdx = lastIndexRef.current ?? index;
+              requestedValue.current = option.value;
               setVisualValue(option.value);
               if (segment > 0) {
                 lastIndexRef.current = optionIndex;

@@ -27,7 +27,8 @@ import { moodService } from '@/services/moodService';
 import { AppText } from '@/ui/components/AppText';
 import { FlowerGlyph } from '@/ui/components/FlowerMark';
 import { useMotionReduced } from '@/ui/motion';
-import { useAppActive, useIdleMotion, useScreenActive } from '@/ui/motion/idle';
+import { useAppActive, useScreenActive, useScreenActiveEffect, useScreenActiveSource } from '@/ui/motion/idle';
+import { idleMotionAllowed } from '@/ui/motion/idleState';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { duration, hitTarget, inset, radius, screenLayer, shadow, spring } from '@/ui/tokens';
 
@@ -47,7 +48,9 @@ interface FlightPath {
 export function useDayFlight() {
   const root = useRef<ComponentRef<typeof View>>(null);
   const mark = useRef<ComponentRef<typeof View>>(null);
-  const allowed = useIdleMotion();
+  const reduced = useMotionReduced();
+  const appActive = useAppActive();
+  const screen = useScreenActiveSource();
   const insets = useSafeAreaInsets();
   const [path, setPath] = useState<FlightPath | null>(null);
   const generation = useRef(0);
@@ -55,15 +58,20 @@ export function useDayFlight() {
     generation.current++;
     setPath(null);
   }, []);
+  useScreenActiveEffect(
+    (screenActive) => {
+      if (!idleMotionAllowed(reduced, appActive, screenActive)) cancel();
+    },
+    [appActive, cancel, reduced],
+  );
   useEffect(() => {
-    if (!allowed) cancel();
     if (!path) return;
     const timer = setTimeout(cancel, 820);
     return () => clearTimeout(timer);
-  }, [allowed, cancel, path]);
+  }, [cancel, path]);
   const start = useCallback(
     (card: ComponentRef<typeof View>, color: string) => {
-      if (!allowed || !mark.current || !root.current) return;
+      if (!idleMotionAllowed(reduced, appActive, screen.isActive()) || !mark.current || !root.current) return;
       const token = ++generation.current;
       root.current.measureInWindow((left, top, width, height) => {
         mark.current?.measureInWindow((markX, markY, markWidth, markHeight) => {
@@ -87,7 +95,7 @@ export function useDayFlight() {
         });
       });
     },
-    [allowed, insets.top],
+    [appActive, insets.top, reduced, screen],
   );
   return { root, mark, start, cancel, path };
 }

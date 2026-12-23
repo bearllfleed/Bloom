@@ -36,6 +36,7 @@ import { AppText } from '@/ui/components/AppText';
 import { projectColorOf } from '@/ui/components/ProjectBadge';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { useMotionReduced } from '@/ui/motion';
+import { useScreenActive } from '@/ui/motion/idle';
 import { samplePress } from '@/ui/motion/pressTrace';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -123,12 +124,14 @@ function LiveFocusPillLabel({ session }: { session: FocusSession }) {
   const { colors } = useTheme();
   const [now, setNow] = useState(clock.now);
 
+  const active = useScreenActive();
   useEffect(() => {
+    if (!active) return;
     setNow(clock.now());
     if (session.status !== 'running') return;
     const timer = setInterval(() => setNow(clock.now()), 500);
     return () => clearInterval(timer);
-  }, [session]);
+  }, [active, session]);
 
   const elapsed = focusService.elapsed(session, now);
   const display =

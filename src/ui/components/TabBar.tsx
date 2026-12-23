@@ -5,7 +5,7 @@
  * - 支持横向拖动切页：经过中间项仅放大图标、不加载页面、不震动；松手落入新项后切页并给一次选中触感；
  * - 移出栏外、拖回原项或中断时复位且零触感；重复点击当前页签回顶且零触感。
  */
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -70,6 +70,7 @@ const DockTabButton = memo(function DockTabButton({
   index,
   total,
   isFocused,
+  routeFocused,
   hoveredIndex,
   onSelect,
 }: {
@@ -77,6 +78,7 @@ const DockTabButton = memo(function DockTabButton({
   index: number;
   total: number;
   isFocused: boolean;
+  routeFocused: boolean;
   hoveredIndex: SharedValue<number>;
   onSelect: (index: number) => void;
 }) {
@@ -84,10 +86,10 @@ const DockTabButton = memo(function DockTabButton({
   const reduced = useMotionReduced();
   const visited = useRef(false);
   useEffect(() => {
-    if (isFocused) visited.current = true;
-  }, [isFocused]);
+    if (routeFocused) visited.current = true;
+  }, [routeFocused]);
 
-  const startTrace = useCommitPerfTrace(visited.current ? 'interaction.tab' : 'interaction.tab.first', isFocused);
+  const startTrace = useCommitPerfTrace(visited.current ? 'interaction.tab' : 'interaction.tab.first', routeFocused);
   const prevFocusedRef = useRef(isFocused);
   const pressScale = useSharedValue(1);
   const hopY = useSharedValue(0);
@@ -132,7 +134,7 @@ const DockTabButton = memo(function DockTabButton({
 
   const activeColor = colors.emphasis;
   const inactiveColor = colors.textSecondary;
-  const activeFill = scheme === 'dark' ? 'rgba(255, 188, 135, 0.25)' : '#FBE0BD';
+  const activeFill = scheme === 'dark' ? colors.tabPill : '#FBE0BD';
 
   return (
     <Pressable
@@ -147,7 +149,7 @@ const DockTabButton = memo(function DockTabButton({
         if (!reduced) pressScale.value = withTiming(1, { duration: 120 });
       }}
       onPress={() => {
-        if (!isFocused) startTrace();
+        if (!routeFocused) startTrace();
         onSelect(index);
       }}
       style={styles.item}
@@ -197,37 +199,96 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
   const countRef = useSharedValue(count);
   const activeRef = useSharedValue(activeIndex);
 
-  useEffect(() => {
-    widthRef.value = innerWidth;
-    countRef.value = count;
-    activeRef.value = activeIndex;
-    if (slotWidth <= 0) return;
-    const target = activeIndex * slotWidth;
-    pillX.value = reduced ? target : withTiming(target, { duration: 220, easing: Easing.out(Easing.cubic) });
-  }, [activeIndex, activeRef, count, countRef, innerWidth, pillX, reduced, slotWidth, widthRef]);
-
-  const commitIndex = useCallback(
-    (nextIndex: number) => {
-      const target = tabs[nextIndex];
-      if (!target) return;
-      if (nextIndex === activeIndex) {
-        triggerScrollTop(target.key);
-        return;
-      }
-      feedback.tabSwitch();
-      onSwitchTab(target);
+  // 路由提交可能晚于下一次点击。用最后一次选择驱动视觉高亮并记录被覆盖的在途目标，
+  // 避免 0 → 1 → 0 快速切回时迟到的第 1 项提交把胶囊和高亮拉回原处。
+  const [visualIndex, setVisualIndex] = useState(activeIndex);
+  const selectedIndex = useRef(activeIndex);
+  const pendingTargetRef = useRef<number | null>(null);
+  const supersededTargetsRef = useRef<Set<number>>(new Set());
+  const staleClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCommittedActive = useRef(activeIndex);
+  const clearStaleTimer = useCallback(() => {
+    if (staleClearTimerRef.current !== null) {
+      clearTimeout(staleClearTimerRef.current);
+      staleClearTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => clearStaleTimer, [clearStaleTimer]);
+  const movePill = useCallback(
+    (index: number) => {
+      if (slotWidth <= 0) return;
+      const target = index * slotWidth;
+      pillX.value = reduced ? target : withTiming(target, { duration: 125, easing: Easing.out(Easing.cubic) });
     },
-    [activeIndex, onSwitchTab, tabs, triggerScrollTop],
+    [pillX, reduced, slotWidth],
   );
 
-  const commitDragIndex = useCallback(
-    (nextIndex: number) => {
+  useLayoutEffect(() => {
+    widthRef.value = innerWidth;
+    countRef.value = count;
+    pillX.value = selectedIndex.current * slotWidth;
+  }, [count, countRef, innerWidth, pillX, slotWidth, widthRef]);
+
+  useLayoutEffect(() => {
+    if (lastCommittedActive.current === activeIndex) return;
+    lastCommittedActive.current = activeIndex;
+    if (pendingTargetRef.current !== null) {
+      if (pendingTargetRef.current === activeIndex) {
+        pendingTargetRef.current = null;
+        supersededTargetsRef.current.clear();
+        clearStaleTimer();
+      } else {
+        supersededTargetsRef.current.delete(activeIndex);
+        return;
+      }
+    } else if (supersededTargetsRef.current.has(activeIndex)) {
+      supersededTargetsRef.current.delete(activeIndex);
+      if (supersededTargetsRef.current.size === 0) clearStaleTimer();
+      return;
+    }
+    activeRef.value = activeIndex;
+    if (selectedIndex.current !== activeIndex) {
+      selectedIndex.current = activeIndex;
+      movePill(activeIndex);
+    }
+    setVisualIndex(activeIndex);
+  }, [activeIndex, activeRef, clearStaleTimer, movePill]);
+
+  const commitIndex = useCallback(
+    (nextIndex: number, fromDrag = false) => {
       const target = tabs[nextIndex];
-      if (!target || nextIndex === activeIndex) return;
+      if (!target) return;
+      if (nextIndex === selectedIndex.current) {
+        if (!fromDrag) triggerScrollTop(target.key);
+        return;
+      }
+      if (pendingTargetRef.current !== null && pendingTargetRef.current !== nextIndex) {
+        supersededTargetsRef.current.add(pendingTargetRef.current);
+      }
+      selectedIndex.current = nextIndex;
+      if (nextIndex === lastCommittedActive.current) {
+        pendingTargetRef.current = null;
+        supersededTargetsRef.current.delete(nextIndex);
+        if (supersededTargetsRef.current.size > 0) {
+          clearStaleTimer();
+          staleClearTimerRef.current = setTimeout(() => {
+            supersededTargetsRef.current.clear();
+            staleClearTimerRef.current = null;
+          }, 500);
+        }
+      } else {
+        supersededTargetsRef.current.delete(nextIndex);
+        pendingTargetRef.current = nextIndex;
+        clearStaleTimer();
+      }
+      activeRef.value = nextIndex;
+      // 拖动已在 UI 线程落位，点击则在进入目标页的渲染之前立即更新高亮与胶囊。
+      if (!fromDrag) movePill(nextIndex);
+      setVisualIndex(nextIndex);
       feedback.tabSwitch();
       onSwitchTab(target);
     },
-    [activeIndex, onSwitchTab, tabs],
+    [activeRef, clearStaleTimer, movePill, onSwitchTab, tabs, triggerScrollTop],
   );
 
   const pan = usePanGesture({
@@ -286,7 +347,7 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
         pillX.value = reduced
           ? finalHover * slot
           : withTiming(finalHover * slot, { duration: 190, easing: Easing.out(Easing.cubic) });
-        scheduleOnRN(commitDragIndex, finalHover);
+        scheduleOnRN(commitIndex, finalHover, true);
       } else {
         pillX.value = reduced
           ? activeRef.value * slot
@@ -330,7 +391,8 @@ export function FloatingTabBar({ tabs, activeIndex, onSwitchTab }: FloatingTabBa
                   item={item}
                   index={idx}
                   total={tabs.length}
-                  isFocused={idx === activeIndex}
+                  isFocused={idx === visualIndex}
+                  routeFocused={idx === activeIndex}
                   hoveredIndex={hoveredIndex}
                   onSelect={commitIndex}
                 />

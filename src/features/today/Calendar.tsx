@@ -224,6 +224,9 @@ export interface CalendarProps {
   onBackToToday: () => void;
 }
 
+const MONTH_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 };
+const dateKeyExtractor = (date: LocalDate) => date;
+
 export const Calendar = memo(function Calendar({
   todayMarkRef,
   onDragStart,
@@ -283,6 +286,44 @@ export const Calendar = memo(function Calendar({
       }
     },
     [bounds.max, bounds.min, onSelect, selected, weeks],
+  );
+
+  const getPageLayout = useCallback(
+    (_: ArrayLike<LocalDate> | null | undefined, index: number) => ({
+      length: pageWidth,
+      offset: pageWidth * index,
+      index,
+    }),
+    [pageWidth],
+  );
+
+  const handleMonthViewable = useCallback(({ viewableItems }: { viewableItems: { item: LocalDate }[] }) => {
+    const first = viewableItems[0]?.item;
+    if (first) setShownMonth(first);
+  }, []);
+
+  const renderMonthItem = useCallback(
+    ({ item }: { item: LocalDate }) => (
+      <View style={{ width: pageWidth }}>
+        <MonthGridPage month={item} weekStart={weekStart} selected={selected} today={today} onSelect={onSelect} />
+      </View>
+    ),
+    [onSelect, pageWidth, selected, today, weekStart],
+  );
+
+  const renderWeekItem = useCallback(
+    ({ item }: { item: LocalDate }) => (
+      <View style={{ width: pageWidth }}>
+        <WeekStripPage
+          weekStartDate={item}
+          selected={selected}
+          today={today}
+          onSelect={onSelect}
+          todayMarkRef={todayMarkRef}
+        />
+      </View>
+    ),
+    [onSelect, pageWidth, selected, today, todayMarkRef],
   );
 
   // 极大字体窄屏降级：日期加前后一天按键（interaction.md 1.1）
@@ -383,26 +424,16 @@ export const Calendar = memo(function Calendar({
             pagingEnabled
             style={{ width: pageWidth }}
             showsHorizontalScrollIndicator={false}
-            keyExtractor={(m) => m}
+            keyExtractor={dateKeyExtractor}
             initialScrollIndex={monthIndex}
-            getItemLayout={(_, index) => ({ length: pageWidth, offset: pageWidth * index, index })}
-            onScrollBeginDrag={() => onDragStart?.()}
-            onViewableItemsChanged={({ viewableItems }) => {
-              const first = viewableItems[0]?.item;
-              if (first) setShownMonth(first);
-            }}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-            renderItem={({ item }) => (
-              <View style={{ width: pageWidth }}>
-                <MonthGridPage
-                  month={item}
-                  weekStart={weekStart}
-                  selected={selected}
-                  today={today}
-                  onSelect={onSelect}
-                />
-              </View>
-            )}
+            getItemLayout={getPageLayout}
+            windowSize={3}
+            maxToRenderPerBatch={2}
+            initialNumToRender={1}
+            onScrollBeginDrag={onDragStart}
+            onViewableItemsChanged={handleMonthViewable}
+            viewabilityConfig={MONTH_VIEWABILITY_CONFIG}
+            renderItem={renderMonthItem}
           />
         </>
       ) : (
@@ -414,9 +445,9 @@ export const Calendar = memo(function Calendar({
           pagingEnabled
           style={{ width: pageWidth }}
           showsHorizontalScrollIndicator={false}
-          keyExtractor={(w) => w}
+          keyExtractor={dateKeyExtractor}
           initialScrollIndex={weekIndex}
-          getItemLayout={(_, index) => ({ length: pageWidth, offset: pageWidth * index, index })}
+          getItemLayout={getPageLayout}
           onScrollBeginDrag={() => {
             onDragStart?.();
             userDragging.current = true;
@@ -425,17 +456,7 @@ export const Calendar = memo(function Calendar({
           windowSize={3}
           maxToRenderPerBatch={2}
           initialNumToRender={1}
-          renderItem={({ item }) => (
-            <View style={{ width: pageWidth }}>
-              <WeekStripPage
-                weekStartDate={item}
-                selected={selected}
-                today={today}
-                onSelect={onSelect}
-                todayMarkRef={todayMarkRef}
-              />
-            </View>
-          )}
+          renderItem={renderWeekItem}
         />
       )}
     </View>

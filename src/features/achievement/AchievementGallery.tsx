@@ -37,6 +37,7 @@ import {
   CollapsibleGlassHeader,
 } from '@/ui/components/CollapsibleGlassHeader';
 import { DotPaper } from '@/ui/components/DotPaper';
+import { useUsingNativeTabBar } from '@/ui/components/tabBarMode';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StaggerItem } from '@/ui/components/StaggerItem';
 import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
@@ -147,7 +148,7 @@ const PrintTile = memo(function PrintTile({
                 : customPrint
                   ? customPrint.dominantLight
                   : scheme === 'dark'
-                    ? '#213B40'
+                    ? colors.journalBg
                     : '#F4ECDC',
             },
           ]}
@@ -169,7 +170,7 @@ const PrintTile = memo(function PrintTile({
                 <View
                   style={[
                     styles.lockedVeil,
-                    { backgroundColor: scheme === 'dark' ? 'rgba(17, 42, 48, 0.2)' : 'rgba(255, 250, 240, 0.2)' },
+                    { backgroundColor: scheme === 'dark' ? 'rgba(28, 28, 30, 0.2)' : 'rgba(255, 250, 240, 0.2)' },
                   ]}
                 />
               ) : null}
@@ -204,6 +205,7 @@ const PrintTile = memo(function PrintTile({
 export function AchievementGallery() {
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight, fontScale } = useWindowDimensions();
+  const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
   const params = useLocalSearchParams<{ focus?: string }>();
@@ -255,7 +257,9 @@ export function AchievementGallery() {
   const gap = 14;
   const pageWidth = Math.min(width, 560) - sidePad * 2;
   const tileSize = Math.floor((pageWidth - gap * (columns - 1)) / columns);
-  const bottomPad = Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
+  const bottomPad = usingNativeTabBar
+    ? Math.max(insets.bottom + 24, 108)
+    : Math.max(insets.bottom, 8) + FLOATING_TAB_BAR_CLEARANCE + 16;
   const headerExpandedHeight = insets.top + COLLAPSIBLE_TITLE_EXPANDED + COLLAPSIBLE_TABS_HEIGHT;
 
   const registerFrame = useCallback((id: string, node: ComponentRef<typeof View> | null) => {
@@ -280,7 +284,6 @@ export function AchievementGallery() {
 
   const handleFilterChange = useCallback(
     (next: GalleryFilter) => {
-      if (next === filter) return;
       feedback.select();
       startAchievementTrace();
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -288,7 +291,7 @@ export function AchievementGallery() {
       setFilter(next);
       setFilterWave((w) => w + 1);
     },
-    [filter, scrollY, startAchievementTrace],
+    [scrollY, startAchievementTrace],
   );
 
   const renderItem = useCallback(
@@ -327,6 +330,7 @@ export function AchievementGallery() {
         }
         bottom={
           <UnderlineTabs
+            deferChange
             options={FILTERS}
             value={filter}
             onChange={handleFilterChange}

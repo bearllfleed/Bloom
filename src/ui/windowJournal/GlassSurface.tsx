@@ -4,33 +4,52 @@
  * - 较早 iOS 未开启「减少透明度」时，降级为原生 BlurView + 薄高光描边；
  * - Android 或开启「减少透明度」时，降级为纸白 / 深青实底 + 细边，确保文字对比度 ≥ 4.5:1。
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isLiquidGlassAvailable, type GlassStyle } from 'expo-glass-effect';
 
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
+let reduceTransparencyValue = false;
+let reduceTransparencyInitialized = false;
+const reduceTransparencyListeners = new Set<() => void>();
+
+function ensureReduceTransparencySubscription(): void {
+  if (reduceTransparencyInitialized) return;
+  reduceTransparencyInitialized = true;
+  AccessibilityInfo?.isReduceTransparencyEnabled?.()
+    ?.then((value) => {
+      const next = Boolean(value);
+      if (next !== reduceTransparencyValue) {
+        reduceTransparencyValue = next;
+        reduceTransparencyListeners.forEach((listener) => listener());
+      }
+    })
+    .catch(() => {});
+  AccessibilityInfo?.addEventListener?.('reduceTransparencyChanged', (value) => {
+    const next = Boolean(value);
+    if (next !== reduceTransparencyValue) {
+      reduceTransparencyValue = next;
+      reduceTransparencyListeners.forEach((listener) => listener());
+    }
+  });
+}
+
+function subscribeReduceTransparency(onChange: () => void): () => void {
+  ensureReduceTransparencySubscription();
+  reduceTransparencyListeners.add(onChange);
+  return () => {
+    reduceTransparencyListeners.delete(onChange);
+  };
+}
+
+function readReduceTransparency(): boolean {
+  return reduceTransparencyValue;
+}
+
 export function useReduceTransparency(): boolean {
-  const [reduced, setReduced] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo?.isReduceTransparencyEnabled?.()
-      .then((value) => {
-        if (active) setReduced(Boolean(value));
-      })
-      .catch(() => {});
-    const sub = AccessibilityInfo?.addEventListener?.('reduceTransparencyChanged', (value) => {
-      setReduced(Boolean(value));
-    });
-    return () => {
-      active = false;
-      sub?.remove?.();
-    };
-  }, []);
-
-  return reduced;
+  return useSyncExternalStore(subscribeReduceTransparency, readReduceTransparency, readReduceTransparency);
 }
 
 function nativeLiquidGlassReady(): boolean {
@@ -60,24 +79,46 @@ export interface GlassGroupProps {
   style?: StyleProp<ViewStyle>;
 }
 
+function resolveNativeGlassTint(variant: GlassVariant, dark: boolean): string {
+  // iOS 26+ UIGlassEffect 自带光学磨砂与边缘折射，过高的底色透明度会盖住折射层次。
+  switch (variant) {
+    case 'darkCircle':
+    case 'darkPill':
+      return 'rgba(20, 32, 35, 0.18)';
+    case 'scenePill':
+      return dark ? 'rgba(28, 28, 30, 0.16)' : 'rgba(255, 250, 240, 0.22)';
+    case 'menu':
+      return dark ? 'rgba(40, 40, 43, 0.30)' : 'rgba(255, 252, 245, 0.36)';
+    case 'toast':
+      return dark ? 'rgba(40, 40, 43, 0.28)' : 'rgba(255, 252, 245, 0.34)';
+    case 'pill':
+      return dark ? 'rgba(40, 40, 43, 0.16)' : 'rgba(255, 250, 240, 0.20)';
+    case 'lightCircle':
+      return dark ? 'rgba(40, 40, 43, 0.12)' : 'rgba(255, 250, 240, 0.16)';
+    case 'dock':
+    default:
+      return dark ? 'rgba(40, 40, 43, 0.14)' : 'rgba(255, 250, 240, 0.18)';
+  }
+}
+
 function resolveTint(variant: GlassVariant, dark: boolean): string {
   switch (variant) {
     case 'darkCircle':
     case 'darkPill':
       return 'rgba(20, 32, 35, 0.28)';
     case 'scenePill':
-      return dark ? 'rgba(17, 42, 48, 0.38)' : 'rgba(255, 250, 240, 0.56)';
+      return dark ? 'rgba(28, 28, 30, 0.38)' : 'rgba(255, 250, 240, 0.56)';
     case 'menu':
-      return dark ? 'rgba(25, 48, 52, 0.78)' : 'rgba(255, 252, 245, 0.80)';
+      return dark ? 'rgba(40, 40, 43, 0.78)' : 'rgba(255, 252, 245, 0.80)';
     case 'toast':
-      return dark ? 'rgba(27, 50, 54, 0.76)' : 'rgba(255, 252, 245, 0.78)';
+      return dark ? 'rgba(40, 40, 43, 0.76)' : 'rgba(255, 252, 245, 0.78)';
     case 'pill':
-      return dark ? 'rgba(27, 50, 54, 0.64)' : 'rgba(255, 250, 240, 0.68)';
+      return dark ? 'rgba(40, 40, 43, 0.64)' : 'rgba(255, 250, 240, 0.68)';
     case 'lightCircle':
-      return dark ? 'rgba(29, 53, 57, 0.50)' : 'rgba(255, 250, 240, 0.58)';
+      return dark ? 'rgba(40, 40, 43, 0.50)' : 'rgba(255, 250, 240, 0.58)';
     case 'dock':
     default:
-      return dark ? 'rgba(29, 53, 57, 0.62)' : 'rgba(255, 250, 240, 0.68)';
+      return dark ? 'rgba(40, 40, 43, 0.62)' : 'rgba(255, 250, 240, 0.68)';
   }
 }
 
@@ -87,11 +128,11 @@ function resolveBorder(variant: GlassVariant, dark: boolean): string {
     case 'darkPill':
       return 'rgba(255, 242, 213, 0.28)';
     case 'scenePill':
-      return dark ? 'rgba(255, 242, 213, 0.26)' : 'rgba(255, 252, 245, 0.82)';
+      return dark ? 'rgba(233, 231, 227, 0.26)' : 'rgba(255, 252, 245, 0.82)';
     case 'lightCircle':
-      return dark ? 'rgba(255, 242, 213, 0.16)' : 'rgba(233, 224, 205, 0.78)';
+      return dark ? 'rgba(233, 231, 227, 0.16)' : 'rgba(233, 224, 205, 0.78)';
     default:
-      return dark ? 'rgba(255, 242, 213, 0.15)' : 'rgba(233, 224, 205, 0.90)';
+      return dark ? 'rgba(233, 231, 227, 0.15)' : 'rgba(233, 224, 205, 0.90)';
   }
 }
 
@@ -129,7 +170,7 @@ export function GlassSurface({
     ? 'rgba(25, 54, 59, 0.92)'
     : variant === 'scenePill'
       ? isDarkScheme
-        ? 'rgba(25, 54, 59, 0.90)'
+        ? 'rgba(40, 40, 43, 0.90)'
         : 'rgba(255, 252, 245, 0.92)'
       : variant === 'toast'
         ? colors.toast
@@ -157,13 +198,14 @@ export function GlassSurface({
   ];
 
   if (!reduceTransparency && nativeLiquidGlassReady()) {
+    // 原生 GlassView 不叠加描边与 overflow:hidden，保留 UIKit 液态玻璃的高光折射边缘。
     return (
       <GlassView
         glassEffectStyle={resolvedGlassStyle}
-        tintColor={tintColor}
+        tintColor={resolveNativeGlassTint(variant, isDarkScheme)}
         isInteractive={isInteractive}
         colorScheme={useDark ? 'dark' : 'light'}
-        style={[shellStyle, styles.glassNative]}
+        style={[{ borderRadius, boxShadow }, style]}
       >
         {children}
       </GlassView>
@@ -191,8 +233,5 @@ export function GlassSurface({
 const styles = StyleSheet.create({
   base: {
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  glassNative: {
-    overflow: 'hidden',
   },
 });
