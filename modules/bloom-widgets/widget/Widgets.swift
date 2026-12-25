@@ -198,7 +198,7 @@ private func art(_ name: String, pixels: Int = 180) -> Image {
         src, 0,
         [
           kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceCreateThumbnailMaxPixelSize: pixels,
+          kCGImageSourceThumbnailMaxPixelSize: pixels,
         ] as CFDictionary)
     {
       return Image(decorative: cg, scale: 3)
