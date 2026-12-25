@@ -23,6 +23,7 @@ import { completionRateOf, monthCompletedBetween, streakUnitOf, type HeatLevel }
 import type { DailyCounts, LocalDate, ProjectEntity, ProjectSnapshot } from '@/domain/types';
 import { achievementRepo, type StoredUnlock } from '@/data/repositories/achievementRepo';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
+import { getCurrentLocale, translate } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { getDataRevisions } from '@/stores/dataVersion';
 import { usePrefs } from '@/stores/prefsStore';
@@ -81,7 +82,7 @@ let snapshotCache: StatsSnapshot | null = null;
 function bundle(): StatsSnapshot {
   const revisions = getDataRevisions();
   const weekStart = usePrefs.getState().weekStart;
-  const key = [revisions.projects, revisions.checkins, revisions.clock, weekStart].join(':');
+  const key = [revisions.projects, revisions.checkins, revisions.clock, weekStart, getCurrentLocale()].join(':');
   if (!snapshotCache || snapshotCache.key !== key) {
     const { entities, counts, overview } = progressData();
     snapshotCache = {
@@ -242,7 +243,12 @@ function computeOverview() {
       peakWeekday,
       weekdayCounts,
       hourCounts,
-      peakHourLabel: `${partOfDay(startHour)} ${startHour}–${startHour + 2} 点`,
+      peakHourLabel: translate('partOfDay.peakRange', {
+        ns: 'stats',
+        part: partOfDay(startHour),
+        start: startHour,
+        end: startHour + 2,
+      }),
     };
   }
   return { active, recordDays: recordDays.size, total, best, weeks, habit, today, hasRecords: recordDays.size > 0 };
@@ -255,11 +261,11 @@ export function getOverview() {
 }
 
 function partOfDay(hour: number): string {
-  if (hour < 5) return '凌晨';
-  if (hour < 11) return '早上';
-  if (hour < 13) return '中午';
-  if (hour < 18) return '下午';
-  return '晚上';
+  if (hour < 5) return translate('partOfDay.lateNight', { ns: 'stats' });
+  if (hour < 11) return translate('partOfDay.morning', { ns: 'stats' });
+  if (hour < 13) return translate('partOfDay.noon', { ns: 'stats' });
+  if (hour < 18) return translate('partOfDay.afternoon', { ns: 'stats' });
+  return translate('partOfDay.evening', { ns: 'stats' });
 }
 
 function monthRange(month: LocalDate, today: LocalDate) {

@@ -14,15 +14,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   addMonths,
   formatMonthDay,
+  formatMonthDayWeekday,
   formatYearMonth,
+  monthShortName,
   parseLocalDate,
   startOfMonth,
   weekdayChar,
-  weekdayLabel,
+  weekdayShortLabel,
 } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { statsCopy } from '@/copy/phase2';
 import { historyCopy } from '@/copy/project';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { RecordDay, RecordFilters } from '@/features/history/RecordList';
 import { MoodEntry } from '@/features/mood/MoodEntry';
@@ -64,11 +67,22 @@ import { openDay } from './DayList';
 type ReviewTab = 'week' | 'mood' | 'records';
 type OverviewRange = 'week' | 'month' | 'year';
 
-function formatRangeLabel(start: LocalDate, end: LocalDate): string {
+type StatsT = ReturnType<typeof useT>['t'];
+
+function formatRangeLabel(start: LocalDate, end: LocalDate, t: StatsT): string {
   const s = parseLocalDate(start);
   const e = parseLocalDate(end);
-  if (s.month === e.month) return `${s.month} 月 ${s.day} 日 — ${e.day} 日`;
-  return `${s.month} 月 ${s.day} 日 — ${e.month} 月 ${e.day} 日`;
+  if (s.month === e.month) {
+    return t('weekView.rangeSameMonth', {
+      monthName: monthShortName(s.month),
+      startDay: s.day,
+      endDay: e.day,
+    });
+  }
+  return t('weekView.rangeCrossMonth', {
+    start: formatMonthDay(start),
+    end: formatMonthDay(end),
+  });
 }
 
 function percent(rate: number | null): string {
@@ -76,6 +90,7 @@ function percent(rate: number | null): string {
 }
 
 export function StatsView() {
+  const { t } = useT('stats');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -117,9 +132,9 @@ export function StatsView() {
   );
 
   const tabs: { value: ReviewTab; label: string }[] = [
-    { value: 'week', label: '概览' },
-    { value: 'mood', label: '心情' },
-    { value: 'records', label: '记录' },
+    { value: 'week', label: t('tabs.overview') },
+    { value: 'mood', label: t('tabs.mood') },
+    { value: 'records', label: t('tabs.records') },
   ];
 
   const bottomPad = usingNativeTabBar
@@ -130,19 +145,19 @@ export function StatsView() {
   return (
     <DotPaper>
       <CollapsibleGlassHeader
-        title="回顾"
+        title={t('tabs.stats', { ns: 'common' })}
         scrollY={scrollY}
         sidePadding={sidePad}
         right={
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="年度回顾"
+            accessibilityLabel={t('annualPoster.title')}
             hitSlop={8}
             onPress={() => router.push('/annual-review')}
             style={({ pressed }) => [styles.yearBtn, pressed && styles.pressed]}
           >
             <AppText variant="caption" tone="secondary">
-              年度回顾
+              {t('annualPoster.title')}
             </AppText>
             <JournalIcon name="right" size={16} color={colors.textSecondary} />
           </Pressable>
@@ -200,6 +215,7 @@ function OverviewSection({
   onChangeRange: (r: OverviewRange) => void;
   bounds: ReturnType<typeof statsBounds>;
 }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const { colors, scheme } = useTheme();
   const weekStart = usePrefs((s) => s.weekStart);
@@ -250,8 +266,8 @@ function OverviewSection({
     return (
       <View style={styles.emptyBox}>
         <View style={styles.cardTopRow}>
-          <AppText variant="title3">{formatRangeLabel(week.start, week.end)}</AppText>
-          <AppText tone="link">本周</AppText>
+          <AppText variant="title3">{formatRangeLabel(week.start, week.end, t)}</AppText>
+          <AppText tone="link">{t('range.thisWeek')}</AppText>
         </View>
         <View style={{ flexDirection: 'row', marginTop: 18 }}>
           {week.days.map((day) => (
@@ -265,8 +281,8 @@ function OverviewSection({
         </View>
         <View style={{ alignItems: 'center', marginTop: 24 }}>
           <SpotIllustration spot="diary" size={215} />
-          <AppText variant="title2">这一周，等你写下第一笔</AppText>
-          <CandyButton label="去今日  ›" variant="text" onPress={() => router.navigate('/')} />
+          <AppText variant="title2">{t('weekView.emptyTitle')}</AppText>
+          <CandyButton label={t('weekView.emptyAction')} variant="text" onPress={() => router.navigate('/')} />
         </View>
       </View>
     );
@@ -296,7 +312,7 @@ function OverviewSection({
       <View style={[styles.summaryCard, { backgroundColor: scheme === 'dark' ? '#20383D' : '#E9EDDA' }]}>
         <View style={styles.cardTopRow}>
           <AppText variant="callout" color={colors.text} style={styles.boldText}>
-            {formatRangeLabel(week.start, week.end)}
+            {formatRangeLabel(week.start, week.end, t)}
           </AppText>
         </View>
 
@@ -309,12 +325,14 @@ function OverviewSection({
                 style={[styles.heroNumber, { color: colors.primary }]}
               />
               <AppText variant="callout" color={colors.text} style={styles.heroUnit}>
-                次达标
+                {t('weekView.completedUnit', { count: week.totalCompleted })}
               </AppText>
             </>
           ) : (
             <AppText variant="title2" color={colors.primary}>
-              {week.recordedDays > 0 ? `本周记录了 ${week.recordedDays} 天` : '本周还没有达标记录'}
+              {week.recordedDays > 0
+                ? t('weekView.recordedDays', { count: week.recordedDays })
+                : t('weekView.noCompleted')}
             </AppText>
           )}
         </View>
@@ -344,7 +362,11 @@ function OverviewSection({
                 <Pressable
                   key={day.date}
                   accessibilityRole="button"
-                  accessibilityLabel={`${formatMonthDay(day.date)}，${day.isFuture ? '未来日期' : `${day.completed} 次达标`}`}
+                  accessibilityLabel={
+                    day.isFuture
+                      ? t('weekView.barFutureA11y', { date: formatMonthDay(day.date) })
+                      : t('weekView.barCompletedA11y', { date: formatMonthDay(day.date), count: day.completed })
+                  }
                   accessibilityState={{ selected: isSelected }}
                   onPress={() => selectBar(day.date, day.isFuture)}
                   style={styles.barCol}
@@ -376,7 +398,7 @@ function OverviewSection({
                     color={day.isToday ? colors.emphasis : isSelected ? colors.primary : colors.textSecondary}
                     style={isSelected || day.isToday ? styles.boldText : undefined}
                   >
-                    {`周${weekdayChar(day.weekday)}`}
+                    {weekdayShortLabel(day.weekday)}
                   </AppText>
                 </Pressable>
               );
@@ -387,18 +409,22 @@ function OverviewSection({
         {activeDay && !activeDay.isFuture ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`查看 ${formatMonthDay(activeDay.date)} 的打卡记录`}
+            accessibilityLabel={t('weekView.dayDrillA11y', { date: formatMonthDay(activeDay.date) })}
             onPress={() => openDay(activeDay.date)}
             style={[styles.dayDrillRow, { borderTopColor: colors.hairline }]}
           >
             <AppText variant="caption" color={colors.textSecondary}>
-              {`${formatMonthDay(activeDay.date)} ${weekdayLabel(activeDay.date)} · ${
-                activeDay.planned === 0 ? '没有计划' : `达标 ${activeDay.completed} / ${activeDay.planned} 项`
-              }`}
+              {activeDay.planned === 0
+                ? t('weekView.dayNoPlan', { date: formatMonthDayWeekday(activeDay.date) })
+                : t('weekView.dayProgress', {
+                    date: formatMonthDayWeekday(activeDay.date),
+                    done: activeDay.completed,
+                    planned: activeDay.planned,
+                  })}
             </AppText>
             <View style={styles.drillLink}>
               <AppText variant="caption" color={colors.primary} style={styles.boldText}>
-                查看记录
+                {t('weekView.viewRecords')}
               </AppText>
               <JournalIcon name="right" size={14} color={colors.primary} />
             </View>
@@ -408,15 +434,15 @@ function OverviewSection({
 
       {/* 各项目达标天数 */}
       <View style={styles.sectionHead}>
-        <AppText variant="title2">各项目达标天数</AppText>
+        <AppText variant="title2">{t('weekView.projectDaysTitle')}</AppText>
         <AppText variant="caption" tone="secondary">
-          截至今天
+          {t('weekView.asOfToday')}
         </AppText>
       </View>
 
       {week.projects.length === 0 ? (
         <AppText variant="callout" tone="secondary">
-          本周还没有项目计划
+          {t('weekView.noProjects')}
         </AppText>
       ) : (
         <View>
@@ -426,7 +452,7 @@ function OverviewSection({
               <Pressable
                 key={item.id}
                 accessibilityRole="button"
-                accessibilityLabel={`${item.name}，本周达标 ${item.doneDays} 天`}
+                accessibilityLabel={t('weekView.projectRowA11y', { name: item.name, count: item.doneDays })}
                 onPress={() => router.push(`/project/${item.id}`)}
                 style={({ pressed }) => [
                   styles.projectRow,
@@ -450,7 +476,7 @@ function OverviewSection({
                   </View>
                 </View>
                 <AppText variant="callout" color={colors.text} style={styles.daysText}>
-                  {`${item.doneDays} 天`}
+                  {t('annual.dayCount', { count: item.doneDays })}
                 </AppText>
                 <JournalIcon name="right" size={16} color={colors.textSecondary} />
               </Pressable>
@@ -463,14 +489,15 @@ function OverviewSection({
 }
 
 function RangeBar({ range, onChangeRange }: { range: OverviewRange; onChangeRange: (r: OverviewRange) => void }) {
+  const { t } = useT('stats');
   const { colors } = useTheme();
   return (
     <View style={styles.rangeRow}>
       {(
         [
-          { value: 'week', label: '本周' },
-          { value: 'month', label: '本月' },
-          { value: 'year', label: '全年' },
+          { value: 'week', label: t('range.week') },
+          { value: 'month', label: t('range.month') },
+          { value: 'year', label: t('range.year') },
         ] as const
       ).map((item) => {
         const selected = item.value === range;
@@ -498,6 +525,7 @@ function RangeBar({ range, onChangeRange }: { range: OverviewRange; onChangeRang
 }
 
 function MoodTabSection() {
+  const { t } = useT('stats');
   const router = useRouter();
   const { colors } = useTheme();
   const today = useLiveQuery(() => clock.today(), [], ['clock']);
@@ -511,14 +539,14 @@ function MoodTabSection() {
         onPress={() => router.push(todayMood ? readMoodPath(todayMood.id) : writeMoodPath(today))}
       />
       <View style={styles.moodHeader}>
-        <AppText variant="title2">最近心情</AppText>
+        <AppText variant="title2">{t('moodTab.recentTitle')}</AppText>
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/mood', params: { tab: 'review' } })}
           style={styles.yearBtn}
         >
           <AppText variant="callout" tone="link">
-            心情分析
+            {t('moodTab.analysis')}
           </AppText>
           <JournalIcon name="right" size={15} color={colors.primary} />
         </Pressable>
@@ -530,14 +558,14 @@ function MoodTabSection() {
         <View style={styles.emptySubBox}>
           <SpotIllustration spot="diary" size={134} />
           <AppText variant="callout" tone="secondary">
-            过去的心情会按日期收在这里
+            {t('moodTab.emptyRecent')}
           </AppText>
         </View>
       ) : null}
       <CandyButton
         variant="text"
         size="md"
-        label="全部心情"
+        label={t('moodTab.allMoods')}
         onPress={() => router.push('/mood')}
         style={{ marginTop: 12 }}
       />
@@ -546,6 +574,7 @@ function MoodTabSection() {
 }
 
 function RecordsTabSection() {
+  const { t } = useT('stats');
   const router = useRouter();
   const [filter, setFilter] = useState<string | null>(null);
   const projects = useLiveQuery(listProjects, [], ['projects']);
@@ -570,7 +599,12 @@ function RecordsTabSection() {
             {filter === null ? historyCopy.empty : historyCopy.emptyFiltered}
           </AppText>
           {filter !== null ? (
-            <CandyButton label="清除筛选" variant="secondary" size="sm" onPress={() => setFilter(null)} />
+            <CandyButton
+              label={t('recordsTab.clearFilter')}
+              variant="secondary"
+              size="sm"
+              onPress={() => setFilter(null)}
+            />
           ) : null}
         </View>
       ) : (
@@ -578,7 +612,7 @@ function RecordsTabSection() {
       )}
       {recentDays.length ? (
         <CandyButton
-          label="全部记录"
+          label={t('recordsTab.allRecords')}
           variant="text"
           size="md"
           onPress={() => router.push(filter ? { pathname: '/history', params: { projectId: filter } } : '/history')}
@@ -592,6 +626,7 @@ const HEAT_GAP_X = 1;
 const HEAT_GAP_Y = 2;
 
 const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] }) {
+  const { t } = useT('stats');
   const { heat: palette, colors: themeColors } = useTheme();
   const [gridWidth, setGridWidth] = useState(0);
   const [selection, setSelection] = useState<{ month: number; day: number } | null>(null);
@@ -616,7 +651,7 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
           {rows.map((_, month) => (
             <View key={month} style={[styles.monthLabelBox, { height: stepY }]}>
               <AppText variant="micro" tone="muted" style={styles.monthLabel}>
-                {month + 1}月
+                {monthShortName(month + 1)}
               </AppText>
             </View>
           ))}
@@ -642,7 +677,7 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
         <AppText variant="caption" tone={selected ? 'link' : 'secondary'}>
           {selected
             ? statsCopy.heatCaption(formatMonthDay(selected.date), selected.completed, selected.planned)
-            : '点按方格查看当天记录'}
+            : t('yearPanel.heatHint')}
         </AppText>
       </View>
     </>
@@ -650,6 +685,7 @@ const YearHeat = memo(function YearHeat({ rows }: { rows: (HeatCell | null)[][] 
 });
 
 const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDate; max: LocalDate; today: LocalDate }) {
+  useT('stats');
   const [month, setMonth] = useState(startOfMonth(today));
   const weekStart = usePrefs((s) => s.weekStart);
   const { stats, cells } = useLiveQuery(
@@ -749,6 +785,7 @@ const MonthPanel = memo(function MonthPanel({ min, max, today }: { min: LocalDat
 });
 
 const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; min: LocalDate }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const [year, setYear] = useState(parseLocalDate(today).year);
   const weekStart = usePrefs((s) => s.weekStart);
@@ -790,7 +827,7 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
       <CandyButton
         variant="secondary"
         size="md"
-        label={`查看 ${year} 年度回顾`}
+        label={t('yearPanel.viewAnnualReview', { year })}
         onPress={() => router.push({ pathname: '/annual-review', params: { year: String(year) } })}
       />
       <StickerCard>
@@ -839,7 +876,7 @@ const YearPanel = memo(function YearPanel({ today, min }: { today: LocalDate; mi
         </View>
       </StickerCard>
       <StickerCard>
-        <AppText variant="title3">{year} 年度热力</AppText>
+        <AppText variant="title3">{t('yearPanel.heatTitle', { year })}</AppText>
         <YearHeat key={year} rows={heat} />
       </StickerCard>
     </View>

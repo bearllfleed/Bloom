@@ -6,11 +6,15 @@ import { validateNestRequestBody } from './nestValidate';
 import { policyFor } from './recoveryPolicy';
 import { configurePush, markRead } from './nestPush';
 
-const fail = (status: number, error: string) => ({ status, body: { ok: false, error } });
+const fail = (status: number, error: string, code?: string) => ({
+  status,
+  body: { ok: false, ...(code ? { code } : undefined), error },
+});
 const done = (data: object = {}) => ({ status: 200, body: { ok: true, data } });
-const invalid = () => fail(400, '小窝请求格式有误，请刷新后重试');
-const paused = () => fail(409, '搭子服务暂时停写，仍可查看和停止分享');
-const changed = () => fail(409, '同步设备、成员或授权已变化，请刷新并在恢复中心重新确认');
+const invalid = () => fail(400, '小窝请求格式有误，请刷新后重试', 'VALIDATION_ERROR');
+const paused = () => fail(409, '搭子服务暂时停写，仍可查看和停止分享', 'RECOVERY_PAUSED');
+const changed = () => fail(409, '同步设备、成员或授权已变化，请刷新并在恢复中心重新确认', 'CONFLICT');
+const PUSH_COMMAND_FIELDS = new Set(['type', 'token', 'locale', 'timeZone']);
 const fields = new Set(['requestId', 'command', 'epoch', 'members', 'grantId', 'grantVersion']);
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -44,7 +48,7 @@ export function accountNestRequest(
   )
     return invalid();
   const auth = accountService.authenticate(authorization);
-  if (!auth) return fail(401, '请重新登录');
+  if (!auth) return fail(401, '请重新登录', 'AUTH_INVALID');
   const { account, deviceId } = auth;
   const id = account.id;
   const policy = policyFor(account.subject);
@@ -57,9 +61,9 @@ export function accountNestRequest(
   return withTransaction(db, () => {
     const now = clock();
     if (command.type === 'push') {
-      if (Object.keys(command).length !== 2) return invalid();
+      if (!('token' in command) || Object.keys(command).some((k) => !PUSH_COMMAND_FIELDS.has(k))) return invalid();
       if (command.token !== null && (frozen || !policy.readRecovery)) return paused();
-      return configurePush(db, id, deviceId, command.token) ? done() : invalid();
+      return configurePush(db, id, deviceId, command.token, command.locale, command.timeZone) ? done() : invalid();
     }
     if (command.type === 'readMessages') {
       if (

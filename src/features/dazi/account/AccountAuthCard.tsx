@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -27,11 +28,6 @@ import {
 import type { AccountAuthPurpose, CodeChallengeState } from './types';
 import { accountClient } from './useAccountClient';
 
-const AUTH_MODE_OPTIONS: readonly SegmentOption<AccountAuthPurpose>[] = [
-  { value: 'auth', label: accountCopy.authModeCopy.auth.tab },
-  { value: 'recover', label: accountCopy.authModeCopy.recover.tab },
-];
-
 export interface AccountAuthCardProps {
   busy: boolean;
   serviceError?: string | null;
@@ -40,6 +36,7 @@ export interface AccountAuthCardProps {
 
 export function AccountAuthCard({ busy, serviceError, onAuthenticated }: AccountAuthCardProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const [purpose, setPurpose] = useState<AccountAuthPurpose>('auth');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -48,6 +45,11 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
   const [localError, setLocalError] = useState<string | null>(null);
   const [suppressServiceError, setSuppressServiceError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const authModeOptions: readonly SegmentOption<AccountAuthPurpose>[] = [
+    { value: 'auth', label: accountCopy.authModeCopy.auth.tab },
+    { value: 'recover', label: accountCopy.authModeCopy.recover.tab },
+  ];
 
   const inFlight = busy || submitting;
   const modeCopy = accountCopy.authModeCopy[purpose];
@@ -101,7 +103,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
       setSecondsLeft(Math.max(0, Math.ceil(res.retryAfterSeconds)));
       setCode('');
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : '获取验证码失败，请检查网络后重试');
+      setLocalError(err instanceof Error ? err.message : t('account.authCard.requestCodeFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -118,8 +120,8 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
       const confirmed = await overlay.confirm({
         title: accountCopy.recoverConfirmTitle,
         message: accountCopy.recoverConfirmMessage,
-        confirmLabel: '确认找回并退出其他设备',
-        cancelLabel: '取消',
+        confirmLabel: t('account.authCard.confirmRecover'),
+        cancelLabel: t('common.cancel'),
       });
       if (!confirmed) return;
     }
@@ -134,7 +136,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
       setSecondsLeft(0);
       onAuthenticated?.();
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : '验证失败，请核对验证码后重试');
+      setLocalError(err instanceof Error ? err.message : t('account.authCard.verifyFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -146,10 +148,10 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
     <StickerCard>
       <View style={styles.root}>
         <AppText variant="title2" accessibilityRole="header">
-          邮箱验证
+          {t('account.authCard.header')}
         </AppText>
 
-        <SegmentedControl underline options={AUTH_MODE_OPTIONS} value={purpose} onChange={handleModeChange} />
+        <SegmentedControl underline options={authModeOptions} value={purpose} onChange={handleModeChange} />
 
         <View
           style={[
@@ -171,7 +173,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
         </View>
 
         <View style={styles.fieldGroup}>
-          <AppText variant="callout">邮箱地址</AppText>
+          <AppText variant="callout">{t('account.authCard.emailLabel')}</AppText>
           <TextField
             value={email}
             onChangeText={(text) => {
@@ -186,7 +188,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
             autoCorrect={false}
             textContentType="emailAddress"
             placeholder="name@example.com"
-            accessibilityLabel="搭子账号邮箱"
+            accessibilityLabel={t('account.authCard.emailA11y')}
             returnKeyType={challenge ? 'next' : 'send'}
             onSubmitEditing={() => {
               if (!challenge) void handleRequestCode();
@@ -196,7 +198,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
 
         {!challenge ? (
           <CandyButton
-            label="获取验证码"
+            label={t('account.authCard.getCode')}
             loading={inFlight}
             disabled={inFlight || !email.trim()}
             onPress={() => void handleRequestCode()}
@@ -205,10 +207,10 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
           <View style={styles.challengeBox}>
             <View style={styles.challengeMeta}>
               <AppText variant="caption" tone="secondary" style={styles.flexText}>
-                验证码有效期至 {formatEpochDateTime(challenge.expiresAt)}
+                {t('account.authCard.codeValidUntil', { time: formatEpochDateTime(challenge.expiresAt) })}
               </AppText>
               <CandyButton
-                label="更换邮箱"
+                label={t('account.authCard.changeEmail')}
                 variant="text"
                 size="sm"
                 disabled={inFlight}
@@ -222,7 +224,7 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
             </View>
 
             <View style={styles.fieldGroup}>
-              <AppText variant="callout">验证码</AppText>
+              <AppText variant="callout">{t('account.authCard.codeLabel')}</AppText>
               <TextField
                 value={code}
                 onChangeText={(text) => {
@@ -236,8 +238,8 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
                 autoCapitalize="none"
                 autoCorrect={false}
                 textContentType="oneTimeCode"
-                placeholder="输入验证码"
-                accessibilityLabel="邮箱验证码"
+                placeholder={t('account.authCard.codePlaceholder')}
+                accessibilityLabel={t('account.authCard.codeA11y')}
                 returnKeyType="done"
                 onSubmitEditing={() => void handleVerifyCode()}
               />
@@ -251,7 +253,11 @@ export function AccountAuthCard({ busy, serviceError, onAuthenticated }: Account
             />
 
             <CandyButton
-              label={secondsLeft > 0 ? `${secondsLeft} 秒后可重新获取` : '重新获取验证码'}
+              label={
+                secondsLeft > 0
+                  ? t('account.authCard.resendCountdown', { seconds: secondsLeft })
+                  : t('account.authCard.resendCode')
+              }
               variant="secondary"
               size="md"
               disabled={inFlight || secondsLeft > 0}

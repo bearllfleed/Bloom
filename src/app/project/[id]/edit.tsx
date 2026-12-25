@@ -8,6 +8,7 @@ import { toastCopy } from '@/copy/today';
 import { draftFromProject } from '@/features/project/draft';
 import { WaterSourceCard } from '@/features/detail/WaterSourceCard';
 import { ProjectForm } from '@/features/project/ProjectForm';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { projectService } from '@/services/projectService';
 import { getProject } from '@/services/queries';
@@ -17,6 +18,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 
 export default function EditProjectScreen() {
   const router = useRouter();
+  const { t } = useT('project');
   const { id } = useLocalSearchParams<{ id: string }>();
   const weekStart = usePrefs((s) => s.weekStart);
   const [today] = useState(() => clock.today());
@@ -25,7 +27,14 @@ export default function EditProjectScreen() {
   const [earliest] = useState(() => (project ? projectService.earliestRecordDate(project.id) : null));
 
   if (!project || !initial)
-    return <EmptyState message="这个项目找不到了" mood="puzzled" actionLabel="返回" onAction={() => router.back()} />;
+    return (
+      <EmptyState
+        message={t('detail.notFound')}
+        mood="puzzled"
+        actionLabel={t('actions.back', { ns: 'common' })}
+        onAction={() => router.back()}
+      />
+    );
 
   return (
     <ProjectForm

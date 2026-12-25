@@ -1,5 +1,5 @@
 /**
- * 搭子账号与找回小窝的文案、输入校验与隐私安全格式化函数。
+ * 搭子账号与找回小窝的文案、输入校验与隐私安全格式化函数（由 dazi 语言包动态驱动）。
  */
 import type { ProjectKind } from '@/domain/dazi/nest';
 import type {
@@ -13,57 +13,99 @@ import type {
   RecoverySyncState,
 } from '@/domain/dazi/recoveryContract';
 import { memberAliasOf } from '@/features/dazi/nest/copy';
+import { translate } from '@/i18n/core';
 
 import type { AccountAuthPurpose } from './types';
 
 export const EMAIL_MAX_LENGTH = 160;
 export const CODE_MAX_LENGTH = 12;
 
+const t = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'dazi', ...opts });
+
+function makeAuthModeCopy(mode: AccountAuthPurpose) {
+  return {
+    get tab() {
+      return t(`account.copy.authMode.${mode}.tab`);
+    },
+    get hint() {
+      return t(`account.copy.authMode.${mode}.hint`);
+    },
+    get submit() {
+      return t(`account.copy.authMode.${mode}.submit`);
+    },
+  };
+}
+
 export const accountCopy = {
-  title: '搭子账号',
-  devicesTitle: '登录设备',
-  nestDetailFallbackTitle: '小窝详情',
-  readOnlyShortNote: '登录即可进入小窝，并自动在当前手机继续同步。',
-  separationNote: '个人项目、历史记录、心情与备注仅保存在本机。',
-  unconfiguredTitle: '暂未开启搭子账号',
-  unconfiguredBody: '当前未连接搭子服务，本机记录可正常使用。',
-  restoringLabel: '正在检查账号状态…',
-  offlineRetryHint: '请检查网络后重试，本机打卡不受影响。',
-  localTestMailNote: '未注册邮箱将自动注册。',
-  welcomeHelperTitle: '登录搭子账号或导入个人备份',
-  welcomeHelperBody: '登录后可查看你的搭子小窝；个人历史打卡可通过 .bloom 备份导入。',
-  emptyNestsTitle: '还没有加入小窝',
-  emptyNestsBody: '去搭子页创建小窝，或用邀请码加入朋友的小窝。',
-  overviewMissingTitle: '暂未获取到小窝列表',
-  overviewMissingBody: '已登录账号，请点击重试加载小窝。',
+  get title() {
+    return t('account.copy.title');
+  },
+  get devicesTitle() {
+    return t('account.copy.devicesTitle');
+  },
+  get nestDetailFallbackTitle() {
+    return t('account.copy.nestDetailFallbackTitle');
+  },
+  get readOnlyShortNote() {
+    return t('account.copy.readOnlyShortNote');
+  },
+  get separationNote() {
+    return t('account.copy.separationNote');
+  },
+  get unconfiguredTitle() {
+    return t('account.copy.unconfiguredTitle');
+  },
+  get unconfiguredBody() {
+    return t('account.copy.unconfiguredBody');
+  },
+  get restoringLabel() {
+    return t('account.copy.restoringLabel');
+  },
+  get offlineRetryHint() {
+    return t('account.copy.offlineRetryHint');
+  },
+  get localTestMailNote() {
+    return t('account.copy.localTestMailNote');
+  },
+  get welcomeHelperTitle() {
+    return t('account.copy.welcomeHelperTitle');
+  },
+  get welcomeHelperBody() {
+    return t('account.copy.welcomeHelperBody');
+  },
+  get emptyNestsTitle() {
+    return t('account.copy.emptyNestsTitle');
+  },
+  get emptyNestsBody() {
+    return t('account.copy.emptyNestsBody');
+  },
+  get overviewMissingTitle() {
+    return t('account.copy.overviewMissingTitle');
+  },
+  get overviewMissingBody() {
+    return t('account.copy.overviewMissingBody');
+  },
   authModeCopy: {
-    auth: {
-      tab: '登录 / 注册',
-      hint: '输入邮箱获取验证码，未注册邮箱将自动注册。',
-      submit: '继续',
-    },
-    login: {
-      tab: '登录',
-      hint: '输入邮箱获取验证码登录。',
-      submit: '继续',
-    },
-    register: {
-      tab: '注册',
-      hint: '注册一个新的搭子账号。',
-      submit: '继续',
-    },
-    recover: {
-      tab: '找回账号',
-      hint: '找回后其他设备将全部退出，旧手机里的个人记录不受影响。',
-      submit: '验证找回并退出其他设备',
-    },
-  } satisfies Record<AccountAuthPurpose, { tab: string; hint: string; submit: string }>,
-  recoverConfirmTitle: '确认找回并退出其他设备？',
-  recoverConfirmMessage:
-    '验证成功后，该账号在所有其他设备上的登录都会立即退出；同步会暂停，旧手机中的本地记录仍会保留。',
-  logoutConfirmTitle: '退出当前搭子账号？',
-  logoutConfirmMessage: '退出后这台手机将停止同步，你的本地项目和打卡记录会完整保留。',
-  lostDeviceLimitNote: '提示：撤销同步设备会暂停分享，无法远程清空对方手机里的本地记录。',
+    auth: makeAuthModeCopy('auth'),
+    login: makeAuthModeCopy('login'),
+    register: makeAuthModeCopy('register'),
+    recover: makeAuthModeCopy('recover'),
+  } satisfies Record<AccountAuthPurpose, { readonly tab: string; readonly hint: string; readonly submit: string }>,
+  get recoverConfirmTitle() {
+    return t('account.copy.recoverConfirmTitle');
+  },
+  get recoverConfirmMessage() {
+    return t('account.copy.recoverConfirmMessage');
+  },
+  get logoutConfirmTitle() {
+    return t('account.copy.logoutConfirmTitle');
+  },
+  get logoutConfirmMessage() {
+    return t('account.copy.logoutConfirmMessage');
+  },
+  get lostDeviceLimitNote() {
+    return t('account.copy.lostDeviceLimitNote');
+  },
 } as const;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -71,24 +113,24 @@ const CODE_PATTERN = /^[0-9A-Za-z]{4,12}$/;
 
 export function validateEmail(raw: string): { valid: true; email: string } | { valid: false; error: string } {
   const email = raw.trim();
-  if (!email) return { valid: false, error: '请输入邮箱地址' };
+  if (!email) return { valid: false, error: t('account.copy.validate.emailEmpty') };
   if (email.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(email)) {
-    return { valid: false, error: '请输入正确的邮箱格式' };
+    return { valid: false, error: t('account.copy.validate.emailInvalid') };
   }
   return { valid: true, email };
 }
 
 export function validateVerificationCode(raw: string): { valid: true; code: string } | { valid: false; error: string } {
   const code = raw.trim();
-  if (!code) return { valid: false, error: '请输入验证码' };
+  if (!code) return { valid: false, error: t('account.copy.validate.codeEmpty') };
   if (!CODE_PATTERN.test(code)) {
-    return { valid: false, error: '验证码格式不正确，请核对后重试' };
+    return { valid: false, error: t('account.copy.validate.codeInvalid') };
   }
   return { valid: true, code };
 }
 
 export function formatEpochDateTime(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '时间未知';
+  if (!Number.isFinite(ms) || ms <= 0) return t('account.copy.unknownTime');
   const shifted = new Date(ms + 8 * 3_600_000);
   const y = shifted.getUTCFullYear();
   const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
@@ -99,43 +141,33 @@ export function formatEpochDateTime(ms: number): string {
 }
 
 export function formatDevicePlatform(platform?: RecoveryPlatform): string {
-  if (platform === 'ios') return 'iOS';
-  if (platform === 'android') return 'Android';
-  return '移动设备';
+  if (platform === 'ios') return t('account.copy.platform.ios');
+  if (platform === 'android') return t('account.copy.platform.android');
+  return t('account.copy.platform.mobile');
 }
 
 export function formatDeviceRole(device: DeviceSummary, currentDeviceId?: string): string {
   const isCurrent = Boolean(currentDeviceId && device.deviceId === currentDeviceId);
-  if (device.revokedAt || device.role === 'revoked') return '已退出';
-  if (device.role === 'sync_owner') return isCurrent ? '当前设备 · 正在同步' : '当前同步设备';
-  return isCurrent ? '当前设备 · 仅查看' : '仅查看';
+  if (device.revokedAt || device.role === 'revoked') return t('account.copy.deviceRole.revoked');
+  if (device.role === 'sync_owner') {
+    return isCurrent ? t('account.copy.deviceRole.currentSync') : t('account.copy.deviceRole.otherSync');
+  }
+  return isCurrent ? t('account.copy.deviceRole.currentReadOnly') : t('account.copy.deviceRole.otherReadOnly');
 }
 
 export function formatOverviewDeviceRole(role: RecoveryDeviceRole): string {
-  switch (role) {
-    case 'sync_owner':
-      return '当前同步设备';
-    case 'read_only':
-      return '仅查看（暂不自动同步）';
-    case 'unassigned':
-      return '仅查看（暂未指定同步设备）';
-    case 'revoked':
-      return '当前设备已退出登录';
-  }
+  return t(`account.copy.overviewRole.${role}`);
 }
 
 export function formatSyncStateLabel(syncState?: RecoverySyncState): string {
   switch (syncState) {
     case 'active':
-      return '同步中';
     case 'paused':
-      return '暂未更新';
     case 'pending_verify':
-      return '待确认';
     case 'revoked':
-      return '已停止';
+      return t(`account.copy.syncState.${syncState}`);
     default:
-      return '仅查看';
+      return t('account.copy.syncState.default');
   }
 }
 
@@ -186,27 +218,32 @@ export function formatRecoveryRowDisplay(
 
   const allPaused = row.participants.length > 0 && row.participants.every((p) => isPausedParticipant(p));
   const allPrivate = !activePublic;
-  const title = activePublic ? activePublic.name : allPaused ? '暂未更新' : '私人项目';
+  const title = activePublic
+    ? activePublic.name
+    : allPaused
+      ? t('account.copy.rowDisplay.paused')
+      : t('account.copy.rowDisplay.privateTitle');
 
   const myGrant = grants.find((g) => g.nestId === nest.id && g.rowId === row.id);
   const sorted = [...row.participants].sort((a, b) => Number(b.memberId === nest.me) - Number(a.memberId === nest.me));
 
   const participants: RecoveryParticipantDisplay[] = sorted.map((p) => {
     const isMe = p.memberId === nest.me;
-    const alias = isMe ? '我' : memberAliasOf(nest, p.memberId);
+    const alias = isMe ? t('common.me') : memberAliasOf(nest, p.memberId);
 
     if (isPausedParticipant(p)) {
+      const pausedText = t('account.copy.rowDisplay.paused');
       return {
         memberId: p.memberId,
         alias,
         isMe,
         isPaused: true,
         isHiddenPrivate: true,
-        visibilityLabel: '暂未更新',
-        progressText: '暂未更新',
+        visibilityLabel: pausedText,
+        progressText: pausedText,
         percent: 0,
         isDetail: false,
-        syncStateLabel: isMe && myGrant ? formatSyncStateLabel(myGrant.syncState) : '暂未更新',
+        syncStateLabel: isMe && myGrant ? formatSyncStateLabel(myGrant.syncState) : pausedText,
       };
     }
 
@@ -218,8 +255,12 @@ export function formatRecoveryRowDisplay(
         isPaused: false,
         isHiddenPrivate: p.visibility === 'private' && !isMe,
         visibilityLabel:
-          p.visibility === 'detail' ? '公开数值' : p.visibility === 'private' ? '仅比例（私密）' : '仅公开比例',
-        progressText: '等待新记录',
+          p.visibility === 'detail'
+            ? t('account.copy.rowDisplay.visDetail')
+            : p.visibility === 'private'
+              ? t('account.copy.rowDisplay.visPrivate')
+              : t('account.copy.rowDisplay.visPercent'),
+        progressText: t('account.copy.rowDisplay.waitingRecord'),
         percent: 0,
         isDetail: false,
       };
@@ -232,7 +273,7 @@ export function formatRecoveryRowDisplay(
         isMe,
         isPaused: false,
         isHiddenPrivate: false,
-        visibilityLabel: '公开数值',
+        visibilityLabel: t('account.copy.rowDisplay.visDetail'),
         progressText: `${value} / ${target} ${unit}`,
         percent: pct,
         isDetail: true,
@@ -247,7 +288,7 @@ export function formatRecoveryRowDisplay(
         isMe,
         isPaused: false,
         isHiddenPrivate: false,
-        visibilityLabel: '仅公开比例',
+        visibilityLabel: t('account.copy.rowDisplay.visPercent'),
         progressText: `${pct}%`,
         percent: pct,
         isDetail: false,
@@ -261,7 +302,7 @@ export function formatRecoveryRowDisplay(
       isMe,
       isPaused: false,
       isHiddenPrivate: !isMe,
-      visibilityLabel: '仅比例（私密）',
+      visibilityLabel: t('account.copy.rowDisplay.visPrivate'),
       progressText: `${pct}%`,
       percent: pct,
       isDetail: false,

@@ -7,6 +7,7 @@ import type { LocalDate } from '@/domain/types';
 import { getDatabase } from '@/data/db/client';
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo, PENDING_CHECKINS } from '@/data/repositories/metaRepo';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import * as notificationsModule from '@/platform/notifications';
@@ -38,6 +39,17 @@ const active = () => useFocusSession.getState().session;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let notices = Promise.resolve();
 
+function scheduleFocusNotification(session: FocusSession | null) {
+  const running = session?.status === 'running';
+  const due = session ? deadline(session) : null;
+  notificationsModule.setActiveFocusNotificationSession?.(running && session ? session.id : null);
+  notices = notices
+    .then(() =>
+      notificationsModule.notifications.focusEnd(due ? clock.toSystemTime(due) : null, session?.projectId, session?.id),
+    )
+    .catch(() => {});
+}
+
 function publish(session: FocusSession | null, lastCompleted?: FocusCompletedSummary | null) {
   useFocusSession.setState((prev) => ({
     session,
@@ -49,12 +61,7 @@ function publish(session: FocusSession | null, lastCompleted?: FocusCompletedSum
   clearTimeout(timer);
   const due = session ? deadline(session) : null;
   if (due !== null) timer = setTimeout(() => focusService.refresh(), Math.max(100, due - clock.now()));
-  notificationsModule.setActiveFocusNotificationSession?.(running && session ? session.id : null);
-  notices = notices
-    .then(() =>
-      notificationsModule.notifications.focusEnd(due ? clock.toSystemTime(due) : null, session?.projectId, session?.id),
-    )
-    .catch(() => {});
+  scheduleFocusNotification(session);
 }
 
 function write(session: FocusSession) {
@@ -64,7 +71,7 @@ function write(session: FocusSession) {
   );
 }
 
-const fail = (message = '未能保存专注，原场次保留，可重试') => {
+const fail = (message = translate('focus.saveFailed', { ns: 'today' })) => {
   useFocusSession.setState({ error: message });
   feedback.error('focus-write');
 };
@@ -94,6 +101,9 @@ export const focusService = {
   },
   clearCompleted() {
     useFocusSession.setState({ lastCompleted: null });
+  },
+  rescheduleNotification() {
+    scheduleFocusNotification(active());
   },
   start(projectId: string, mode: FocusSession['mode'], minutes: number) {
     const project = projectEntities().find((item) => item.id === projectId);
@@ -176,7 +186,7 @@ export const focusService = {
       if (update(freeze(session, end, 'review'))) {
         const saved = this.save('auto', foregroundNow);
         if (!saved && !foregroundNow) {
-          useFocusSession.setState({ error: '已到点，未保存；原场次已保留，可重试' });
+          useFocusSession.setState({ error: translate('focus.autoSaveFailed', { ns: 'today' }) });
         }
       }
     }
@@ -216,7 +226,11 @@ export const focusService = {
         if (rows.some((row) => row.eligible)) metaRepo.set(PENDING_CHECKINS, String(clock.now()));
       });
     } catch {
-      fail(source === 'auto' ? '已到点，未保存；原场次已保留，可重试' : '未能保存专注，原场次保留，可重试');
+      fail(
+        source === 'auto'
+          ? translate('focus.autoSaveFailed', { ns: 'today' })
+          : translate('focus.saveFailed', { ns: 'today' }),
+      );
       return false;
     }
     const totalSeconds = rows.reduce((sum, r) => sum + r.seconds, 0);
@@ -273,3 +287,9 @@ export const focusService = {
     return Math.floor(elapsedMs(session.intervals, Math.min(deadline(session) ?? now, now)) / 1000);
   },
 };
+
+events.subscribe((event) => {
+  if (event.type === 'localeChanged') {
+    focusService.rescheduleNotification();
+  }
+});

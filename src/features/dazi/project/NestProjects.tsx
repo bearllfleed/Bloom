@@ -13,6 +13,7 @@ import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { isDaziEnabled } from '@/features/dazi/gate';
 import { formatParticipantProgress } from '@/features/dazi/nest/copy';
 import { useNestState } from '@/features/dazi/nest/useNestClient';
+import { translate, useT } from '@/i18n';
 import { nestClient } from '@/services/dazi/nestClient';
 import { waterBinding } from '@/services/healthWaterService';
 import { getProject } from '@/services/queries';
@@ -101,7 +102,7 @@ function openInfoSheet(title: string, message: string) {
       <AppText variant="body" tone="secondary">
         {message}
       </AppText>
-      <CandyButton label="知道了" onPress={close} />
+      <CandyButton label={translate('common.ok', { ns: 'dazi' })} onPress={close} />
     </View>
   ));
 }
@@ -123,34 +124,35 @@ function formatChoiceDetail(choice: NestChoice): string {
 export function openNestProjects(options: OpenNestProjectsOptions): void {
   if (!isDaziEnabled()) return;
   const state: NestState = nestClient.getState();
+  const ts = (key: string) => translate(`project.sheet.${key}`, { ns: 'dazi' });
 
   if (options.mode === 'share') {
     if (!options.projectId) return;
     const project = getProject(options.projectId);
     if (!project) {
-      overlay.toast('找不到这个项目');
+      overlay.toast(ts('projectNotFound'));
       return;
     }
     const existingBindings = state.bindings.filter((b: NestBinding) => b.projectId === options.projectId && !b.stopped);
     if (waterBinding()?.projectId === options.projectId && existingBindings.length === 0) {
-      openInfoSheet('暂不支持分享', '已关联健康数据的项目不能参与搭子，健康明细只保存在本机。');
+      openInfoSheet(ts('unsupportedTitle'), ts('healthUnsupported'));
       return;
     }
     if (project.status !== 'active' && existingBindings.length === 0) {
       openInfoSheet(
-        '暂不支持分享',
-        project.status === 'paused' ? '已暂停的项目恢复后才可分享给搭子。' : '已毕业的项目不再同步到搭子小窝。',
+        ts('unsupportedTitle'),
+        project.status === 'paused' ? ts('pausedUnsupported') : ts('graduatedUnsupported'),
       );
       return;
     }
     if (!state.connected) {
       if (!state.configured) {
-        openInfoSheet('暂未连接搭子服务', '你的个人记录安全保存在本机。');
+        openInfoSheet(ts('serviceNotConnectedTitle'), ts('serviceNotConnectedBody'));
         return;
       }
       if (state.accountMode) {
         openAccountAuthSheet({
-          title: '登录后分享给搭子',
+          title: ts('loginToShareTitle'),
           onAuthenticated: () => {
             openNestProjects(options);
           },
@@ -167,12 +169,12 @@ export function openNestProjects(options: OpenNestProjectsOptions): void {
     }
   } else if (!state.connected) {
     if (!state.configured) {
-      openInfoSheet('暂未连接搭子服务', '你的个人记录安全保存在本机。');
+      openInfoSheet(ts('serviceNotConnectedTitle'), ts('serviceNotConnectedBody'));
       return;
     }
     if (state.accountMode) {
       openAccountAuthSheet({
-        title: '邮箱登录',
+        title: translate('account.authSheet.defaultTitle', { ns: 'dazi' }),
         onAuthenticated: () => openNestProjects(options),
       });
       return;
@@ -202,28 +204,30 @@ export function openNestProjects(options: OpenNestProjectsOptions): void {
 }
 
 function SheetHead({ title, onBack, onClose }: { title: string; onBack?: () => void; onClose: () => void }) {
+  const { t } = useT('dazi');
   return (
     <View style={styles.sheetHead}>
-      {onBack ? <RoundIconButton icon="back" label="返回" onPress={onBack} /> : null}
+      {onBack ? <RoundIconButton icon="back" label={t('common.back')} onPress={onBack} /> : null}
       <AppText variant="title3" numberOfLines={1} style={styles.headTitle} accessibilityRole="header">
         {title}
       </AppText>
-      <RoundIconButton icon="close" label="关闭" onPress={onClose} />
+      <RoundIconButton icon="close" label={t('common.close')} onPress={onClose} />
     </View>
   );
 }
 
 function SharePreviewBox({ choices }: { choices: readonly NestChoice[] }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
 
   return (
     <View style={[styles.previewBox, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}>
       <AppText variant="caption" tone="muted">
-        搭子可以看到
+        {t('project.sheet.previewHeader')}
       </AppText>
       {choices.length === 0 ? (
         <AppText variant="callout" tone="secondary">
-          勾选上方项目后，这里会显示实际分享内容
+          {t('project.sheet.previewEmpty')}
         </AppText>
       ) : (
         <View style={styles.previewList}>
@@ -246,7 +250,7 @@ function SharePreviewBox({ choices }: { choices: readonly NestChoice[] }) {
         </View>
       )}
       <AppText variant="caption" tone="muted">
-        现在和以后加入的成员都能看到项目名称和详细进度。
+        {t('project.sheet.previewDisclosure')}
       </AppText>
     </View>
   );
@@ -262,6 +266,7 @@ interface NestProjectsSheetProps {
 
 function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsSheetProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { height: windowHeight } = useWindowDimensions();
   const state: NestState = useNestState();
   const choices = useMemo<NestChoice[]>(() => {
@@ -316,7 +321,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
     state.offline ? (
       <View style={[styles.banner, { backgroundColor: colors.sunken, borderColor: colors.warning }]}>
         <AppText variant="caption" tone="warning" style={styles.bannerText}>
-          当前离线，联网后才能分享；本机记录不受影响。
+          {t('project.sheet.offlineNotice')}
         </AppText>
       </View>
     ) : null;
@@ -333,12 +338,12 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
   if (step === 'proPrompt') {
     return (
       <View style={styles.sheetRoot}>
-        <SheetHead title="分享给多个小窝" onBack={() => setStep(returnStep)} onClose={close} />
+        <SheetHead title={t('project.sheet.proPromptTitle')} onBack={() => setStep(returnStep)} onClose={close} />
         <AppText variant="body" tone="secondary">
-          同一个个人项目同时分享给多个小窝需要 Pro 权益。
+          {t('project.sheet.proPromptBody')}
         </AppText>
-        <CandyButton label="返回修改" onPress={() => setStep(returnStep)} />
-        <CandyButton label="取消" variant="text" onPress={close} />
+        <CandyButton label={t('project.sheet.backToEdit')} onPress={() => setStep(returnStep)} />
+        <CandyButton label={t('common.cancel')} variant="text" onPress={close} />
       </View>
     );
   }
@@ -347,11 +352,11 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
     if (!nest) {
       return (
         <View style={styles.sheetRoot}>
-          <SheetHead title="分享项目" onClose={close} />
+          <SheetHead title={t('project.sheet.shareProjectTitle')} onClose={close} />
           <AppText variant="body" tone="secondary">
-            找不到对应的小窝，请刷新后再试。
+            {t('project.sheet.nestNotFound')}
           </AppText>
-          <CandyButton label="关闭" onPress={close} />
+          <CandyButton label={t('common.close')} onPress={close} />
         </View>
       );
     }
@@ -382,7 +387,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
       for (const item of selectedChoices) {
         const limitErr = validateShareProjectLimits(item.name, item.progress?.detail?.unit);
         if (limitErr) {
-          setError(`「${item.name}」${limitErr}`);
+          setError(t('project.sheet.limitErrorWithName', { name: item.name, error: limitErr }));
           return;
         }
       }
@@ -406,10 +411,10 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
           const latestNest = findNestById(latestState.nests, nest.id) ?? nest;
           options.onInvite(latestNest, latestState.offline);
         } else {
-          overlay.toast(`已分享 ${selectedChoices.length} 个项目`);
+          overlay.toast(t('project.sheet.sharedCountToast', { count: selectedChoices.length }));
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : '分享失败，请稍后重试');
+        setError(err instanceof Error ? err.message : t('project.sheet.shareFailed'));
       } finally {
         setBusy(false);
       }
@@ -417,7 +422,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
 
     return (
       <View style={styles.sheetRoot}>
-        <SheetHead title="分享项目" onClose={close} />
+        <SheetHead title={t('project.sheet.shareProjectTitle')} onClose={close} />
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={{ maxHeight: maxScrollHeight }}
@@ -428,7 +433,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
           {available.length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: colors.sunken }]}>
               <AppText variant="callout" tone="secondary">
-                {choices.length === 0 ? '还没有可分享的个人项目' : '可用项目都已分享到这个小窝'}
+                {choices.length === 0 ? t('project.sheet.noProjects') : t('project.sheet.allShared')}
               </AppText>
             </View>
           ) : (
@@ -461,7 +466,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
                         tone={crossNest && !state.pro ? 'warning' : 'secondary'}
                         numberOfLines={1}
                       >
-                        {crossNest && !state.pro ? '已分享给其他小窝 · 需 Pro' : formatChoiceDetail(choice)}
+                        {crossNest && !state.pro ? t('project.sheet.crossNestNeedsPro') : formatChoiceDetail(choice)}
                       </AppText>
                     </View>
                     <View
@@ -484,7 +489,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
           {unavailable.length > 0 ? (
             <View style={styles.list}>
               <AppText variant="caption" tone="muted">
-                暂不可分享
+                {t('project.sheet.unavailableSection')}
               </AppText>
               {unavailable.map((choice) => (
                 <View
@@ -510,16 +515,21 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
             </View>
           ) : null}
 
-          <CandyButton label="＋ 新建项目" variant="secondary" size="md" onPress={launchCreate} />
+          <CandyButton
+            label={t('project.sheet.newProjectButton')}
+            variant="secondary"
+            size="md"
+            onPress={launchCreate}
+          />
           {renderError()}
         </ScrollView>
         <SketchButton
           label={
             selectedChoices.length > 0
               ? options.onInvite
-                ? '分享并邀请朋友'
-                : `分享 ${selectedChoices.length} 个项目`
-              : '请选择项目'
+                ? t('project.sheet.shareAndInvite')
+                : t('project.sheet.shareCountButton', { count: selectedChoices.length })
+              : t('project.sheet.selectProjectPrompt')
           }
           disabled={selectedChoices.length === 0 || state.offline || busy}
           loading={busy}
@@ -533,11 +543,11 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
     if (!nest || !activeRowId) {
       return (
         <View style={styles.sheetRoot}>
-          <SheetHead title="管理分享" onClose={close} />
+          <SheetHead title={t('project.sheet.manageTitle')} onClose={close} />
           <AppText variant="body" tone="secondary">
-            该分享已移除。
+            {t('project.sheet.shareRemoved')}
           </AppText>
-          <CandyButton label="关闭" onPress={close} />
+          <CandyButton label={t('common.close')} onPress={close} />
         </View>
       );
     }
@@ -559,21 +569,21 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
   const shareProjectId = options.projectId;
   const shareChoice = shareProjectId ? choiceMap.get(shareProjectId) : undefined;
   const localProject = shareProjectId ? getProject(shareProjectId) : null;
-  const shareName = shareChoice?.name ?? localProject?.name ?? '当前项目';
+  const shareName = shareChoice?.name ?? localProject?.name ?? t('project.sheet.currentProjectFallback');
 
   if (step === 'shareConfirm') {
     if (!nest || !shareProjectId || !shareChoice) {
       return (
         <View style={styles.sheetRoot}>
           <SheetHead
-            title="分享项目"
+            title={t('project.sheet.shareProjectTitle')}
             onBack={state.nests.length > 1 ? () => setStep('shareChoose') : undefined}
             onClose={close}
           />
           <AppText variant="body" tone="secondary">
-            找不到目标小窝或项目。
+            {t('project.sheet.targetNotFound')}
           </AppText>
-          <CandyButton label="关闭" onPress={close} />
+          <CandyButton label={t('common.close')} onPress={close} />
         </View>
       );
     }
@@ -596,9 +606,9 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
         await nestClient.publish(nest.id, items);
         feedback.mutateSuccess();
         close();
-        overlay.toast(`已分享到「${nest.name}」`);
+        overlay.toast(t('project.sheet.sharedToNestToast', { name: nest.name }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : '分享失败，请稍后重试');
+        setError(err instanceof Error ? err.message : t('project.sheet.shareFailed'));
       } finally {
         setBusy(false);
       }
@@ -607,7 +617,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
     return (
       <View style={styles.sheetRoot}>
         <SheetHead
-          title={`分享到「${nest.name}」`}
+          title={t('project.sheet.shareToNestTitle', { name: nest.name })}
           onBack={state.nests.length > 1 ? () => setStep('shareChoose') : undefined}
           onClose={close}
         />
@@ -621,7 +631,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
           {renderError()}
         </ScrollView>
         <SketchButton
-          label="分享 1 个项目"
+          label={t('project.sheet.shareOneProject')}
           disabled={state.offline || busy}
           loading={busy}
           onPress={() => void submitShare()}
@@ -632,7 +642,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHead title={`分享「${shareName}」`} onClose={close} />
+      <SheetHead title={t('project.sheet.shareNamedTitle', { name: shareName })} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: maxScrollHeight }}
@@ -665,7 +675,9 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
                     {item.name}
                   </AppText>
                   <AppText variant="caption" tone={existing ? 'link' : 'secondary'} numberOfLines={1}>
-                    {existing ? '已分享 · 管理' : `${item.members.length} 位成员`}
+                    {existing
+                      ? t('project.sheet.alreadySharedManage')
+                      : t('common.membersCount', { count: item.members.length })}
                   </AppText>
                 </View>
                 <Icon name="chevron-right" size={18} color={colors.textMuted} />
@@ -675,7 +687,7 @@ function NestProjectsSheet({ options, initialSelectedIds, close }: NestProjectsS
         </View>
       </ScrollView>
       <CandyButton
-        label="新建小窝"
+        label={t('project.sheet.createNewNest')}
         variant="secondary"
         onPress={() => {
           close();
@@ -702,6 +714,7 @@ function ManageRowView({
   close: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const binding = state.bindings.find((b) => b.nestId === nest.id && b.rowId === rowId && !b.stopped);
   const choice = binding ? choiceMap.get(binding.projectId) : undefined;
   const localProject = binding ? getProject(binding.projectId) : null;
@@ -710,7 +723,9 @@ function ManageRowView({
   const projectName =
     choice?.name ??
     localProject?.name ??
-    (myParticipant && myParticipant.visibility !== 'private' ? myParticipant.name : '当前项目');
+    (myParticipant && myParticipant.visibility !== 'private'
+      ? myParticipant.name
+      : t('project.sheet.currentProjectFallback'));
 
   const isLegacyRestricted = Boolean(binding && (binding.visibility !== 'detail' || binding.audienceScope !== 'nest'));
 
@@ -721,11 +736,11 @@ function ManageRowView({
   if (!binding && !myParticipant) {
     return (
       <View style={styles.sheetRoot}>
-        <SheetHead title="管理分享" onBack={onBack} onClose={close} />
+        <SheetHead title={t('project.sheet.manageTitle')} onBack={onBack} onClose={close} />
         <AppText variant="body" tone="secondary">
-          这项分享已移除。
+          {t('project.sheet.thisShareRemoved')}
         </AppText>
-        <CandyButton label="关闭" onPress={close} />
+        <CandyButton label={t('common.close')} onPress={close} />
       </View>
     );
   }
@@ -739,9 +754,9 @@ function ManageRowView({
         await nestClient.unshare(nest.id, rowId);
         feedback.mutateSuccess();
         close();
-        overlay.toast('已停止分享，个人项目保留');
+        overlay.toast(t('project.sheet.stoppedShareToast'));
       } catch (err) {
-        setError(err instanceof Error ? err.message : '操作失败，请稍后重试');
+        setError(err instanceof Error ? err.message : t('nest.sheets.operationFailed'));
       } finally {
         setBusy(false);
       }
@@ -749,9 +764,9 @@ function ManageRowView({
 
     return (
       <View style={styles.sheetRoot}>
-        <SheetHead title="停止分享？" onBack={() => setConfirmRemove(false)} onClose={close} />
+        <SheetHead title={t('project.sheet.stopShareTitle')} onBack={() => setConfirmRemove(false)} onClose={close} />
         <AppText variant="body" tone="secondary">
-          「{projectName}」将从「{nest.name}」移除，你的个人项目和历史记录完全保留。
+          {t('project.sheet.stopShareBody', { projectName, nestName: nest.name })}
         </AppText>
         {error ? (
           <View style={[styles.banner, { backgroundColor: colors.sunken, borderColor: colors.danger }]}>
@@ -761,13 +776,13 @@ function ManageRowView({
           </View>
         ) : null}
         <CandyButton
-          label="确认停止分享"
+          label={t('project.sheet.confirmStopShare')}
           variant="danger"
           loading={busy}
           disabled={busy}
           onPress={() => void submitRemove()}
         />
-        <CandyButton label="取消" variant="text" onPress={() => setConfirmRemove(false)} />
+        <CandyButton label={t('common.cancel')} variant="text" onPress={() => setConfirmRemove(false)} />
       </View>
     );
   }
@@ -780,9 +795,9 @@ function ManageRowView({
       await nestClient.setVisibility(nest.id, rowId, 'detail', 'nest');
       feedback.mutateSuccess();
       close();
-      overlay.toast('已升级为新版分享');
+      overlay.toast(t('project.sheet.upgradedToast'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '升级失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('project.sheet.upgradeFailed'));
     } finally {
       setBusy(false);
     }
@@ -790,18 +805,19 @@ function ManageRowView({
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHead title="管理分享" onBack={onBack} onClose={close} />
+      <SheetHead title={t('project.sheet.manageTitle')} onBack={onBack} onClose={close} />
       <View style={[styles.previewBox, { backgroundColor: colors.sunken, borderColor: colors.hairline }]}>
         <AppText variant="title3" numberOfLines={1}>
           {projectName}
         </AppText>
         <AppText variant="caption" tone="secondary">
-          已分享至「{nest.name}」{choice ? ` · ${kindLabel(choice.kind)}` : ''}
-          {binding?.pending ? ' · 待联网同步' : ''}
+          {t('project.sheet.sharedToNestMeta', { name: nest.name })}
+          {choice ? ` · ${kindLabel(choice.kind)}` : ''}
+          {binding?.pending ? t('project.sheet.pendingSyncMeta') : ''}
         </AppText>
         {isLegacyRestricted ? (
           <AppText variant="caption" tone="muted">
-            这是旧版受限分享，不会自动向新成员公开。你可以一次性升级为新版分享（展示名称和详细进度，后续成员可见），或直接停止分享。
+            {t('project.sheet.legacyNotice')}
           </AppText>
         ) : null}
       </View>
@@ -816,7 +832,7 @@ function ManageRowView({
 
       {isLegacyRestricted ? (
         <SketchButton
-          label="按新版规则重新发布"
+          label={t('project.sheet.republishLegacy')}
           disabled={state.offline || busy}
           loading={busy}
           onPress={() => void handleUpgradeLegacy()}
@@ -824,7 +840,7 @@ function ManageRowView({
       ) : null}
 
       <CandyButton
-        label="停止分享"
+        label={t('project.sheet.stopShare')}
         variant="danger"
         disabled={busy}
         onPress={() => {

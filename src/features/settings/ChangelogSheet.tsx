@@ -3,6 +3,7 @@
  */
 import { StyleSheet, View } from 'react-native';
 
+import { translate } from '@/i18n/core';
 import { changelogCopy } from '@/copy/project';
 import type { ChangelogEntry } from '@/copy/changelog';
 import { overlay } from '@/stores/overlayQueue';
@@ -17,7 +18,10 @@ function ChangelogContent({ entry, onClose }: { entry: ChangelogEntry; onClose: 
   const { colors } = useTheme();
   return (
     <View style={styles.root}>
-      <SheetTitle title={changelogCopy.title} subtitle={`版本 ${entry.version}`} />
+      <SheetTitle
+        title={changelogCopy.title}
+        subtitle={translate('changelog.versionSubtitle', { ns: 'settings', version: entry.version })}
+      />
       <View style={styles.list}>
         {entry.items.map((item) => (
           <View key={item} style={styles.item}>

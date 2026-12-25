@@ -1,0 +1,127 @@
+{
+  "appName": "Sunsprig",
+  "appNameDev": "Sunsprig Dev",
+  "appNamePreview": "Sunsprig Beta",
+  "tabs": {
+    "today": "Today",
+    "nest": "Nest",
+    "stats": "Review",
+    "achievements": "Badges"
+  },
+  "placeholder": {
+    "comingSoon": "Coming soon"
+  },
+  "trust": {
+    "localOnly": "Your data stays on this device"
+  },
+  "boot": {
+    "upgradeFailedTitle": "Data upgrade didn't finish",
+    "upgradeFailedMessage": "Your data is untouched. Export the diagnostic log for support, then install the fix.",
+    "startFailedTitle": "Sunsprig couldn't start",
+    "startFailedMessage": "Something went wrong during startup. Export the diagnostic log for support, then reopen after the fix.",
+    "exportLogs": "Export diagnostic log"
+  },
+  "actions": {
+    "ok": "Got it",
+    "done": "Done",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "Saved",
+    "delete": "Delete",
+    "edit": "Edit",
+    "close": "Close",
+    "back": "Back",
+    "retry": "Retry",
+    "skip": "Skip",
+    "more": "More",
+    "undo": "Undo",
+    "restore": "Restore",
+    "all": "All",
+    "share": "Share",
+    "copy": "Copy",
+    "copied": "Copied",
+    "loading": "Loading…"
+  },
+  "language": {
+    "sectionTitle": "Language",
+    "system": "Follow System",
+    "hint": "Takes effect immediately and syncs reminders and widgets",
+    "zhHans": "简体中文",
+    "zhHant": "繁體中文",
+    "en": "English"
+  },
+  "notifications": {
+    "reminderChannel": "Habit Reminders",
+    "daziChannel": "Nest Notifications",
+    "focusEndTitle": "Focus complete",
+    "focusEndBody": "Open Sunsprig to review your session.",
+    "testTitle": "Test Reminder",
+    "testBody": "Notifications are working properly",
+    "eveningTitle": "Evening Summary",
+    "eveningFallback": "You still have habits waiting today",
+    "eveningBody_one": "{{count}} habit waiting for you: {{names}}{{tail}}",
+    "eveningBody_other": "{{count}} habits waiting for you: {{names}}{{tail}}",
+    "eveningTail": " and more",
+    "projectReminder": "Time for \"{{name}}\"",
+    "repeatReminder": "Still waiting for you: {{name}}",
+    "reminderBody": "Time to check in",
+    "listSeparator": ", "
+  },
+  "calendar": {
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month"
+  },
+  "a11y": {
+    "back": "Back",
+    "close": "Close",
+    "closeMenu": "Close menu",
+    "dismissKeyboard": "Dismiss keyboard",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "search": "Search",
+    "clearSearch": "Clear search",
+    "cancelSearch": "Cancel search",
+    "newBadges": "New badges available",
+    "tabItem": "{{label}}, tab {{index}} of {{total}}",
+    "appIcon": "Sunsprig icon",
+    "nickname": "Nickname",
+    "timeTravel": "Time travel active: {{label}}. Tap to open controls."
+  },
+  "timeTravel": {
+    "simulated": "Sim: {{label}}"
+  },
+  "colors": {
+    "strawberry": "Berry",
+    "cherry": "Terracotta",
+    "peach": "Apricot",
+    "lemon": "Amber",
+    "matcha": "Moss",
+    "mint": "Sage",
+    "soda": "Sky",
+    "blueberry": "Indigo",
+    "grape": "Wisteria",
+    "taro": "Lilac",
+    "milktea": "Linen",
+    "cloud": "Mist"
+  },
+  "avatars": {
+    "plain": "Orange Blossom",
+    "strawHat": "Tabby Cat",
+    "headband": "Sneaker",
+    "headphones": "Headphones",
+    "glasses": "Red Book",
+    "flower": "Starlight",
+    "scarf": "Collie",
+    "gradCap": "Grad Cap"
+  },
+  "date": {
+    "weekdaysShort": ["M", "T", "W", "T", "F", "S", "S"],
+    "weekdaysLabel": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "monthsShort": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    "monthDay": "{{monthName}} {{day}}",
+    "monthDayWeekday": "{{weekday}}, {{monthDay}}",
+    "yearMonth": "{{monthName}} {{year}}",
+    "widgetMonthTitle": "{{monthName}} {{year}}"
+  }
+}

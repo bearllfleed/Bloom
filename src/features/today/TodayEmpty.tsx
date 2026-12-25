@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EMPTY_STATE_TEMPLATE_IDS, templateById } from '@/copy/templates';
 import { todayCopy } from '@/copy/today';
+import { useT } from '@/i18n';
 import type { DayEmptyReason } from '@/services/queries';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -19,12 +20,13 @@ import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason, null>; isToday: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('today');
 
   if (reason === 'noProjects') {
     return (
       <View style={styles.root}>
         <AppText variant="title2" style={styles.heading}>
-          今天想做点什么？
+          {t('empty.prompt')}
         </AppText>
         <View style={styles.list}>
           {EMPTY_STATE_TEMPLATE_IDS.map((id) => {
@@ -34,7 +36,7 @@ export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason
               <Pressable
                 key={id}
                 accessibilityRole="button"
-                accessibilityLabel={`${template.name}，${template.summary}`}
+                accessibilityLabel={t('empty.templateA11y', { name: template.name, summary: template.summary })}
                 onPress={() => router.push({ pathname: '/project/new', params: { template: id } })}
                 style={({ pressed }) => [
                   styles.templateRow,
@@ -51,7 +53,7 @@ export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason
                 </View>
                 <View style={[styles.startPill, { backgroundColor: colors.accentSoft }]}>
                   <AppText variant="caption" color={colors.primary} style={styles.startPillText}>
-                    试试
+                    {t('empty.tryTemplate')}
                   </AppText>
                 </View>
               </Pressable>
@@ -60,7 +62,7 @@ export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason
         </View>
         <View style={styles.customWrap}>
           <CandyButton
-            label="自定义一件小事"
+            label={t('empty.customButton')}
             variant="secondary"
             size="md"
             onPress={() => router.push('/project/new')}
@@ -75,10 +77,10 @@ export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason
       <View style={styles.restBox}>
         <SpotIllustration spot="coffee" size={56} />
         <AppText variant="title3" align="center">
-          {isToday ? '今天没有安排' : '这天没有安排'}
+          {isToday ? t('empty.restTodayTitle') : t('empty.restOtherTitle')}
         </AppText>
         <AppText variant="caption" tone="secondary" align="center">
-          {isToday ? '好好休息一下，也可以随时调整计划' : todayCopy.emptyRestDayOther}
+          {isToday ? t('empty.restTodaySubtitle') : todayCopy.emptyRestDayOther}
         </AppText>
         <Pressable
           accessibilityRole="button"
@@ -86,7 +88,7 @@ export function TodayEmpty({ reason, isToday }: { reason: Exclude<DayEmptyReason
           style={[styles.planLink, { backgroundColor: colors.accentSoft }]}
         >
           <AppText variant="callout" color={colors.primary} style={styles.startPillText}>
-            查看计划
+            {t('empty.viewPlan')}
           </AppText>
           <JournalIcon name="right" size={15} color={colors.primary} />
         </Pressable>

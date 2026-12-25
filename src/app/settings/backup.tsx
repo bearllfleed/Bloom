@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backupCopy } from '@/copy/phase2';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { files } from '@/platform/files';
 import { backupErrorText, backupService, parseBackup, stageBackup } from '@/services/backupService';
@@ -49,6 +50,7 @@ export default function BackupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const sketch = useSketchPalette();
   const every = usePrefs((s) => s.backupEveryDays);
   const update = usePrefs((s) => s.update);
@@ -81,10 +83,10 @@ export default function BackupScreen() {
     try {
       await files.share(packed.uri, 'application/zip', backupCopy.share);
       const saved = await overlay.confirm({
-        title: '已保存到其他位置了吗？',
-        message: '只有保存到文件或其他设备后，才能用这份备份恢复数据。',
-        confirmLabel: '已保存',
-        cancelLabel: '还没有',
+        title: t('backup.confirmSavedTitle'),
+        message: t('backup.confirmSavedMessage'),
+        confirmLabel: t('backup.confirmSavedYes'),
+        cancelLabel: t('backup.confirmSavedNo'),
       });
       if (saved) {
         backupService.markExported();
@@ -154,10 +156,10 @@ export default function BackupScreen() {
                 {formatSize(packed.size)} · {backupCopy.counts(packed.projects, packed.checkins)}
               </AppText>
               <AppText variant="callout" tone="secondary">
-                备份文件已生成
+                {t('backup.fileReady')}
               </AppText>
-              <SketchButton label="保存或分享文件" onPress={() => void finish()} />
-              <CandyButton label="取消" variant="text" onPress={() => setPacked(null)} />
+              <SketchButton label={t('backup.saveOrShare')} onPress={() => void finish()} />
+              <CandyButton label={backupCopy.cancel} variant="text" onPress={() => setPacked(null)} />
             </SketchBox>
           ) : (
             <>
@@ -176,7 +178,7 @@ export default function BackupScreen() {
               seed={165}
               icon="file"
               label={backupCopy.snapshots}
-              value={`${snapshots.length} 份`}
+              value={t('backup.snapshotCount', { count: snapshots.length })}
               onPress={() => setShowSnapshots((value) => !value)}
               showDivider
             />

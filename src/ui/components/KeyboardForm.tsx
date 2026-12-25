@@ -14,6 +14,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 
 import { useOverlayStore } from '@/stores/overlayQueue';
 import { useKeyboardHeight } from '@/ui/motion/useKeyboardHeight';
+import { translate } from '@/i18n/core';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { hitTarget, space } from '@/ui/tokens';
 
@@ -62,7 +63,7 @@ export function KeyboardDismissBar() {
     <View style={[styles.bar, { backgroundColor: colors.card, borderTopColor: colors.hairline }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="收起键盘"
+        accessibilityLabel={translate('a11y.dismissKeyboard', { ns: 'common' })}
         onPress={() => Keyboard.dismiss()}
         style={({ pressed }) => [styles.button, { opacity: pressed ? 0.55 : 1 }]}
       >

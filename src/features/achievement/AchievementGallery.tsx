@@ -24,6 +24,7 @@ import {
 import { formatMonthDay, localDateFromTimestamp } from '@/domain/date';
 import { achievementCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { achievementService } from '@/services/achievementService';
 import { useNewBadges } from '@/stores/achievementSignals';
@@ -52,12 +53,6 @@ import { PoppyMark } from '@/ui/windowJournal/PoppyMark';
 import { openBadgeDetail } from './BadgeDetailSheet';
 
 const FEATURED_ORDER = ['A05', 'A02', 'A01', 'A15'] as const;
-
-const FILTERS: readonly { value: GalleryFilter; label: string }[] = [
-  { value: 'all', label: '全部' },
-  { value: 'owned', label: '已收集' },
-  { value: 'locked', label: '待收集' },
-];
 
 function orderedAchievements(owned: ReadonlySet<string>, filter: GalleryFilter): AchievementDef[] {
   const featuredSet = new Set<string>(FEATURED_ORDER);
@@ -94,6 +89,7 @@ const PrintTile = memo(function PrintTile({
   registerFrame: (id: string, node: ComponentRef<typeof View> | null) => void;
   onPress: (rect: SourceRect | null) => void;
 }) {
+  const { t } = useT('achievement');
   const { colors, scheme } = useTheme();
   const frameRef = useRef<ComponentRef<typeof View>>(null);
   const customPrint = ALBUM_PRINTS[def.id];
@@ -103,9 +99,9 @@ const PrintTile = memo(function PrintTile({
   const subtitle = unlocked
     ? unlockedAt
       ? formatMonthDay(localDateFromTimestamp(unlockedAt))
-      : '已收集'
+      : t('gallery.filterOwned')
     : hiddenLocked
-      ? '神秘纪念画'
+      ? t('gallery.mysteryPrint')
       : (badgeGalleryHint(def, current, false) ?? def.condition);
 
   const handleFrameRef = useCallback(
@@ -131,7 +127,11 @@ const PrintTile = memo(function PrintTile({
     <StaggerItem index={index} wave={wave} playKey="achievement-gallery">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}，${unlocked ? '已收集' : '待收集'}，${subtitle}`}
+        accessibilityLabel={t('gallery.tileA11y', {
+          name,
+          status: unlocked ? t('gallery.filterOwned') : t('gallery.filterLocked'),
+          subtitle,
+        })}
         onPress={handlePress}
         style={({ pressed }) => [styles.tile, { width: size }, pressed && styles.pressed]}
       >
@@ -203,6 +203,7 @@ const PrintTile = memo(function PrintTile({
 });
 
 export function AchievementGallery() {
+  const { t } = useT('achievement');
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight, fontScale } = useWindowDimensions();
   const usingNativeTabBar = useUsingNativeTabBar();
@@ -317,21 +318,30 @@ export function AchievementGallery() {
     [collectionIds, filterWave, newSet, owned, progress, registerFrame, resolveTileRect, tileSize, unlockMap],
   );
 
+  const filters = useMemo<readonly { value: GalleryFilter; label: string }[]>(
+    () => [
+      { value: 'all', label: t('all') },
+      { value: 'owned', label: t('gallery.filterOwned') },
+      { value: 'locked', label: t('gallery.filterLocked') },
+    ],
+    [t],
+  );
+
   return (
     <DotPaper>
       <CollapsibleGlassHeader
-        title="成就图鉴"
+        title={t('gallery.title')}
         scrollY={scrollY}
         sidePadding={sidePad}
         right={
           <AppText variant="caption" tone="secondary">
-            {`已收集 ${counts.owned} / ${counts.total}`}
+            {t('collected', { owned: counts.owned, total: counts.total })}
           </AppText>
         }
         bottom={
           <UnderlineTabs
             deferChange
-            options={FILTERS}
+            options={filters}
             value={filter}
             onChange={handleFilterChange}
             style={{ marginHorizontal: sidePad }}

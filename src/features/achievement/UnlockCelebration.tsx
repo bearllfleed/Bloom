@@ -11,6 +11,7 @@ import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated'
 
 import { achievementById } from '@/domain/achievement/catalog';
 import { achievementCopy } from '@/copy/phase3';
+import { useT } from '@/i18n';
 import { Badge } from '@/ui/badges';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -43,6 +44,7 @@ export function UnlockCelebration({
   onAcceptAll,
   onVisitMuseum,
 }: UnlockCelebrationProps) {
+  const { t } = useT('achievement');
   const { colors } = useTheme();
   const reduced = useMotionReduced();
   const { width } = useWindowDimensions();
@@ -77,7 +79,12 @@ export function UnlockCelebration({
       >
         <DotPaper style={StyleSheet.absoluteFill} />
         <Animated.View entering={reduced ? undefined : FadeInDown.delay(200)}>
-          <Badge id={id} size={badgeSize} mode="celebrate" accessibilityLabel={`新徽章：${def.name}`} />
+          <Badge
+            id={id}
+            size={badgeSize}
+            mode="celebrate"
+            accessibilityLabel={t('celebration.badgeA11y', { name: def.name })}
+          />
         </Animated.View>
         <Animated.View entering={reduced ? undefined : FadeInDown.delay(650)} style={styles.text}>
           <AppText variant="title1" align="center">
@@ -106,7 +113,7 @@ export function UnlockCelebration({
         </Animated.View>
         <View style={styles.footer}>
           {total > 1 ? (
-            <View style={styles.dots} accessibilityLabel={`第 ${index + 1} 枚，共 ${total} 枚`}>
+            <View style={styles.dots} accessibilityLabel={t('celebration.progressA11y', { current: index + 1, total })}>
               {Array.from({ length: total }, (_, i) => (
                 <View
                   key={i}

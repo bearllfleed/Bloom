@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 import { moodCopy } from '@/copy/phase3';
 import { formatMonthDayWeekday } from '@/domain/date';
 import type { MoodEntity } from '@/domain/mood';
+import { useT } from '@/i18n';
 import { media } from '@/platform/media';
 import { AppText } from '@/ui/components/AppText';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -16,16 +17,17 @@ type EntryProps = { onPress: () => void } & (
 );
 
 export function MoodEntry({ mood, today, onPress }: EntryProps) {
+  const { t } = useT('mood');
   const { colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 360 || fontScale > 1.15;
   const size = today ? (compact ? 70 : 92) : compact ? 44 : 54;
   const photos = mood?.photos ?? [];
   const face = mood?.face;
-  const title = face ? moodCopy.faces[face] : mood ? '随手记' : '今天过得怎么样？';
+  const title = face ? moodCopy.faces[face] : mood ? t('entry.quickNote') : moodCopy.empty;
   const preview = mood
     ? mood.text.trim() || mood.projects.map((p) => p.projectNameSnapshot).join(' · ')
-    : '记下此刻的心情';
+    : t('entry.writePrompt');
   return (
     <Pressable
       accessibilityRole="button"
@@ -45,7 +47,7 @@ export function MoodEntry({ mood, today, onPress }: EntryProps) {
       )}
       <View style={styles.copy}>
         <AppText variant="caption" tone={today ? 'link' : 'secondary'}>
-          {today ? '今天' : formatMonthDayWeekday(mood.date)}
+          {today ? t('entry.today') : formatMonthDayWeekday(mood.date)}
         </AppText>
         <AppText variant={today ? 'title2' : 'title3'}>{title}</AppText>
         {preview ? (
@@ -55,13 +57,13 @@ export function MoodEntry({ mood, today, onPress }: EntryProps) {
         ) : null}
         {photos.length && today ? (
           <AppText variant="caption" tone="secondary">
-            {photos.length} 张照片
+            {t('entry.photoCount', { count: photos.length })}
           </AppText>
         ) : null}
       </View>
       {!today && photos[0] ? (
         <Image
-          accessibilityLabel={photos.length + ' 张照片'}
+          accessibilityLabel={t('entry.photoCount', { count: photos.length })}
           source={{ uri: media.thumbUri(photos[0].fileName) }}
           style={[styles.photo, compact && styles.smallPhoto]}
         />

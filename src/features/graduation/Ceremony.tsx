@@ -8,7 +8,9 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { diffDays, formatDotDate, formatDotMonthDay, parseLocalDate } from '@/domain/date';
+import { formatUnit } from '@/domain/project';
 import { graduationCopy } from '@/copy/phase2';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { projectService } from '@/services/projectService';
 import { getProjectSummary } from '@/services/queries';
@@ -29,6 +31,7 @@ function comment(rate: number | null): string {
 }
 
 export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const reduced = useMotionReduced();
   const { colors } = useTheme();
@@ -63,7 +66,12 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
   const range = sameYear
     ? `${formatDotDate(project.startDate)} — ${formatDotMonthDay(end)}`
     : `${formatDotDate(project.startDate)} — ${formatDotDate(end)}`;
-  const unit = streak.unit === 'week' ? '周' : streak.unit === 'month' ? '月' : '天';
+  const streakKey =
+    streak.unit === 'week'
+      ? 'graduation.statWeeks'
+      : streak.unit === 'month'
+        ? 'graduation.statMonths'
+        : 'graduation.statDays';
 
   const openReview = () => {
     onDone();
@@ -116,14 +124,18 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
             <Stat
               label={graduationCopy.doneDays}
               value={total.value}
-              format={(n) => `${n}${total.unit === 'times' ? project.unit : '天'}`}
+              format={(n) =>
+                total.unit === 'times'
+                  ? t('graduation.statWithUnit', { count: n, unit: formatUnit(project.unit, n) })
+                  : t('graduation.statDays', { count: n })
+              }
             />
             <Stat
               label={graduationCopy.rate}
               value={rate.rate === null ? null : Math.round(rate.rate * 100)}
               format={(n) => `${n}%`}
             />
-            <Stat label={graduationCopy.best} value={streak.best} format={(n) => `${n}${unit}`} />
+            <Stat label={graduationCopy.best} value={streak.best} format={(n) => t(streakKey, { count: n })} />
           </View>
           <AppText variant="callout" align="center">
             {comment(rate.rate)}
@@ -137,7 +149,7 @@ export function Ceremony({ projectId, onDone }: { projectId: string; onDone: () 
               style={[styles.stamp, { borderColor: colors.danger }]}
             >
               <AppText variant="caption" tone="danger">
-                毕业
+                {t('graduation.stamp')}
               </AppText>
             </Animated.View>
           </View>

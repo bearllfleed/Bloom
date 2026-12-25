@@ -7,15 +7,18 @@ import { startRecoverySync } from '@/services/dazi/recoveryRuntime';
  */
 import { focusLink } from '@/features/detail/focusLink';
 import { Inter_500Medium, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
+import { Lora_400Regular, Lora_600SemiBold } from '@expo-google-fonts/lora';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { bootCopy, bootFailureCopyFor, trustCopy } from '@/copy/common';
+import type { AppLocale } from '@/i18n';
+import { useSystemLocaleSync } from '@/i18n/systemSync';
 import { presentPendingUnlocks } from '@/features/achievement';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { presentPendingGraduations } from '@/features/graduation/present';
@@ -158,6 +161,11 @@ function RootNavigator() {
   const router = useRouter();
   const hasNickname = usePrefs((s) => Boolean(normalizeNickname(s.nickname)));
   const onboarded = usePrefs((s) => s.onboarded);
+  const languagePref = usePrefs((s) => s.language);
+  const handleSystemLocaleChanged = useCallback((locale: AppLocale) => {
+    events.emit({ type: 'localeChanged', locale });
+  }, []);
+  useSystemLocaleSync(languagePref, handleSystemLocaleChanged);
   const url = Linking.useURL();
   useLifecycle();
   useEffect(() => {
@@ -269,7 +277,8 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_500Medium,
     Inter_600SemiBold,
-    FormSerif: require('../../assets/fonts/NotoSerifSC-Form.ttf'),
+    Lora_400Regular,
+    Lora_600SemiBold,
   });
   const [fontWaitExpired, setFontWaitExpired] = useState(false);
   const [boot, setBoot] = useState<BootResult | null>(null);

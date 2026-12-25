@@ -1,10 +1,11 @@
 /**
- * 搭子小窝文案、校验常量与纯展示格式化辅助函数。
+ * 搭子小窝文案、校验常量与纯展示格式化辅助函数（由 dazi 语言包动态驱动）。
  */
 import type { Nest, NestMessage, NestRow, Participant, Pet, ProjectKind, Reaction } from '@/domain/dazi/nest';
 import { encouragements } from '@/domain/dazi/nest';
 import { normalizeNickname } from '@/domain/nickname';
 import { stageInfoOf } from '@/domain/dazi/growth';
+import { i18n, translate, translateArray } from '@/i18n/core';
 
 import { inviteShareUrl, normalizeInviteCode } from './inviteLinks';
 
@@ -12,82 +13,160 @@ export const NEST_REFRESH_INTERVAL_MS = 30_000;
 export const TEAM_NAME_MAX = 12;
 export const PET_NAME_MAX = 8;
 
-export const RANDOM_TEAM_NAMES = [
-  '两个小懒蛋',
-  '晨跑小队',
-  '快乐养成记',
-  '早睡俱乐部',
-  '一起慢慢变好',
-  '小小行动派',
-] as const;
+const t = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'dazi', ...opts });
 
-export const RANDOM_PET_NAMES = ['饭团', '栗子', '奥利奥', '糯米', '年糕', '豆包', '芝麻', '土豆', '团子'] as const;
+function localizedArrayProxy(key: string): readonly string[] {
+  return new Proxy([] as string[], {
+    get(_target, prop, receiver) {
+      const list = translateArray(key, { ns: 'dazi' });
+      const value = Reflect.get(list, prop, receiver);
+      return typeof value === 'function' ? value.bind(list) : value;
+    },
+    ownKeys() {
+      return Reflect.ownKeys(translateArray(key, { ns: 'dazi' }));
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const list = translateArray(key, { ns: 'dazi' });
+      const desc = Reflect.getOwnPropertyDescriptor(list, prop);
+      return desc ? { ...desc, configurable: true } : undefined;
+    },
+  });
+}
 
-export const petSpeciesMeta: Record<Pet, { species: string; defaultName: string; pettedLine: string }> = {
+export const RANDOM_TEAM_NAMES: readonly string[] = localizedArrayProxy('nest.randomTeamNames');
+
+export const RANDOM_PET_NAMES: readonly string[] = localizedArrayProxy('nest.randomPetNames');
+
+export const petSpeciesMeta: Record<
+  Pet,
+  { readonly species: string; readonly defaultName: string; readonly pettedLine: string }
+> = {
   cat: {
-    species: '小猫',
-    defaultName: '饭团',
-    pettedLine: '把脑袋靠在你手心里',
+    get species() {
+      return t('nest.species.cat.species');
+    },
+    get defaultName() {
+      return t('nest.species.cat.defaultName');
+    },
+    get pettedLine() {
+      return t('nest.species.cat.pettedLine');
+    },
   },
   dog: {
-    species: '边牧',
-    defaultName: '栗子',
-    pettedLine: '折耳轻轻一弹，开心地摇起了尾巴',
+    get species() {
+      return t('nest.species.dog.species');
+    },
+    get defaultName() {
+      return t('nest.species.dog.defaultName');
+    },
+    get pettedLine() {
+      return t('nest.species.dog.pettedLine');
+    },
   },
 };
 
 export interface ReactionMeta {
   reaction: Exclude<Reaction, 'encourage'>;
-  label: string;
-  sentText: string;
+  readonly label: string;
+  readonly sentText: string;
   messageVerb: (petName: string) => string;
 }
 
 export const QUICK_REACTIONS: readonly ReactionMeta[] = [
   {
     reaction: 'flower',
-    label: '送花',
-    sentText: '送花',
-    messageVerb: () => '送给你一朵小花',
+    get label() {
+      return t('nest.reactions.flower.label');
+    },
+    get sentText() {
+      return t('nest.reactions.flower.sentText');
+    },
+    messageVerb: () => t('nest.reactions.flower.messageVerb'),
   },
   {
     reaction: 'highFive',
-    label: '击掌',
-    sentText: '击掌',
-    messageVerb: () => '和你击了个掌',
+    get label() {
+      return t('nest.reactions.highFive.label');
+    },
+    get sentText() {
+      return t('nest.reactions.highFive.sentText');
+    },
+    messageVerb: () => t('nest.reactions.highFive.messageVerb'),
   },
   {
     reaction: 'remind',
-    label: '轻轻提醒',
-    sentText: '轻轻提醒',
-    messageVerb: () => '轻轻提醒了你一下',
+    get label() {
+      return t('nest.reactions.remind.label');
+    },
+    get sentText() {
+      return t('nest.reactions.remind.sentText');
+    },
+    messageVerb: () => t('nest.reactions.remind.messageVerb'),
   },
   {
     reaction: 'petRemind',
-    label: '宠物提醒',
-    sentText: '宠物提醒',
-    messageVerb: (petName) => `让${petName}来看看你`,
+    get label() {
+      return t('nest.reactions.petRemind.label');
+    },
+    get sentText() {
+      return t('nest.reactions.petRemind.sentText');
+    },
+    messageVerb: (petName) => t('nest.reactions.petRemind.messageVerb', { petName }),
   },
 ];
 
 export const nestCopy = {
-  title: '搭子',
-  emptyHeroTitle: '一起坚持吧',
-  emptyHeroBody: '和朋友打卡，一起养只小宠物',
-  unconfiguredTitle: '暂未开启搭子',
-  unconfiguredBody: '当前未连接搭子服务，你的个人记录都安全保存在本机。',
-  connectTitle: '连接搭子',
-  connectPrivacy: '未分享的项目与个人记录仅保存在本机。',
-  connectCodeLabel: '身份码',
-  connectCodePlaceholder: '输入身份码',
-  connectCodeHint: '可随时退出或删除搭子账号。',
-  connectAction: '继续',
-  connecting: '连接中…',
-  offlineBanner: '当前离线，个人打卡已保存在本机，联网后自动刷新。',
-  autoCareHint: '每天只要有人完成任意项目，小窝就会留下 1 枚共同脚印。即使暂停几天，也不会惩罚。',
-  inviteRuleHint: '单人一次有效，24 小时过期。',
-  joinDisclosure: '加入不会分享你的个人记录',
-  reminderPrefHint: '关闭后仍可收到花朵、击掌与鼓励；22:00 至 08:00 为免打扰时段。',
+  get title() {
+    return t('nest.copy.title');
+  },
+  get emptyHeroTitle() {
+    return t('nest.copy.emptyHeroTitle');
+  },
+  get emptyHeroBody() {
+    return t('nest.copy.emptyHeroBody');
+  },
+  get unconfiguredTitle() {
+    return t('nest.copy.unconfiguredTitle');
+  },
+  get unconfiguredBody() {
+    return t('nest.copy.unconfiguredBody');
+  },
+  get connectTitle() {
+    return t('nest.copy.connectTitle');
+  },
+  get connectPrivacy() {
+    return t('nest.copy.connectPrivacy');
+  },
+  get connectCodeLabel() {
+    return t('nest.copy.connectCodeLabel');
+  },
+  get connectCodePlaceholder() {
+    return t('nest.copy.connectCodePlaceholder');
+  },
+  get connectCodeHint() {
+    return t('nest.copy.connectCodeHint');
+  },
+  get connectAction() {
+    return t('nest.copy.connectAction');
+  },
+  get connecting() {
+    return t('nest.copy.connecting');
+  },
+  get offlineBanner() {
+    return t('nest.copy.offlineBanner');
+  },
+  get autoCareHint() {
+    return t('nest.copy.autoCareHint');
+  },
+  get inviteRuleHint() {
+    return t('nest.copy.inviteRuleHint');
+  },
+  get joinDisclosure() {
+    return t('nest.copy.joinDisclosure');
+  },
+  get reminderPrefHint() {
+    return t('nest.copy.reminderPrefHint');
+  },
 } as const;
 
 export function pickRandomChoice(options: readonly string[], current: string): string {
@@ -102,10 +181,10 @@ export function validateNestProfile(name: string, petName: string): string | nul
   const nameLen = [...trimmedName].length;
   const petLen = [...trimmedPet].length;
   if (nameLen < 1 || nameLen > TEAM_NAME_MAX) {
-    return `小窝名称需为 1 至 ${TEAM_NAME_MAX} 个字`;
+    return t('nest.copy.validateNameRange', { max: TEAM_NAME_MAX });
   }
   if (petLen < 1 || petLen > PET_NAME_MAX) {
-    return `宠物名字需为 1 至 ${PET_NAME_MAX} 个字`;
+    return t('nest.copy.validatePetNameRange', { max: PET_NAME_MAX });
   }
   return null;
 }
@@ -122,16 +201,26 @@ export function stageSummaryOf(footprints: number) {
 /** 成员显示名：自己显示「我」；他人优先昵称，无昵称按成员序号区分。 */
 export function memberAliasOf(nest: Pick<Nest, 'members'>, memberId: string): string {
   const idx = nest.members.findIndex((m) => m.id === memberId);
-  if (idx === -1) return '搭子';
+  if (idx === -1) return t('common.defaultBuddy');
   const member = nest.members[idx]!;
-  const label = normalizeNickname(member.nickname) || normalizeNickname(member.alias);
-  return label || (nest.members.length <= 2 ? '搭子' : `搭子 ${idx + 1}`);
+  const nickname = normalizeNickname(member.nickname);
+  if (nickname) return nickname;
+  const rawAlias = normalizeNickname(member.alias);
+  if (rawAlias) {
+    const presetKey = `presets.aliases.${rawAlias}`;
+    return i18n.exists(presetKey, { ns: 'dazi' }) ? t(presetKey) : rawAlias;
+  }
+  return nest.members.length <= 2 ? t('common.defaultBuddy') : t('common.numberedBuddy', { index: idx + 1 });
 }
 
 export function formatInviteShareMessage(nest: Pick<Nest, 'name' | 'petName'>, token: string): string {
   const code = normalizeInviteCode(token);
   const publicUrl = inviteShareUrl(code);
-  return [`来「日芽」和我一起养${nest.petName}吧 🐾`, `邀请码 ${code}`, ...(publicUrl ? [publicUrl] : [])].join('\n');
+  return [
+    t('nest.copy.inviteShareLine1', { petName: nest.petName }),
+    t('nest.copy.inviteShareCode', { code }),
+    ...(publicUrl ? [publicUrl] : []),
+  ].join('\n');
 }
 
 export function inviteShareContent(
@@ -140,12 +229,12 @@ export function inviteShareContent(
   platform: 'ios' | 'android' | 'web' | 'windows' | 'macos',
 ): { title: string; message: string; url?: string } {
   const code = normalizeInviteCode(token);
-  const title = `${nest.name}邀请你加入日芽`;
+  const title = t('nest.copy.inviteShareTitle', { name: nest.name });
   const publicUrl = inviteShareUrl(code);
   if (platform === 'ios') {
     return {
       title,
-      message: `来「日芽」和我一起养${nest.petName}吧 🐾\n邀请码 ${code}`,
+      message: `${t('nest.copy.inviteShareLine1', { petName: nest.petName })}\n${t('nest.copy.inviteShareCode', { code })}`,
       ...(publicUrl ? { url: publicUrl } : {}),
     };
   }
@@ -168,7 +257,7 @@ export function rowDisplayMeta(row: NestRow, me: string): NestRowDisplayMeta {
   );
   if (!firstPublic) {
     return {
-      title: '私人项目',
+      title: t('nest.copy.privateProject'),
       joined,
       canJoin: false,
       allPrivate: true,
@@ -189,6 +278,14 @@ function formatNum(value: number): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
+export function isDefaultCountUnit(unit: string | undefined): boolean {
+  const trimmed = (unit ?? '').trim();
+  if (!trimmed) return true;
+  if (trimmed === translate('units.times', { ns: 'dazi', lng: 'zh-Hans' })) return true;
+  const lower = trimmed.toLowerCase();
+  return lower === 'time' || lower === 'times';
+}
+
 export function formatParticipantProgress(participant: Participant, row?: Pick<NestRow, 'template'>): string {
   const pct = Math.max(0, Math.min(100, Math.round(participant.progress?.percent ?? 0)));
   if (participant.visibility === 'detail' && participant.progress?.detail) {
@@ -196,11 +293,11 @@ export function formatParticipantProgress(participant: Participant, row?: Pick<N
     const rule = row?.template?.rule;
     const isWeekly = rule?.kind === 'weeklyDays' || rule?.kind === 'weeklyTimes';
     const isMonthly = rule?.kind === 'monthlyDays' || rule?.kind === 'monthlyTimes';
-    const isOneTap = !isWeekly && !isMonthly && !rule?.measure && target === 1 && (unit === '次' || unit === '');
+    const isOneTap = !isWeekly && !isMonthly && !rule?.measure && target === 1 && isDefaultCountUnit(unit);
     if (isOneTap) {
-      return pct >= 100 || value >= 1 ? '今日已完成' : '未开始';
+      return pct >= 100 || value >= 1 ? t('nest.progress.doneToday') : t('nest.progress.notStarted');
     }
-    const prefix = isWeekly ? '本周 ' : isMonthly ? '本月 ' : '';
+    const prefix = isWeekly ? t('nest.progress.weeklyPrefix') : isMonthly ? t('nest.progress.monthlyPrefix') : '';
     return `${prefix}${formatNum(value)} / ${formatNum(target)} ${unit}`;
   }
   return `${pct}%`;
@@ -211,21 +308,22 @@ export function formatParticipantPreview(
   fallbackRowTitle: string,
   row?: Pick<NestRow, 'template'>,
 ): string {
-  const name = participant.visibility === 'private' ? '私人项目' : participant.name || fallbackRowTitle;
+  const name =
+    participant.visibility === 'private' ? t('nest.copy.privateProject') : participant.name || fallbackRowTitle;
   return `${name} · ${formatParticipantProgress(participant, row)}`;
 }
 
 export function formatMessageBody(message: NestMessage, petName: string): string {
   const custom = message.text?.trim();
   if (message.reaction === 'encourage') {
-    if (custom) return `：「${custom}」`;
+    if (custom) return t('nest.reactions.encourage.customBody', { text: custom });
     const idx = typeof message.phrase === 'number' ? message.phrase : 0;
-    const text = encouragements[idx] ?? encouragements[0];
-    return `送来鼓励「${text}」`;
+    const text = encouragements[idx] ?? encouragements[0] ?? '';
+    return t('nest.reactions.encourage.presetBody', { text });
   }
   const found = QUICK_REACTIONS.find((item) => item.reaction === message.reaction);
-  const verb = found ? found.messageVerb(petName) : '发来了一条互动';
-  return custom ? `${verb}：「${custom}」` : verb;
+  const verb = found ? found.messageVerb(petName) : t('nest.reactions.fallbackVerb');
+  return custom ? t('nest.reactions.verbWithCustom', { verb, text: custom }) : verb;
 }
 
 export function formatBeijingExpiry(ms: number): string {

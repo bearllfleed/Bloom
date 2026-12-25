@@ -9,6 +9,7 @@ import { beijingDate, endDate, mondayOf, phaseAt } from '@/domain/dazi/rules';
 import { minutesOf, type PlannedNotice } from '@/domain/reminder';
 import { visibilityOn } from '@/domain/rule';
 import type { ProjectEntity } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { waterBinding } from '@/services/healthWaterService';
 import { projectEntities } from '@/services/projectData';
@@ -142,8 +143,8 @@ export function createDaziNoticeTransformer(getSnapshot: () => ReminderTransform
       replacedDays.add(wallDay);
       return {
         ...notice,
-        title: '日芽',
-        body: '有空的话，给自己留几分钟。',
+        title: translate('service.reminders.title', { ns: 'dazi' }),
+        body: translate('service.reminders.body', { ns: 'dazi' }),
       };
     });
   };

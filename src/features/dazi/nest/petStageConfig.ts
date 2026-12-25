@@ -5,6 +5,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Nest, NestAppearance, Pet, PetAccessorySlot } from '@/domain/dazi/nest';
+import { translate, translateArray } from '@/i18n/core';
 import {
   PET_ROOMS,
   PET_SPRITES,
@@ -15,6 +16,26 @@ import {
 } from '@/ui/windowJournal/assets';
 
 import { memberAliasOf } from './copy';
+
+const t = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'dazi', ...opts });
+
+function localizedLinesProxy(key: string): readonly string[] {
+  return new Proxy([] as string[], {
+    get(_target, prop, receiver) {
+      const list = translateArray(key, { ns: 'dazi' });
+      const value = Reflect.get(list, prop, receiver);
+      return typeof value === 'function' ? value.bind(list) : value;
+    },
+    ownKeys() {
+      return Reflect.ownKeys(translateArray(key, { ns: 'dazi' }));
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const list = translateArray(key, { ns: 'dazi' });
+      const desc = Reflect.getOwnPropertyDescriptor(list, prop);
+      return desc ? { ...desc, configurable: true } : undefined;
+    },
+  });
+}
 
 export type PetTapZone = 'head' | 'paw' | 'belly';
 export type PetTimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
@@ -126,45 +147,29 @@ export interface SpeciesInteractiveCopy {
   mailLines: readonly string[];
 }
 
+function makeSpeciesInteractiveCopy(pet: Pet, toyId: PetToyId): SpeciesInteractiveCopy {
+  return {
+    toyId,
+    get toyLabel() {
+      return t(`petStage.toy.${toyId}`);
+    },
+    headLines: localizedLinesProxy(`petStage.${pet}.headLines`),
+    pawLines: localizedLinesProxy(`petStage.${pet}.pawLines`),
+    bellyLines: localizedLinesProxy(`petStage.${pet}.bellyLines`),
+    comboLines: localizedLinesProxy(`petStage.${pet}.comboLines`),
+    rubLines: localizedLinesProxy(`petStage.${pet}.rubLines`),
+    get liftLine() {
+      return t(`petStage.${pet}.liftLine`);
+    },
+    dropLines: localizedLinesProxy(`petStage.${pet}.dropLines`),
+    toyCatchLines: localizedLinesProxy(`petStage.${pet}.toyCatchLines`),
+    mailLines: localizedLinesProxy(`petStage.${pet}.mailLines`),
+  };
+}
+
 export const SPECIES_INTERACTIVE_COPY: Record<Pet, SpeciesInteractiveCopy> = {
-  cat: {
-    toyId: 'yarn',
-    toyLabel: '红毛线球',
-    headLines: ['把毛茸茸的脑袋往你手心里蹭了蹭', '舒服地眯起眼，耳朵轻轻抖了一下', '轻轻发出一小段呼噜声'],
-    pawLines: ['抬起粉红肉垫和你击了个掌', '轻轻拍了拍你的指尖', '伸出白袜小爪递给你'],
-    bellyLines: ['尾巴轻轻一甩，略带傲娇地看了你一眼', '缩了缩肚皮，偷偷踩了两下软垫', '翻了翻绒毛，好像有点痒'],
-    comboLines: ['开心得原地扑腾了一下，撒出几片小花瓣！', '忍不住打了个滚，露出白花花的小肚皮！'],
-    rubLines: ['呼噜呼噜…今天也要一起慢慢坚持呀', '被顺毛摸得好舒服，差点睡着啦', '蹭蹭你，窗台的阳光刚刚好'],
-    liftLine: '哎呀，被轻轻抱起来啦',
-    dropLines: ['软绵绵地落回格子毯上', '换个晒太阳的好位置坐下啦', '稳稳落地，踩了两下毯子'],
-    toyCatchLines: [
-      '一把按住红毛线球，得意地晃了晃尾巴！',
-      '扑过去拨了拨毛线球，玩得好开心',
-      '一爪拍回毛线球，还要再玩一次',
-    ],
-    mailLines: ['叼起窗边的信封，好像有搭子的新消息', '用小爪拍了拍信封，快拆开看看吧'],
-  },
-  dog: {
-    toyId: 'ball',
-    toyLabel: '小网球',
-    headLines: ['折耳轻轻一弹，开心地蹭住你的手心', '亮晶晶地看着你，尾巴摇成小风扇', '眯着眼吐出一截小舌头笑了起来'],
-    pawLines: ['干脆利落地递出大白爪和你击掌！', '“啪”地拍上你的手，超配合的边牧', '端正坐好，又递出另一只小白爪'],
-    bellyLines: [
-      '被挠得扭了扭身子，开心得直晃尾巴',
-      '毛领一抖一抖，好像还想让你多摸会儿',
-      '仰起小下巴，舒服得哼了一声',
-    ],
-    comboLines: ['兴奋得原地小跳起来，花瓣都跟着飞啦！', '边牧超开心！围着格子毯转了个小圈'],
-    rubLines: ['尾巴摇成螺旋桨啦，今天一起加油！', '贴紧你的手心，有你在真安心', '摸得好舒服，随时准备陪你们打卡'],
-    liftLine: '哇，悬空起飞啦！',
-    dropLines: ['稳稳跳回格子毯，歪头看你', '换个新角落趴好，继续守着窗台', '软绵绵落地，摇了摇白尾尖'],
-    toyCatchLines: [
-      '精准扑接小网球！不愧是聪明边牧',
-      '叼住网球又轻轻滚回你脚边，再来一球！',
-      '一跃接住网球，尾巴翘得高高的',
-    ],
-    mailLines: ['耳朵一立，帮你把搭子的信叼过来啦', '用鼻子顶了顶信封，快看看搭子说了啥'],
-  },
+  cat: makeSpeciesInteractiveCopy('cat', 'yarn'),
+  dog: makeSpeciesInteractiveCopy('dog', 'ball'),
 };
 
 export function resolvePetRoomSource(appearance?: NestAppearance): ImageSourcePropType {
@@ -186,7 +191,7 @@ export function resolvePetToy(
   return {
     id,
     source: PET_TOYS[id],
-    label: id === 'yarn' ? '红毛线球' : '小网球',
+    label: t(id === 'yarn' ? 'petStage.toy.yarn' : 'petStage.toy.ball'),
   };
 }
 
@@ -236,10 +241,9 @@ export function resolvePetAmbientState(input: PetSituationInput, scheme: 'light'
       showSnooze: false,
       showBloom: true,
       ambientTint,
-      situationLine:
-        input.pet === 'dog'
-          ? `${input.petName}今天和你们碰爪啦，尾巴摇得停不下来`
-          : `${input.petName}今天收到你们的共同碰爪，窗台多开了一朵花`,
+      situationLine: t(input.pet === 'dog' ? 'petStage.situation.pawTouchDog' : 'petStage.situation.pawTouchCat', {
+        petName: input.petName,
+      }),
     };
   }
 
@@ -251,15 +255,14 @@ export function resolvePetAmbientState(input: PetSituationInput, scheme: 'light'
       showSnooze: false,
       showBloom: false,
       ambientTint,
-      situationLine:
-        input.pet === 'dog'
-          ? `${input.petName}守着窗边的信封，搭子给你留了消息`
-          : `${input.petName}盯着左边的信封，好像有搭子的新消息`,
+      situationLine: t(input.pet === 'dog' ? 'petStage.situation.unreadMailDog' : 'petStage.situation.unreadMailCat', {
+        petName: input.petName,
+      }),
     };
   }
 
   if (input.partnerDoneCount > 0 && input.selfDoneCount === 0) {
-    const who = input.partnerDoneAlias || '搭子';
+    const who = input.partnerDoneAlias || t('common.defaultBuddy');
     return {
       timeOfDay,
       situation: 'partnerDone',
@@ -267,10 +270,10 @@ export function resolvePetAmbientState(input: PetSituationInput, scheme: 'light'
       showSnooze: isNight,
       showBloom: false,
       ambientTint,
-      situationLine:
-        input.pet === 'dog'
-          ? `${who}今天已经达标啦，${input.petName}在等你一起碰爪`
-          : `${who}今天先一步达标啦，${input.petName}在窗台等你`,
+      situationLine: t(
+        input.pet === 'dog' ? 'petStage.situation.partnerDoneDog' : 'petStage.situation.partnerDoneCat',
+        { who, petName: input.petName },
+      ),
     };
   }
 
@@ -282,10 +285,9 @@ export function resolvePetAmbientState(input: PetSituationInput, scheme: 'light'
       showSnooze: true,
       showBloom: false,
       ambientTint,
-      situationLine:
-        input.pet === 'dog'
-          ? `夜深了，${input.petName}蜷在格子毯上轻声打呼`
-          : `夜深了，${input.petName}团成暖暖的一小团睡着了`,
+      situationLine: t(input.pet === 'dog' ? 'petStage.situation.lateNightDog' : 'petStage.situation.lateNightCat', {
+        petName: input.petName,
+      }),
     };
   }
 
@@ -297,23 +299,22 @@ export function resolvePetAmbientState(input: PetSituationInput, scheme: 'light'
       showSnooze: false,
       showBloom: false,
       ambientTint,
-      situationLine:
-        input.pet === 'dog'
-          ? `今天已经迈出一步啦，${input.petName}为你摇摇尾巴`
-          : `今天有好好照顾自己，${input.petName}替你开心`,
+      situationLine: t(input.pet === 'dog' ? 'petStage.situation.selfDoneDog' : 'petStage.situation.selfDoneCat', {
+        petName: input.petName,
+      }),
     };
   }
 
   const timeGreeting =
     timeOfDay === 'morning'
-      ? input.pet === 'dog'
-        ? `早安！${input.petName}已经准备好陪你们打卡啦`
-        : `早安，${input.petName}在窗台晒着早太阳等你`
+      ? t(input.pet === 'dog' ? 'petStage.situation.morningDog' : 'petStage.situation.morningCat', {
+          petName: input.petName,
+        })
       : timeOfDay === 'evening'
-        ? `${input.petName}在傍晚暖光里守着小窝`
-        : input.pet === 'dog'
-          ? `拍拍${input.petName}，或者把小网球扔给它玩吧`
-          : `摸摸${input.petName}，或者拨一下旁边的红毛线球吧`;
+        ? t('petStage.situation.evening', { petName: input.petName })
+        : t(input.pet === 'dog' ? 'petStage.situation.idleDog' : 'petStage.situation.idleCat', {
+            petName: input.petName,
+          });
 
   return {
     timeOfDay,

@@ -6,8 +6,10 @@ import { create } from 'zustand';
 
 import type { DayEndHour } from '@/domain/date';
 import type { WeekStart } from '@/domain/types';
+import { isLanguagePreference, syncLanguagePreference, type LanguagePreference } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { kv } from '@/platform/kv';
+import { events } from '@/services/events';
 import type { ThemeColor } from '@/ui/tokens/themes';
 
 export type Appearance = 'system' | 'light' | 'dark';
@@ -24,6 +26,7 @@ export interface Prefs {
   /** 今日页日历上次选择的视图 */
   calendarMode: CalendarMode;
   appearance: Appearance;
+  language: LanguagePreference;
   themeColor: ThemeColor;
   customTheme: string | null;
   weekStart: WeekStart;
@@ -47,6 +50,7 @@ const DEFAULTS: Prefs = {
   onboarded: false,
   calendarMode: 'week',
   appearance: 'system',
+  language: 'system',
   themeColor: 'sage',
   customTheme: null,
   weekStart: 1,
@@ -63,7 +67,12 @@ const DEFAULTS: Prefs = {
 const STORAGE_KEY = 'prefs';
 
 function load(): Prefs {
-  return { ...DEFAULTS, ...(kv.getJSON<Partial<Prefs>>(STORAGE_KEY) ?? {}) };
+  const saved = kv.getJSON<Partial<Prefs>>(STORAGE_KEY) ?? {};
+  return {
+    ...DEFAULTS,
+    ...saved,
+    language: isLanguagePreference(saved.language) ? saved.language : DEFAULTS.language,
+  };
 }
 
 interface PrefsState extends Prefs {
@@ -78,10 +87,17 @@ export const usePrefs = create<PrefsState>((set, get) => ({
     kv.setJSON(STORAGE_KEY, next);
     set(patch);
     if (patch.dayEndHour !== undefined) clock.setDayEndHour(patch.dayEndHour);
+    if (patch.language !== undefined) {
+      const { locale, changed } = syncLanguagePreference(next.language);
+      if (changed) events.emit({ type: 'localeChanged', locale });
+    }
   },
 }));
 
 /** 启动时把需要同步到其他模块的偏好推送出去 */
 export function applyPrefsOnLaunch() {
-  clock.setDayEndHour(usePrefs.getState().dayEndHour);
+  const state = usePrefs.getState();
+  clock.setDayEndHour(state.dayEndHour);
+  const { locale, changed } = syncLanguagePreference(state.language);
+  if (changed) events.emit({ type: 'localeChanged', locale });
 }

@@ -1,5 +1,6 @@
 package expo.modules.bloomwidgets
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -27,6 +28,19 @@ private val mist = ColorProvider(Color(0xffe7eddc), Color(0xff363f36))
 private val muted = ColorProvider(Color(0xff756857), Color(0xffc1bdb6))
 private val fill = GlanceModifier.fillMaxSize()
 private val width = GlanceModifier.fillMaxWidth()
+
+private class Strings(private val context: Context, private val json: JSONObject?) {
+  fun str(key: String, resId: Int): String =
+    json?.optString(key)?.takeIf { it.isNotEmpty() } ?: context.getString(resId)
+
+  fun fmt(key: String, resId: Int, vararg pairs: Pair<String, Any>): String {
+    var out = str(key, resId)
+    for ((k, v) in pairs) {
+      out = out.replace("{{$k}}", v.toString())
+    }
+    return out
+  }
+}
 
 @Composable
 private fun Label(s: String, size: Int, color: ColorProvider = ink, bold: Boolean = false) {
@@ -64,31 +78,48 @@ private fun Art(name: String, modifier: GlanceModifier, crop: Boolean = false) {
     )
 }
 
-private fun JSONObject.format(n: Long): String {
-  if (getString("action") == "focus") return if (n % 60 == 0L) "${n/60} 分" else "${n/60}分${n%60}秒"
+private fun JSONObject.format(n: Long, strings: Strings): String {
+  if (getString("action") == "focus") {
+    return if (n % 60 == 0L) {
+      strings.fmt("minExact", R.string.widget_unit_min_exact, "m" to n / 60)
+    } else {
+      strings.fmt("minSec", R.string.widget_unit_min_sec, "m" to n / 60, "s" to n % 60)
+    }
+  }
   return NumberFormat.getNumberInstance().format(n.toDouble() / getInt("scale"))
 }
 
-private fun JSONObject.detail() =
-  getString("label") +
-    format(getLong("count") + getLong("periodBase")) +
+private fun JSONObject.detail(strings: Strings): String {
+  val unit = getString("unit")
+  val suffix = if (unit.isEmpty()) "" else " $unit"
+  return getString("label") +
+    format(getLong("count") + getLong("periodBase"), strings) +
     " / " +
-    format(getLong("goal")) +
-    " " +
-    getString("unit")
+    format(getLong("goal"), strings) +
+    suffix
+}
 
 @Composable
-private fun Control(item: JSONObject, day: JSONObject, dataset: String, wide: Boolean = false) {
+private fun Control(
+  item: JSONObject,
+  day: JSONObject,
+  dataset: String,
+  strings: Strings,
+  wide: Boolean = false,
+) {
   val type = item.getString("action")
   val step = item.getLong("step")
   val word =
     when {
-      type == "rest" -> "休息"
-      type == "focus" -> "专注"
-      item.full() -> "达标"
-      type == "input" -> "记录"
-      step == 1L && item.getLong("goal") == 1L -> "打卡"
-      else -> "＋" + item.format(step) + (if (wide && step > 1) " " + item.getString("unit") else "")
+      type == "rest" -> strings.str("rest", R.string.widget_action_rest)
+      type == "focus" -> strings.str("focus", R.string.widget_action_focus)
+      item.full() -> strings.str("done", R.string.widget_action_done)
+      type == "input" -> strings.str("log", R.string.widget_action_log)
+      step == 1L && item.getLong("goal") == 1L -> strings.str("checkIn", R.string.widget_action_checkin)
+      else -> {
+        val unit = item.getString("unit")
+        "+" + item.format(step, strings) + (if (wide && step > 1 && unit.isNotEmpty()) " $unit" else "")
+      }
     }
   val action: Action =
     if (type == "quick" && !item.full()) quick(item, day, dataset)
@@ -99,21 +130,22 @@ private fun Control(item: JSONObject, day: JSONObject, dataset: String, wide: Bo
         item.getString("id"),
         if (type != "focus" && item.full()) "records" else type,
       )
+  val fontSize = if (!wide && word.length >= 7) 11 else 13
   Box(
-    (if (wide) width else GlanceModifier.width(65.dp)).height(48.dp).clickable(action),
+    (if (wide) width else GlanceModifier.width(74.dp)).height(48.dp).clickable(action),
     contentAlignment = Alignment.Center,
   ) {
     Box(
-      width.height(33.dp).cornerRadius(18.dp).background(mist),
+      width.height(33.dp).cornerRadius(18.dp).background(mist).padding(horizontal = 4.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Label(word, 13, leaf, true)
+      Label(word, fontSize, leaf, true)
     }
   }
 }
 
 @Composable
-private fun Task(item: JSONObject, day: JSONObject, dataset: String) {
+private fun Task(item: JSONObject, day: JSONObject, dataset: String, strings: Strings) {
   Row(width.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
     Art(item.getString("art"), GlanceModifier.size(30.dp))
     Column(
@@ -124,15 +156,16 @@ private fun Task(item: JSONObject, day: JSONObject, dataset: String) {
         )
     ) {
       Label(item.getString("name"), 14, ink, true)
-      Label(item.detail(), 11, muted)
+      Label(item.detail(strings), 11, muted)
     }
-    Control(item, day, dataset)
+    Control(item, day, dataset, strings)
   }
 }
 
 @Composable
 internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
   val context = LocalContext.current
+  val strings = Strings(context, store.optJSONObject("strings"))
   val day = WidgetStore.day(store)
   val dark = LocalContext.current.resources.configuration.uiMode and 48 == 32
   val size = LocalSize.current
@@ -155,7 +188,7 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
       .clickable(open(context, date, id)),
     contentAlignment = Alignment.Center,
   ) {
-    if (day == null) Label("打开日芽刷新", 14, leaf)
+    if (day == null) Label(strings.str("openToRefresh", R.string.widget_open_to_refresh), 14, leaf)
     else
       when (kind) {
         Kind.Window ->
@@ -169,14 +202,25 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
                 Label(day.getString("title"), 16, ink, true)
                 Label(
                   if (active.isEmpty()) day.getString("empty")
-                  else day.getString("weekday") + " · 完成 $done 项",
+                  else
+                    strings.fmt(
+                      "completedSub",
+                      R.string.widget_fmt_completed_sub,
+                      "weekday" to day.getString("weekday"),
+                      "completed" to done,
+                    ),
                   11,
                   muted,
                 )
               }
               Image(
                 ImageProvider(remember(done, total, dark) { progressRing(done, total, dark) }),
-                "已完成 $done 项，共 $total 项",
+                strings.fmt(
+                  "a11yRing",
+                  R.string.widget_a11y_ring,
+                  "completed" to done,
+                  "planned" to total,
+                ),
                 GlanceModifier.size(42.dp),
               )
             }
@@ -187,40 +231,51 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
               GlanceModifier.width((size.width.value * 0.30f).dp)
                 .fillMaxHeight()
                 .background(mist)
-                .padding(top = 12.dp),
+                .padding(top = 12.dp, start = 4.dp, end = 4.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              Label("今天的事", 16, ink, true)
+              Label(strings.str("todayHeader", R.string.widget_today_header), 15, ink, true)
               Label(count, 21, leaf, true)
               Art(if (dark) "pet-cat-sleep" else "pet-cat-paw", width.defaultWeight())
             }
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
               if (active.isEmpty()) Label(day.getString("empty"), 14, muted)
               active.take((size.height.value / 48).toInt().coerceIn(1, 3)).forEach {
-                Task(it, day, dataset)
+                Task(it, day, dataset, strings)
               }
             }
           }
         Kind.Garden ->
           Column(fill.padding(14.dp)) {
             Row(width, verticalAlignment = Alignment.CenterVertically) {
-              Label(date.take(4) + " 年 " + date.substring(5, 7).toInt() + " 月", 18, ink, true)
+              val monthTitle = day.optString("monthTitle").ifEmpty { date.take(7) }
+              Label(monthTitle, 18, ink, true)
               Spacer(GlanceModifier.defaultWeight())
               val marks = day.getJSONArray("month")
+              val perfectCount = (0 until marks.length()).count { marks.getInt(it) == 2 }
               Label(
-                "全勤 " + (0 until marks.length()).count { marks.getInt(it) == 2 } + " 天",
+                strings.fmt("perfectDays", R.string.widget_fmt_perfect_days, "count" to perfectCount),
                 13,
                 leaf,
                 true,
               )
             }
-            Image(ImageProvider(calendar(day, dark)), "本月花园", width.defaultWeight())
-            if (active.isNotEmpty()) Task(active.first(), day, dataset)
+            Image(
+              ImageProvider(calendar(context, day, dark)),
+              strings.str("a11yGarden", R.string.widget_a11y_garden),
+              width.defaultWeight(),
+            )
+            if (active.isNotEmpty()) Task(active.first(), day, dataset, strings)
             else Label(day.getString("empty"), 14)
           }
         Kind.Single,
         Kind.Trail ->
-          if (item == null) Label(if (project == null) day.getString("empty") else "请重新选择项目", 14)
+          if (item == null)
+            Label(
+              if (project == null) day.getString("empty")
+              else strings.str("reselectShort", R.string.widget_reselect_short),
+              14,
+            )
           else
             Column(
               fill.padding(horizontal = 13.dp, vertical = 6.dp),
@@ -232,10 +287,10 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
                   Label(item.getString("name"), 17, ink, true)
                 }
                 if (kind == Kind.Single) Art(item.getString("art"), GlanceModifier.size(42.dp))
-                else Control(item, day, dataset)
+                else Control(item, day, dataset, strings)
               }
               if (kind == Kind.Single) {
-                Label(item.detail(), 13, ink, true)
+                Label(item.detail(strings), 13, ink, true)
                 Spacer(GlanceModifier.height(6.dp))
                 LinearProgressIndicator(
                   progress =
@@ -246,7 +301,7 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
                   color = leaf,
                   backgroundColor = mist,
                 )
-                Control(item, day, dataset, true)
+                Control(item, day, dataset, strings, true)
               } else {
                 val raw = item.getJSONArray("history")
                 val history = List(raw.length()) { raw.getInt(it) }
@@ -260,13 +315,23 @@ internal fun Journal(kind: Kind, store: JSONObject, project: String?) {
                 Row(width.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                   Image(
                     ImageProvider(heat(history, dark)),
-                    "近 12 周打卡分布",
+                    strings.str("a11yHeat", R.string.widget_a11y_heat),
                     GlanceModifier.defaultWeight().fillMaxHeight(),
                   )
                   Column(GlanceModifier.padding(horizontal = 14.dp)) {
-                    Label("近 12 周", 12, muted)
-                    Label("累计  ${history.count{it==1}} 天", 15, leaf, true)
-                    Label("连续  $streak 天", 15, leaf, true)
+                    Label(strings.str("recent12Weeks", R.string.widget_recent_12_weeks), 12, muted)
+                    Label(
+                      strings.fmt("totalDays", R.string.widget_fmt_total_days, "count" to history.count { it == 1 }),
+                      15,
+                      leaf,
+                      true,
+                    )
+                    Label(
+                      strings.fmt("streakDays", R.string.widget_fmt_streak_days, "count" to streak),
+                      15,
+                      leaf,
+                      true,
+                    )
                   }
                 }
               }
@@ -311,7 +376,7 @@ private fun heat(values: List<Int>, dark: Boolean): Bitmap {
   return bitmap
 }
 
-private fun calendar(day: JSONObject, dark: Boolean): Bitmap {
+private fun calendar(context: Context, day: JSONObject, dark: Boolean): Bitmap {
   val marks = day.getJSONArray("month")
   val leading = day.getInt("leading")
   val bitmap =
@@ -329,8 +394,19 @@ private fun calendar(day: JSONObject, dark: Boolean): Bitmap {
   val ink = if (dark) 0xffeeeae2.toInt() else 0xff352d26.toInt()
   val green = if (dark) 0xffb6d1a7.toInt() else 0xff405b3f.toInt()
   p.color = ink
-  val week = if (day.getInt("weekStart") == 1) "一二三四五六日" else "日一二三四五六"
-  week.forEachIndexed { i, c -> canvas.drawText(c.toString(), 50 + i * 100f, 36f, p) }
+  val weekArr = day.optJSONArray("weekdays")
+  val week: List<String> =
+    if (weekArr != null && weekArr.length() == 7) {
+      List(7) { weekArr.getString(it) }
+    } else {
+      val fallback =
+        context.getString(
+          if (day.getInt("weekStart") == 1) R.string.widget_weekdays_mon
+          else R.string.widget_weekdays_sun
+        )
+      fallback.split(",")
+    }
+  week.forEachIndexed { i, label -> canvas.drawText(label, 50 + i * 100f, 36f, p) }
   for (i in 0 until marks.length()) {
     val x = 50 + ((i + leading) % 7) * 100f
     val y = 76 + ((i + leading) / 7) * 86f

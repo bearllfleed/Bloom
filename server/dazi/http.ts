@@ -92,7 +92,7 @@ async function handleRequest(
 
   if (pathname === '/health') {
     if (req.method !== 'GET') {
-      sendJson(res, 405, { error: '请求方法不支持' });
+      sendJson(res, 405, { code: 'METHOD_NOT_ALLOWED', error: '请求方法不支持' });
       return;
     }
     sendJson(res, 200, { ok: true });
@@ -100,24 +100,24 @@ async function handleRequest(
   }
 
   if (pathname !== '/v1/dazi' && pathname !== '/v2/dazi') {
-    sendJson(res, 404, { error: '接口路径不存在' });
+    sendJson(res, 404, { code: 'NOT_FOUND', error: '接口路径不存在' });
     return;
   }
 
   if (req.method !== 'POST') {
-    sendJson(res, 405, { error: '仅支持 POST 请求' });
+    sendJson(res, 405, { code: 'METHOD_NOT_ALLOWED', error: '仅支持 POST 请求' });
     return;
   }
 
   if (pathname === '/v2/dazi') {
     if (!nestService) {
-      sendJson(res, 404, { error: '接口路径不存在' });
+      sendJson(res, 404, { code: 'NOT_FOUND', error: '接口路径不存在' });
       return;
     }
     // 不记录请求头、Bearer 令牌或请求体，仅做摘要鉴权
     const account = nestService.authenticate(req.headers.authorization);
     if (!account) {
-      sendJson(res, 401, { error: '身份码无效或已失效，请重新验证' });
+      sendJson(res, 401, { code: 'TOKEN_INVALID', error: '身份码无效或已失效，请重新验证' });
       return;
     }
 
@@ -126,16 +126,16 @@ async function handleRequest(
       parsedBody = await readJsonBody(req);
     } catch (err) {
       if (err instanceof PayloadTooLargeError) {
-        sendJson(res, 413, { error: '请求体过大' });
+        sendJson(res, 413, { code: 'PAYLOAD_TOO_LARGE', error: '请求体过大' });
         return;
       }
-      sendJson(res, 400, { error: '请求体格式无效' });
+      sendJson(res, 400, { code: 'VALIDATION_ERROR', error: '请求体格式无效' });
       return;
     }
 
     const validated = validateNestRequestBody(parsedBody);
     if (!validated.ok) {
-      sendJson(res, validated.status, { error: validated.error });
+      sendJson(res, validated.status, { code: 'VALIDATION_ERROR', error: validated.error });
       return;
     }
 
@@ -147,7 +147,7 @@ async function handleRequest(
       }
       sendJson(res, result.status, result.reply);
     } catch {
-      sendJson(res, 500, { error: '服务暂时不可用，请稍后重试' });
+      sendJson(res, 500, { code: 'SERVER_UNAVAILABLE', error: '服务暂时不可用，请稍后重试' });
     }
     return;
   }
@@ -155,7 +155,7 @@ async function handleRequest(
   // 不记录请求头、Bearer 令牌或请求体，仅做摘要鉴权
   const account = service.authenticate(req.headers.authorization);
   if (!account) {
-    sendJson(res, 401, { error: '身份码无效或已失效，请重新验证' });
+    sendJson(res, 401, { code: 'TOKEN_INVALID', error: '身份码无效或已失效，请重新验证' });
     return;
   }
 

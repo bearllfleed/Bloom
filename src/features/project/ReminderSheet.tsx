@@ -10,6 +10,7 @@ import type { ProjectOptions } from '@/domain/project/options';
 import { periodTypeOf } from '@/domain/rule';
 import type { FrequencyRule } from '@/domain/types';
 import { reminderCopy } from '@/copy/phase2';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { kv } from '@/platform/kv';
 import { notifications } from '@/platform/notifications';
@@ -61,6 +62,7 @@ export function ReminderSheet({
   onOpenCheck: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
 
   const [items, setItems] = useState(reminders);
   const [done, setDone] = useState(skipDone);
@@ -139,15 +141,24 @@ export function ReminderSheet({
     >
       <SheetHero
         picture="reminder"
-        label={adding ? '添加提醒' : items.filter((i) => i.enabled).length > 1 ? '首次提醒' : '提醒时间'}
-        value={previewTime ?? (items.length ? '已关闭' : '未设置')}
+        label={
+          adding
+            ? t('reminder.heroAdd')
+            : items.filter((i) => i.enabled).length > 1
+              ? t('reminder.heroFirst')
+              : t('reminder.heroTime')
+        }
+        value={previewTime ?? (items.length ? reminderCopy.off : reminderCopy.unset)}
         hint={hint}
       />
       {items.map((item) => (
         <View key={item.time} style={divider}>
-          <SwipeToDelete label="删除" onDelete={() => setItems((list) => list.filter((row) => row.time !== item.time))}>
+          <SwipeToDelete
+            label={t('actions.delete', { ns: 'common' })}
+            onDelete={() => setItems((list) => list.filter((row) => row.time !== item.time))}
+          >
             <View style={[styles.row, { backgroundColor: colors.background }]}>
-              <AppText style={styles.flex}>提醒时间</AppText>
+              <AppText style={styles.flex}>{t('reminder.heroTime')}</AppText>
               <AppText tone="secondary">{item.time}</AppText>
               <View style={styles.rowTail}>
                 <CandySwitch
@@ -181,7 +192,7 @@ export function ReminderSheet({
               min={0}
               max={23}
               unit={reminderCopy.hour}
-              accessibilityLabel="小时"
+              accessibilityLabel={t('reminder.hourA11y')}
               onChange={(hour) => setAdding({ ...adding, hour })}
             />
           </View>
@@ -194,13 +205,13 @@ export function ReminderSheet({
               min={0}
               max={59}
               unit={reminderCopy.minute}
-              accessibilityLabel="分钟"
+              accessibilityLabel={t('reminder.minuteA11y')}
               onChange={(minute) => setAdding({ ...adding, minute })}
             />
           </View>
           <View style={styles.pickerRow}>
             <Pressable accessibilityRole="button" style={styles.action} onPress={() => setAdding(null)}>
-              <AppText tone="secondary">取消</AppText>
+              <AppText tone="secondary">{t('actions.cancel', { ns: 'common' })}</AppText>
             </Pressable>
             <Pressable accessibilityRole="button" style={styles.action} onPress={confirmAdd}>
               <AppText tone="link">{reminderCopy.addThis}</AppText>
@@ -225,27 +236,30 @@ export function ReminderSheet({
         </View>
       ) : null}
       <View style={[styles.row, divider]}>
-        <AppText>提醒文案</AppText>
+        <AppText>{t('reminder.textLabel')}</AppText>
         <TextInput
-          accessibilityLabel="提醒文案"
-          placeholder="默认"
+          accessibilityLabel={t('reminder.textLabel')}
+          placeholder={t('reminder.defaultPlaceholder')}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}
           value={text}
           onChangeText={setText}
           maxLength={60}
-
           style={[type.callout, styles.textInput, { color: colors.text }]}
         />
       </View>
-      {toggle('repeat', '未完成再提醒', repeat === '0' ? '关闭' : repeat + ' 分钟')}
+      {toggle(
+        'repeat',
+        t('reminder.repeatLabel'),
+        repeat === '0' ? t('reminder.repeatOff') : t('reminder.repeatMinutes', { count: Number(repeat) }),
+      )}
       {expanded === 'repeat' ? (
         <View style={[styles.row, divider]}>
           {['0', '10', '20', '30'].map((m) => (
             <SheetChoice
               key={m}
               selected={m === repeat}
-              label={m === '0' ? '关闭' : m + ' 分钟'}
+              label={m === '0' ? t('reminder.repeatOff') : t('reminder.repeatMinutes', { count: Number(m) })}
               onPress={() => {
                 setRepeat(m);
                 setExpanded(null);
@@ -256,13 +270,17 @@ export function ReminderSheet({
       ) : null}
       {Platform.OS === 'ios' ? (
         <>
-          {toggle('sound', '通知铃声', sound === 'soft' ? '轻音' : '系统默认')}
+          {toggle(
+            'sound',
+            t('reminder.soundLabel'),
+            sound === 'soft' ? t('reminder.soundSoft') : t('reminder.soundDefault'),
+          )}
           {expanded === 'sound' ? (
             <View style={[styles.row, divider]}>
               {(['default', 'soft'] as const).map((v) => (
                 <SheetChoice
                   key={v}
-                  label={v === 'soft' ? '轻音' : '系统默认'}
+                  label={v === 'soft' ? t('reminder.soundSoft') : t('reminder.soundDefault')}
                   selected={sound === v}
                   onPress={() => {
                     setSound(v);
@@ -276,7 +294,7 @@ export function ReminderSheet({
         </>
       ) : (
         <AppText tone="secondary" variant="caption">
-          此设备使用系统默认通知铃声
+          {t('reminder.androidSoundHint')}
         </AppText>
       )}
       <Pressable accessibilityRole="button" style={styles.action} onPress={onOpenCheck}>

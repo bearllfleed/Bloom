@@ -17,6 +17,7 @@ import { periodTypeOf, ruleOn } from '@/domain/rule';
 import { moodService } from '@/services/moodService';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { getQuantityTrend, listProjects } from '@/services/queries';
 import { usePrefs } from '@/stores/prefsStore';
@@ -31,6 +32,7 @@ import { MoodFaceIcon } from './MoodFace';
 import { readMoodPath, writeMoodPath } from './links';
 const palette = ['#ECB65D', '#EA8E9D', '#78AFD2', '#A88BCF', '#67938A'];
 export function MoodReview() {
+  const { t } = useT('mood');
   const router = useRouter();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
@@ -111,7 +113,7 @@ export function MoodReview() {
             <CandyButton
               size="sm"
               variant="text"
-              label="上个月"
+              label={t('review.prevMonth')}
               onPress={() => {
                 setDate(addMonths(month, -1));
                 setFilter(null);
@@ -122,7 +124,7 @@ export function MoodReview() {
               size="sm"
               variant="text"
               disabled={month >= startOfMonth(today)}
-              label="下个月"
+              label={t('review.nextMonth')}
               onPress={() => {
                 setDate(addMonths(month, 1));
                 setFilter(null);
@@ -132,13 +134,18 @@ export function MoodReview() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {cells.map((day) => {
               const row = byDate.get(day);
+              const dayLabel = formatMonthDay(day);
               return (
                 <Pressable
                   key={day}
                   disabled={day > today || day < month}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    formatMonthDay(day) + (row?.face ? ' ' + moodCopy.faces[row.face] : row ? ' 有记录' : '')
+                    row?.face
+                      ? t('review.dayFaceA11y', { date: dayLabel, face: moodCopy.faces[row.face] })
+                      : row
+                        ? t('review.dayLoggedA11y', { date: dayLabel })
+                        : dayLabel
                   }
                   onPress={() => open(day)}
                   style={{
@@ -168,12 +175,12 @@ export function MoodReview() {
       </StickerCard>
       <StickerCard>
         <View style={{ gap: 10 }}>
-          <AppText variant="title3">心情趋势与分布</AppText>
+          <AppText variant="title3">{t('review.trendTitle')}</AppText>
           <SegmentedControl
             value={range}
             options={[
-              { value: 'week', label: '本周' },
-              { value: 'month', label: '本月' },
+              { value: 'week', label: t('review.rangeWeek') },
+              { value: 'month', label: t('review.rangeMonth') },
             ]}
             onChange={(next) => {
               setRange(next);
@@ -181,8 +188,12 @@ export function MoodReview() {
             }}
           />
           <AppText variant="caption">
-            {formatMonthDay(from)}–{formatMonthDay(to)} · 已选表情 {distribution.scored} 天 · 未选{' '}
-            {distribution.unscored} 天
+            {t('review.distributionSummary', {
+              from: formatMonthDay(from),
+              to: formatMonthDay(to),
+              scored: t('review.dayCount', { count: distribution.scored }),
+              unscored: t('review.dayCount', { count: distribution.unscored }),
+            })}
           </AppText>
           {current.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -195,7 +206,7 @@ export function MoodReview() {
                   style={{ alignItems: 'center', minWidth: 30 }}
                 >
                   {row.face ? <MoodFaceIcon face={row.face} size={22} /> : <AppText>○</AppText>}
-                  <AppText variant="micro">{Number(row.date.slice(-2))} 日</AppText>
+                  <AppText variant="micro">{t('review.dayOfMonth', { day: Number(row.date.slice(-2)) })}</AppText>
                 </Pressable>
               ))}
             </View>
@@ -203,7 +214,7 @@ export function MoodReview() {
             <CandyButton
               size="sm"
               variant="secondary"
-              label="还没有记录 · 写心情"
+              label={t('review.emptyAction')}
               onPress={() => router.push(writeMoodPath(date))}
             />
           )}
@@ -217,8 +228,11 @@ export function MoodReview() {
             >
               <MoodFaceIcon face={face} size={24} />
               <AppText>
-                {moodCopy.faces[face]} · {distribution.counts[face]} 天 ·{' '}
-                {Math.round((100 * distribution.counts[face]) / distribution.scored)}%
+                {t('review.faceBreakdown', {
+                  face: moodCopy.faces[face],
+                  days: t('review.dayCount', { count: distribution.counts[face] }),
+                  percent: Math.round((100 * distribution.counts[face]) / distribution.scored),
+                })}
               </AppText>
             </Pressable>
           ))}
@@ -230,7 +244,7 @@ export function MoodReview() {
                     key={row.id}
                     size="sm"
                     variant="text"
-                    label={'查看 ' + formatMonthDay(row.date)}
+                    label={t('review.viewDate', { date: formatMonthDay(row.date) })}
                     onPress={() => open(row.date)}
                   />
                 ))
@@ -240,26 +254,31 @@ export function MoodReview() {
       <StickerCard>
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <CandyButton size="sm" variant="text" label="上一年" onPress={() => setDate(Number(year) - 1 + '-01-01')} />
-            <AppText variant="title3">{year} 年年度状态</AppText>
             <CandyButton
               size="sm"
               variant="text"
-              label="下一年"
+              label={t('review.prevYear')}
+              onPress={() => setDate(Number(year) - 1 + '-01-01')}
+            />
+            <AppText variant="title3">{t('review.yearlyTitle', { year })}</AppText>
+            <CandyButton
+              size="sm"
+              variant="text"
+              label={t('review.nextYear')}
               disabled={year >= today.slice(0, 4)}
               onPress={() => setDate(Number(year) + 1 + '-01-01')}
             />
           </View>
           <HeatGrid rows={yearly} palette={[colors.weak, colors.textMuted, ...palette]} cell={size} gapX={1} gapY={1} />
           <AppText variant="caption" tone="secondary">
-            空白为未来 · 浅灰为未记录 · 深灰为未选表情
+            {t('review.yearlyLegend')}
           </AppText>
         </View>
       </StickerCard>
       {daily.length ? (
         <StickerCard>
           <View style={{ gap: 10 }}>
-            <AppText variant="title3">同日习惯观察</AppText>
+            <AppText variant="title3">{t('review.habitCorrelationTitle')}</AppText>
             <FadingHorizontalScroll contentContainerStyle={{ gap: 6 }}>
               {daily.map((item) => (
                 <CandyButton
@@ -273,16 +292,20 @@ export function MoodReview() {
             </FadingHorizontalScroll>
             {comparison ? (
               <AppText variant="caption" tone="secondary">
-                达标 {comparison.done.scored} 天 · 未达标 {comparison.missed.scored} 天。
-                {comparison.enough ? '仅比较同日记录，不说明因果。' : '两组各需至少 7 天有表情记录。'}
+                {t(comparison.enough ? 'review.comparisonEnough' : 'review.comparisonInsufficient', {
+                  done: t('review.dayCount', { count: comparison.done.scored }),
+                  missed: t('review.dayCount', { count: comparison.missed.scored }),
+                })}
               </AppText>
             ) : null}
             {comparison?.enough
               ? MOOD_FACES.map((face) => (
                   <AppText variant="caption" key={face}>
-                    {moodCopy.faces[face]}：达标{' '}
-                    {Math.round((100 * comparison.done.counts[face]) / comparison.done.scored)}% · 未达标{' '}
-                    {Math.round((100 * comparison.missed.counts[face]) / comparison.missed.scored)}%
+                    {t('review.comparisonRow', {
+                      face: moodCopy.faces[face],
+                      donePercent: Math.round((100 * comparison.done.counts[face]) / comparison.done.scored),
+                      missedPercent: Math.round((100 * comparison.missed.counts[face]) / comparison.missed.scored),
+                    })}
                   </AppText>
                 ))
               : null}

@@ -7,8 +7,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { addMonths, formatMonthDayWeekday, formatYearMonth, startOfMonth, weekdayChar } from '@/domain/date';
+import { formatUnit } from '@/domain/project';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { getProjectMonth, getProjectMonthBounds } from '@/services/queries';
 import { projectMonthDone } from '@/services/statsQuery';
 import { AppText } from '@/ui/components/AppText';
@@ -45,6 +47,7 @@ export function ProjectCalendar({
   unit: string;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
   const [month, setMonth] = useState(startOfMonth(today));
   const bounds = useLiveQuery(() => getProjectMonthBounds(projectId), [projectId], ['projects', 'clock']);
   const weeks = useLiveQuery(
@@ -65,7 +68,7 @@ export function ProjectCalendar({
     <View style={styles.root}>
       <View style={styles.head}>
         <Pressable
-          accessibilityLabel="上个月"
+          accessibilityLabel={t('calendar.prevMonth', { ns: 'common' })}
           disabled={!canPrev}
           hitSlop={10}
           onPress={() => setMonth(addMonths(month, -1))}
@@ -74,10 +77,14 @@ export function ProjectCalendar({
           <Icon name="chevron-left" size={20} />
         </Pressable>
         <AppText variant="title3">
-          {formatYearMonth(month)} · 本月完成 {done.value} {done.unit === 'times' ? unit : '天'}
+          {t('detail.monthCalendarSummary', {
+            month: formatYearMonth(month),
+            value: done.value,
+            unit: done.unit === 'times' ? formatUnit(unit, done.value) : t('detail.unitDay', { count: done.value }),
+          })}
         </AppText>
         <Pressable
-          accessibilityLabel="下个月"
+          accessibilityLabel={t('calendar.nextMonth', { ns: 'common' })}
           disabled={!canNext}
           hitSlop={10}
           onPress={() => setMonth(addMonths(month, 1))}

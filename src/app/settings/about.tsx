@@ -9,6 +9,7 @@ import { trustCopy } from '@/copy/common';
 import { changelogCopy } from '@/copy/project';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
 import { openChangelog } from '@/features/settings/ChangelogSheet';
+import { useT } from '@/i18n';
 import { appBuild, appVersion } from '@/platform/appInfo';
 import { appVariant } from '@/platform/appVariant';
 import { shareDiagnostics } from '@/platform/diagnostics';
@@ -24,15 +25,17 @@ const APP_ICON = require('../../../assets/images/icon.png');
 
 export default function AboutScreen() {
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const sketch = useSketchPalette();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const variantLabel = appVariant === 'production' ? '' : appVariant === 'preview' ? '内测' : '开发';
+  const variantLabel =
+    appVariant === 'production' ? '' : appVariant === 'preview' ? t('about.variantPreview') : t('about.variantDev');
   const entry = latestChangelog();
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="关于日芽" onBack={() => router.back()} />
+      <TopBar title={t('about.title')} onBack={() => router.back()} />
       <DotPaper>
         <View style={styles.hero}>
           <View style={styles.stampWrap}>
@@ -45,12 +48,20 @@ export default function AboutScreen() {
               paperShadow
               style={styles.icon}
             >
-              <Image source={APP_ICON} style={styles.iconImage} accessibilityLabel="日芽图标" />
+              <Image
+                source={APP_ICON}
+                style={styles.iconImage}
+                accessibilityLabel={t('a11y.appIcon', { ns: 'common' })}
+              />
             </SketchBox>
           </View>
-          <AppText variant="title1">日芽</AppText>
+          <AppText variant="title1">{t('appName', { ns: 'common' })}</AppText>
           <AppText variant="callout" tone="secondary">
-            版本 {appVersion}（{appBuild}）{variantLabel ? ` · ${variantLabel}` : ''}
+            {t('about.versionLine', {
+              version: appVersion,
+              build: appBuild,
+              suffix: variantLabel ? ` · ${variantLabel}` : '',
+            })}
           </AppText>
         </View>
         <View style={styles.list}>
@@ -61,7 +72,7 @@ export default function AboutScreen() {
             <SketchRow
               seed={193}
               icon="export"
-              label="导出诊断日志"
+              label={t('about.exportLogs')}
               onPress={() => void shareDiagnostics()}
               showDivider={!!entry}
             />

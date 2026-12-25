@@ -1,30 +1,52 @@
 /**
- * 通用文案（附录 C）。界面文字集中在 src/copy，方便统一走查。
+ * 通用文案入口（由 src/i18n/resources/<locale>/common.json 动态驱动）。
  */
+import { translate } from '@/i18n/core';
 
 export const tabLabels = {
-  today: '今日',
-  nest: '搭子',
-  stats: '回顾',
-  achievements: '图鉴',
-} as const;
+  get today() {
+    return translate('tabs.today', { ns: 'common' });
+  },
+  get nest() {
+    return translate('tabs.nest', { ns: 'common' });
+  },
+  get stats() {
+    return translate('tabs.stats', { ns: 'common' });
+  },
+  get achievements() {
+    return translate('tabs.achievements', { ns: 'common' });
+  },
+};
 
 export const placeholderCopy = {
-  /** 占位文案 */
-  comingSoon: '即将上线',
-} as const;
+  get comingSoon() {
+    return translate('placeholder.comingSoon', { ns: 'common' });
+  },
+};
 
 export const trustCopy = {
-  localOnly: '数据只保存在这台手机上',
-} as const;
+  get localOnly() {
+    return translate('trust.localOnly', { ns: 'common' });
+  },
+};
 
 export const bootCopy = {
-  upgradeFailedTitle: '数据升级没有成功',
-  upgradeFailedMessage: '你的数据没有变化。导出诊断日志发给开发同学，修复后再装新版本就好',
-  startFailedTitle: '日芽没有成功启动',
-  startFailedMessage: '启动过程中遇到了问题。请导出诊断日志发给开发同学，修复后再重新打开',
-  exportLogs: '导出诊断日志',
-} as const;
+  get upgradeFailedTitle() {
+    return translate('boot.upgradeFailedTitle', { ns: 'common' });
+  },
+  get upgradeFailedMessage() {
+    return translate('boot.upgradeFailedMessage', { ns: 'common' });
+  },
+  get startFailedTitle() {
+    return translate('boot.startFailedTitle', { ns: 'common' });
+  },
+  get startFailedMessage() {
+    return translate('boot.startFailedMessage', { ns: 'common' });
+  },
+  get exportLogs() {
+    return translate('boot.exportLogs', { ns: 'common' });
+  },
+};
 
 export function bootFailureCopyFor(reason: import('@/services/lifecycleService').BootFailureReason): {
   title: string;

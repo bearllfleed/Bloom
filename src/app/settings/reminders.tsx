@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatMonthDay } from '@/domain/date';
 import { reminderCopy } from '@/copy/phase2';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { notifications, type ExactAlarmState, type PermissionState } from '@/platform/notifications';
 import { oemGuide, openAppSettings } from '@/platform/oem';
@@ -36,6 +37,7 @@ export default function ReminderCheckScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const sketch = useSketchPalette();
   const evening = usePrefs((s) => s.eveningSummary);
   const eveningTime = usePrefs((s) => s.eveningSummaryTime);
@@ -117,7 +119,7 @@ export default function ReminderCheckScreen() {
                 seed={144}
                 icon="battery"
                 label={reminderCopy.background(guide.brand)}
-                value="去设置"
+                value={t('reminder.goSettings')}
                 onPress={() => {
                   setExpanded((value) => !value);
                   void openAppSettings();

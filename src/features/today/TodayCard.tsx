@@ -21,12 +21,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { formatFocus, type FocusSession } from '@/domain/focus';
+import { formatUnit } from '@/domain/project';
 import { formatValue } from '@/domain/quantity';
 import type { Nest } from '@/domain/dazi/nest';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, todayCopy } from '@/copy/today';
 import { openDayRecords } from '@/features/detail/DayRecordsSheet';
 import { focusLink } from '@/features/detail/focusLink';
+import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { focusService, useFocusSession } from '@/services/focusService';
@@ -71,33 +73,59 @@ function formatDisplayAmount(value: number, measure: NonNullable<DayItem['state'
 /** 副文案：带单位与周期语义，明确区分「今天已打卡」与「周期已达标」 */
 export function subtitleOf(item: DayItem, date: LocalDate, today: LocalDate): string {
   const { project, state } = item;
-  if (date > today) return '计划预览';
+  if (date > today) return translate('card.planPreview', { ns: 'today' });
   const measure = state.rule?.measure;
   if (measure) {
     const goal = state.target ?? state.period?.target ?? 0;
     const achieved = state.period?.achieved ?? state.count;
-    const base = `${formatDisplayAmount(achieved, measure)} / ${formatDisplayAmount(goal, measure)} ${project.unit}`;
+    const achievedStr = formatDisplayAmount(achieved, measure);
+    const goalStr = formatDisplayAmount(goal, measure);
     if (state.period) {
-      const periodLabel = state.period.period.type === 'week' ? '本周' : '本月';
-      return `${periodLabel} ${base}`;
+      const periodLabel = translate(state.period.period.type === 'week' ? 'card.thisWeek' : 'card.thisMonth', {
+        ns: 'today',
+      });
+      return translate('card.periodProgress', {
+        ns: 'today',
+        period: periodLabel,
+        achieved: achievedStr,
+        goal: goalStr,
+        unit: project.unit,
+      });
     }
-    return base;
+    return `${achievedStr} / ${goalStr} ${project.unit}`;
   }
   if (state.period) {
-    const periodLabel = state.period.period.type === 'week' ? '本周' : '本月';
-    const unit = state.period.unit === 'days' ? '天' : project.unit;
-    const cycle = `${periodLabel} ${state.period.achieved} / ${state.period.target} ${unit}`;
-    if (state.met) return `${cycle} · 已达标`;
-    if (state.dayCompleted) return `今天已完成 · ${cycle}`;
+    const periodLabel = translate(state.period.period.type === 'week' ? 'card.thisWeek' : 'card.thisMonth', {
+      ns: 'today',
+    });
+    const unit =
+      state.period.unit === 'days'
+        ? translate('card.dayUnit', { ns: 'today', count: state.period.target })
+        : formatUnit(project.unit, state.period.target);
+    const cycle = translate('card.periodProgress', {
+      ns: 'today',
+      period: periodLabel,
+      achieved: state.period.achieved,
+      goal: state.period.target,
+      unit,
+    });
+    if (state.met) return translate('card.cycleMet', { ns: 'today', cycle });
+    if (state.dayCompleted) return translate('card.doneTodayCycle', { ns: 'today', cycle });
     return cycle;
   }
   if (state.target !== null && state.target > 1) {
-    return `${state.count} / ${state.target} ${project.unit}`;
+    return `${state.count} / ${state.target} ${formatUnit(project.unit, state.target)}`;
   }
   if (state.target === 1) {
-    return '每天 1 次';
+    return translate('rule.perDayOnce', { ns: 'project' });
   }
-  return state.count > 0 ? `已记 ${state.count} ${project.unit}` : project.motto;
+  return state.count > 0
+    ? translate('card.loggedCount', {
+        ns: 'today',
+        count: state.count,
+        unit: formatUnit(project.unit, state.count),
+      })
+    : project.motto;
 }
 
 /** 进度条比例（仅按量、多次或周期项目且进度 > 0 时显示） */
@@ -122,6 +150,7 @@ function progressRatioOf(item: DayItem, date: LocalDate, today: LocalDate): numb
 
 function LiveFocusPillLabel({ session }: { session: FocusSession }) {
   const { colors } = useTheme();
+  const { t } = useT('today');
   const [now, setNow] = useState(clock.now);
 
   const active = useScreenActive();
@@ -136,9 +165,9 @@ function LiveFocusPillLabel({ session }: { session: FocusSession }) {
   const elapsed = focusService.elapsed(session, now);
   const display =
     session.status === 'review'
-      ? '待保存'
+      ? t('focus.statusReview')
       : session.status === 'paused'
-        ? '已暂停'
+        ? t('focus.statusPaused')
         : formatFocus(session.mode === 'timer' ? Math.max(0, session.target - elapsed) : elapsed);
   return (
     <>
@@ -280,6 +309,7 @@ export const TodayCard = memo(function TodayCard({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('today');
   const { fontScale } = useWindowDimensions();
   const { project, state } = item;
   const activeSession = useFocusSession((s) => (s.session?.projectId === project.id ? s.session : null));
@@ -365,7 +395,7 @@ export const TodayCard = memo(function TodayCard({
     if (canInput && measure) {
       list.push({
         key: 'input',
-        label: measure.mode === 'duration' ? '补时' : '改数值',
+        label: measure.mode === 'duration' ? t('card.swipeLogTime') : t('card.swipeEditAmount'),
         icon: 'edit',
         tone: 'neutral',
         onPress: input,
@@ -373,7 +403,7 @@ export const TodayCard = memo(function TodayCard({
     } else if (water) {
       list.push({
         key: 'water',
-        label: '来源',
+        label: t('card.swipeSource'),
         icon: 'note',
         tone: 'neutral',
         onPress: () => openDayRecords(project.id, date),
@@ -381,7 +411,7 @@ export const TodayCard = memo(function TodayCard({
     } else if (state.count > 0) {
       list.push({
         key: 'records',
-        label: '明细',
+        label: t('card.swipeRecords'),
         icon: 'note',
         tone: 'neutral',
         onPress: () => openDayRecords(project.id, date),
@@ -391,7 +421,7 @@ export const TodayCard = memo(function TodayCard({
     if (canUndo) {
       list.push({
         key: 'undo',
-        label: '撤销',
+        label: t('card.swipeUndo'),
         icon: 'undo',
         tone: 'emphasis',
         onPress: () => undoLatestCheckIn(project.id, date),
@@ -399,7 +429,7 @@ export const TodayCard = memo(function TodayCard({
     } else if (water && list.length < 2) {
       list.push({
         key: 'water',
-        label: '来源',
+        label: t('card.swipeSource'),
         icon: 'note',
         tone: 'neutral',
         onPress: () => openDayRecords(project.id, date),
@@ -409,7 +439,7 @@ export const TodayCard = memo(function TodayCard({
     if (!onOpenDetail) {
       list.push({
         key: 'detail',
-        label: '详情',
+        label: t('card.swipeDetail'),
         icon: 'chevron-right',
         tone: 'primary',
         onPress: () => router.push(`/project/${project.id}`),
@@ -417,7 +447,7 @@ export const TodayCard = memo(function TodayCard({
     }
     return list.slice(0, 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, measure, onOpenDetail, project, router, state.count, state.tapAction, today]);
+  }, [date, measure, onOpenDetail, project, router, state.count, state.tapAction, t, today]);
 
   const blocked = date > today ? 'future' : state.tapAction === 'blocked' ? state.blockReason : null;
   const isCompleted = state.dayCompleted || state.bloomed;
@@ -468,7 +498,7 @@ export const TodayCard = memo(function TodayCard({
       return (
         <View style={styles.doneTag}>
           <AppText variant="caption" tone="muted" numberOfLines={1}>
-            {blocked === 'future' ? '计划' : '休息'}
+            {blocked === 'future' ? t('card.tagPlanned') : t('card.tagRest')}
           </AppText>
         </View>
       );
@@ -485,7 +515,7 @@ export const TodayCard = memo(function TodayCard({
         <Animated.View style={[styles.doneTag, bloomStyle]}>
           <PoppyMark size={19} color={colors.petal} />
           <AppText variant="caption" color={colors.primary} style={styles.doneText}>
-            达标
+            {t('card.met')}
           </AppText>
         </Animated.View>
       );
@@ -495,13 +525,13 @@ export const TodayCard = memo(function TodayCard({
         <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
           <JournalIcon name="play" size={14} color={colors.primary} />
           <AppText variant="callout" color={colors.primary} style={styles.pillText}>
-            {date === today ? '专注' : '补时'}
+            {date === today ? t('card.actionFocus') : t('card.actionLogTime')}
           </AppText>
         </View>
       );
     }
     if (measure) {
-      const label = measure.quick ? `+ ${formatDisplayAmount(measure.quick, measure)}` : '记一笔';
+      const label = measure.quick ? `+ ${formatDisplayAmount(measure.quick, measure)}` : t('card.actionLog');
       return (
         <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
           <AppText variant="callout" color={colors.primary} style={styles.pillText}>
@@ -510,7 +540,7 @@ export const TodayCard = memo(function TodayCard({
         </View>
       );
     }
-    const pillLabel = state.target !== null && state.target > 1 ? '+ 1' : '打卡';
+    const pillLabel = state.target !== null && state.target > 1 ? '+ 1' : t('card.actionCheckIn');
     return (
       <View style={[styles.pill, { backgroundColor: colors.accentSoft }]}>
         <AppText variant="callout" color={colors.primary} style={styles.pillText}>
@@ -523,18 +553,18 @@ export const TodayCard = memo(function TodayCard({
   const actionHint = blocked
     ? blockReasonCopy[blocked]
     : isCompleted
-      ? '查看当日明细与撤销'
+      ? t('card.hintViewRecords')
       : measure?.mode === 'duration'
-        ? '进入专注'
+        ? t('card.hintFocus')
         : measure?.quick
-          ? `轻点增加 ${formatDisplayAmount(measure.quick, measure)} ${project.unit}`
-          : '轻点打卡';
+          ? t('card.hintAddAmount', { amount: formatDisplayAmount(measure.quick, measure), unit: project.unit })
+          : t('card.hintCheckIn');
 
   const rowContent = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${project.name}，${subtitle}，${actionHint}`}
-      accessibilityHint={onOpenDetail ? todayCopy.menuDetail : '向左滑动查看更多操作'}
+      accessibilityLabel={t('card.rowA11y', { name: project.name, subtitle, hint: actionHint })}
+      accessibilityHint={onOpenDetail ? todayCopy.menuDetail : t('card.swipeHint')}
       accessibilityActions={swipeActions.map((a) => ({ name: a.key, label: a.label }))}
       onAccessibilityAction={(event) => {
         const matched = swipeActions.find((a) => a.key === event.nativeEvent.actionName);
@@ -560,7 +590,7 @@ export const TodayCard = memo(function TodayCard({
             {badges ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`查看「${project.name}」关联搭子`}
+                accessibilityLabel={t('card.nestBadgesA11y', { name: project.name })}
                 hitSlop={8}
                 onPress={(event) => {
                   event?.stopPropagation?.();
@@ -580,7 +610,7 @@ export const TodayCard = memo(function TodayCard({
                         ]}
                       >
                         <AppText variant="micro" color={colors.primary}>
-                          {nest.pet === 'cat' ? '猫' : '狗'}
+                          {nest.pet === 'cat' ? t('card.petCatShort') : t('card.petDogShort')}
                         </AppText>
                       </View>
                     )}

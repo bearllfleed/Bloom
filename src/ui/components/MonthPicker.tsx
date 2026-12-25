@@ -16,11 +16,13 @@ import {
   weekdayChar,
 } from '@/domain/date';
 import type { LocalDate, WeekStart } from '@/domain/types';
+import { useT } from '@/i18n';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { fontFamily } from '@/ui/tokens';
 
 import { AppText } from './AppText';
+import { useFormFontStyle } from './formFont';
 
 export interface MonthPickerProps {
   value: LocalDate | null;
@@ -34,6 +36,8 @@ export interface MonthPickerProps {
 
 export function MonthPicker({ value, today, min, max, weekStart, onChange, onDisabledPress }: MonthPickerProps) {
   const { colors } = useTheme();
+  const { t, locale } = useT('common');
+  const formFont = useFormFontStyle();
   const [month, setMonth] = useState(startOfMonth(value ?? (min && min > today ? min : today)));
   const weeks = useMemo(() => {
     const days = eachDay(startOfWeek(month, weekStart), endOfWeek(endOfMonth(month), weekStart));
@@ -49,7 +53,7 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
     <View style={styles.root}>
       <View style={styles.head}>
         <Pressable
-          accessibilityLabel="上个月"
+          accessibilityLabel={t('calendar.prevMonth')}
           disabled={!canPrev}
           onPress={() => setMonth(addMonths(month, -1))}
           hitSlop={10}
@@ -57,9 +61,9 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
         >
           <Icon name="chevron-left" size={20} />
         </Pressable>
-        <AppText style={styles.month}>{formatYearMonth(month)}</AppText>
+        <AppText style={[styles.month, formFont]}>{formatYearMonth(month, locale)}</AppText>
         <Pressable
-          accessibilityLabel="下个月"
+          accessibilityLabel={t('calendar.nextMonth')}
           disabled={!canNext}
           onPress={() => setMonth(addMonths(month, 1))}
           hitSlop={10}
@@ -71,7 +75,7 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
       <View style={styles.week}>
         {header.map((d) => (
           <AppText key={d} variant="micro" tone="muted" style={styles.cellText}>
-            {weekdayChar(d)}
+            {weekdayChar(d, locale)}
           </AppText>
         ))}
       </View>
@@ -97,7 +101,7 @@ export function MonthPicker({ value, today, min, max, weekStart, onChange, onDis
                   <View style={[styles.dot, { backgroundColor: colors.primary }]} />
                 ) : null}
                 <AppText
-                  style={styles.number}
+                  style={[styles.number, formFont]}
                   color={selected ? colors.primary : disabled || !inMonth ? colors.textMuted : colors.text}
                 >
                   {Number(date.slice(8))}

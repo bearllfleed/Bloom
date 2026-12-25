@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { historyCopy } from '@/copy/project';
 import { formatMonthDay, weekdayLabel } from '@/domain/date';
 import type { CheckinRecord, ProjectEntity } from '@/domain/types';
+import { useT } from '@/i18n';
 import type { HistoryDay } from '@/services/queries';
 import { AppText } from '@/ui/components/AppText';
 import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
@@ -56,6 +57,7 @@ export function RecordFilters({
 
 function RecordGroup({ records, project }: { records: CheckinRecord[]; project: ProjectEntity }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
   const [expanded, setExpanded] = useState(false);
   const many = records.length > 1;
   const illustration = <ProjectBadge iconId={project.iconId} name={project.name} colorId={project.colorId} size={48} />;
@@ -74,11 +76,11 @@ function RecordGroup({ records, project }: { records: CheckinRecord[]; project: 
               {project.name}
             </AppText>
             <AppText variant="caption" tone="secondary">
-              共 {groupAmount(records, project)}
+              {t('history.groupTotal', { amount: groupAmount(records, project) })}
             </AppText>
           </View>
           <AppText variant="callout" tone="link">
-            {records.length} 条
+            {t('history.itemCount', { count: records.length })}
           </AppText>
           <View style={expanded && styles.up}>
             <JournalIcon name="down" size={16} color={colors.primary} />
@@ -90,7 +92,9 @@ function RecordGroup({ records, project }: { records: CheckinRecord[]; project: 
             <SwipeToDelete key={record.id} label={historyCopy.delete} onDelete={() => deleteRecordWithUndo(record.id)}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityHint={many ? project.name + '，查看详情' : '查看详情'}
+                accessibilityHint={
+                  many ? t('history.viewDetailWithProject', { name: project.name }) : t('history.viewDetail')
+                }
                 onPress={() => openRecordDetail(record, project)}
                 style={({ pressed }) => [
                   styles.row,
@@ -137,6 +141,7 @@ export const RecordDay = memo(function RecordDay({
   projects: ReadonlyMap<string, ProjectEntity>;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
   // 搜索结果逐条显示，避免把命中的备注藏进折叠行。
   const groups = useMemo(
     () => (group ? recordGroups(day.records) : day.records.map((record) => [record])),
@@ -151,7 +156,7 @@ export const RecordDay = memo(function RecordDay({
         </AppText>
         <View style={[styles.line, { backgroundColor: colors.hairline }]} />
         <AppText variant="caption" tone="secondary">
-          {day.records.length} 条
+          {t('history.itemCount', { count: day.records.length })}
         </AppText>
       </View>
       {groups.map((records) => {

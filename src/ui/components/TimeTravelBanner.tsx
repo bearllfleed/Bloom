@@ -6,38 +6,34 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { parseLocalDate } from '@/domain/date';
+import { formatClock, formatMonthDay } from '@/domain/date';
+import { useT } from '@/i18n';
 import { isDevToolsEnabled } from '@/platform/appVariant';
 import { clock } from '@/platform/clock';
 import { AppText } from '@/ui/components/AppText';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { projectColors } from '@/ui/tokens/projectColors';
 
-function formatSimulated(): string {
-  const today = clock.today();
-  const { year, month, day } = parseLocalDate(today);
-  const d = new Date(clock.now());
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${year}年${month}月${day}日 ${hh}:${mm}`;
-}
-
 export function TimeTravelBanner() {
   const { colors } = useTheme();
+  const { t, locale } = useT('common');
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [simulated, setSimulated] = useState(() => isDevToolsEnabled && clock.isSimulated());
-  const [label, setLabel] = useState(formatSimulated);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!isDevToolsEnabled) return;
     return clock.subscribe(() => {
       setSimulated(clock.isSimulated());
-      setLabel(formatSimulated());
+      setTick((n) => n + 1);
     });
   }, []);
 
   if (!isDevToolsEnabled || !simulated) return null;
+
+  void tick;
+  const label = `${formatMonthDay(clock.today(), locale)} ${formatClock(clock.now())}`;
 
   return (
     <Pressable
@@ -47,11 +43,11 @@ export function TimeTravelBanner() {
         { paddingTop: insets.top, backgroundColor: projectColors.lemon.tint, borderBottomColor: colors.hairline },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`时间旅行中，当前模拟 ${label}，点击打开面板`}
+      accessibilityLabel={t('a11y.timeTravel', { label })}
     >
       <View style={styles.inner}>
         <AppText variant="caption" color="#1A1D1C">
-          模拟：{label}
+          {t('timeTravel.simulated', { label })}
         </AppText>
       </View>
     </Pressable>

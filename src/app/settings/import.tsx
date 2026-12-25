@@ -7,6 +7,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backupCopy } from '@/copy/phase2';
+import { useT } from '@/i18n';
 import { shareDiagnostics } from '@/platform/diagnostics';
 import { feedback } from '@/platform/feedback';
 import { backupErrorText, backupService, stagedBackup, type BackupError } from '@/services/backupService';
@@ -39,6 +40,7 @@ export default function ImportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const [parsed] = useState(() => stagedBackup());
   const [local] = useState(() => (parsed ? backupService.localCounts() : null));
   const [phase, setPhase] = useState<Phase>(parsed ? 'preview' : 'failed');
@@ -95,12 +97,12 @@ export default function ImportScreen() {
           {phase === 'preview' && parsed ? (
             <>
               <SketchBox radius={16} seed={180} style={styles.card}>
-                <AppText variant="title3">{parsed.preview.exportedAt || '备份文件'}</AppText>
+                <AppText variant="title3">{parsed.preview.exportedAt || t('backup.backupFileFallback')}</AppText>
                 <AppText variant="callout" tone="secondary">
                   {backupCopy.from(parsed.preview.platform)}
                 </AppText>
                 <View style={styles.tableHead}>
-                  {['内容', '本机', '文件'].map((label) => (
+                  {[t('backup.colContent'), t('backup.colLocal'), t('backup.colFile')].map((label) => (
                     <AppText key={label} variant="callout" tone="secondary" style={[styles.flex, styles.bold]}>
                       {label}
                     </AppText>
@@ -110,7 +112,17 @@ export default function ImportScreen() {
                   <View key={k}>
                     <SketchUnderline dashed seed={181 + i} strokeWidth={1} />
                     <View style={styles.tableRow}>
-                      <AppText style={styles.flex}>{['项目', '记录', '心情', '照片', '成就'][i]}</AppText>
+                      <AppText style={styles.flex}>
+                        {
+                          [
+                            t('backup.rowProjects'),
+                            t('backup.rowRecords'),
+                            t('backup.rowMoods'),
+                            t('backup.rowPhotos'),
+                            t('backup.rowAchievements'),
+                          ][i]
+                        }
+                      </AppText>
                       <AppText style={styles.flex}>{local?.[k] ?? '—'}</AppText>
                       <AppText tone="link" style={styles.flex}>
                         {parsed.preview[k]}
@@ -126,7 +138,7 @@ export default function ImportScreen() {
                 {backupCopy.autoHint}
               </AppText>
               <AppText variant="caption" tone="muted" align="center">
-                备份不含健康快照。恢复后如需继续使用，请重新连接 Apple 健康。
+                {t('backup.healthNotice')}
               </AppText>
               <SketchButton label={backupCopy.replace} onPress={restore} />
               <CandyButton label={backupCopy.cancel} variant="text" onPress={() => router.back()} />
@@ -147,7 +159,7 @@ export default function ImportScreen() {
               {resolveAccountConfig().configured ? (
                 <CandyButton
                   variant="secondary"
-                  label="找回小窝并核对项目"
+                  label={t('backup.recoverNest')}
                   onPress={() => router.replace('/dazi/account')}
                 />
               ) : null}

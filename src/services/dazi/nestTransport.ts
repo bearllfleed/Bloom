@@ -2,7 +2,9 @@
  * 搭子小窝 V2 HTTP 传输层：POST /v2/dazi，Bearer 仅由内存传入，所有错误转为可读中文且不反射敏感数据。
  */
 import type { NestCommand, NestReply, NestRequest } from '@/domain/dazi/nest';
+import { getCurrentLocale } from '@/i18n/core';
 
+import { daziErrorText, resolveDaziServerError } from './errorText';
 import type { FetchLike } from './transport';
 
 export type NestTransportErrorKind = 'network' | 'auth' | 'forbidden' | 'conflict' | 'gone' | 'server' | 'invalid';
@@ -28,24 +30,8 @@ function collectSensitiveFragments(token: string, command: NestCommand): string[
   return list.filter((s) => s.length > 0);
 }
 
-function sanitizeServerMessage(raw: unknown, sensitive: readonly string[], status: number): string {
-  if (typeof raw === 'string') {
-    const msg = raw.trim();
-    const hasSensitive =
-      sensitive.some((secret) => msg.includes(secret)) ||
-      /bearer|authorization|https?:\/\/|<[^>]+>|stack|sql|select\s|insert\s/i.test(msg);
-    if (msg.length > 0 && msg.length <= 120 && !hasSensitive && /[\u4e00-\u9fff]/.test(msg)) {
-      return msg;
-    }
-  }
-  if (status === 401) return '身份码无效或已失效，请重新输入';
-  if (status === 403) return '当前没有执行该操作的权限';
-  if (status === 404) return '目标小窝或分享项目不存在，请刷新后重试';
-  if (status === 409) return '小窝状态已变化或操作冲突，请刷新后重试';
-  if (status === 410) return '这份邀请已不可用，请让朋友重新邀请';
-  if (status === 429) return '请求太频繁了，请稍后再试';
-  if (status >= 500) return '搭子服务暂时不可用，请稍后重试';
-  return '请求未通过校验，请刷新后重试';
+function sanitizeServerMessage(code: unknown, raw: unknown, sensitive: readonly string[], status: number): string {
+  return resolveDaziServerError({ code, raw, sensitive, status, scope: 'nest' });
 }
 
 function isValidNestReply(value: unknown): value is NestReply {
@@ -79,13 +65,14 @@ export async function postNestCommand(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Accept-Language': getCurrentLocale(),
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(body),
       ...(controller ? { signal: controller.signal } : {}),
     });
   } catch {
-    throw new NestTransportError('network', '当前无法连接搭子服务，请检查网络后重试');
+    throw new NestTransportError('network', daziErrorText('NETWORK_ERROR'));
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -98,11 +85,10 @@ export async function postNestCommand(
   }
 
   if (!response.ok) {
-    const serverError =
-      parsed && typeof parsed === 'object' && 'error' in parsed ? (parsed as { error?: unknown }).error : undefined;
-    const message = sanitizeServerMessage(serverError, sensitive, response.status);
+    const obj = parsed && typeof parsed === 'object' ? (parsed as { code?: unknown; error?: unknown }) : null;
+    const message = sanitizeServerMessage(obj?.code, obj?.error, sensitive, response.status);
     if (response.status === 401) {
-      throw new NestTransportError('auth', '身份码无效或已失效，请重新输入', response.status);
+      throw new NestTransportError('auth', daziErrorText('TOKEN_INVALID'), response.status);
     }
     if (response.status === 403) {
       throw new NestTransportError('forbidden', message, response.status);
@@ -121,7 +107,7 @@ export async function postNestCommand(
   }
 
   if (!isValidNestReply(parsed)) {
-    throw new NestTransportError('server', '搭子服务返回格式异常，请稍后重试', response.status);
+    throw new NestTransportError('server', daziErrorText('BAD_RESPONSE'), response.status);
   }
 
   return parsed;

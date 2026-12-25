@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -22,6 +23,7 @@ export interface AccountEntryBannerProps {
 
 export function AccountEntryBanner({ onPress, compact = false }: AccountEntryBannerProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useAccountState();
 
   useEffect(() => {
@@ -29,24 +31,26 @@ export function AccountEntryBanner({ onPress, compact = false }: AccountEntryBan
   }, []);
 
   const title = state.identity
-    ? `搭子账号 · ${state.identity.maskedEmail}`
+    ? t('account.banner.titleSignedIn', { email: state.identity.maskedEmail })
     : state.restoring
-      ? '搭子账号'
+      ? t('account.banner.titleRestoring')
       : state.configured
-        ? '登录或注册搭子账号'
-        : '找回小窝';
+        ? t('account.banner.titleSignIn')
+        : t('account.banner.titleRecover');
 
   const subtitle = state.identity
     ? state.overview
-      ? `共 ${state.overview.nests.length} 个小窝 · 管理分享与设备`
-      : '查看小窝与登录设备'
+      ? t('account.banner.subtitleNests', { count: state.overview.nests.length })
+      : t('account.banner.subtitleViewDevices')
     : state.restoring
       ? accountCopy.restoringLabel
       : !state.configured
-        ? '暂未开启搭子账号，不影响体验小窝'
+        ? t('account.banner.subtitleUnconfigured')
         : accountCopy.separationNote;
 
-  const accessibilityLabel = state.identity ? `搭子账号，${state.identity.maskedEmail}` : '找回小窝与搭子账号';
+  const accessibilityLabel = state.identity
+    ? t('account.banner.a11ySignedIn', { email: state.identity.maskedEmail })
+    : t('account.banner.a11ySignedOut');
 
   return (
     <Pressable

@@ -9,6 +9,7 @@ import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DeviceSummary } from '@/domain/dazi/recoveryContract';
+import { useT } from '@/i18n';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -38,6 +39,7 @@ export function AccountDevicesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useAccountState();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -82,11 +84,11 @@ export function AccountDevicesScreen() {
     try {
       await accountClient.refreshOverview();
     } catch (err) {
-      setListError(err instanceof Error ? err.message : '刷新设备列表失败，请稍后重试');
+      setListError(err instanceof Error ? err.message : t('account.devices.refreshFailed'));
     } finally {
       setRefreshing(false);
     }
-  }, [state.identity]);
+  }, [state.identity, t]);
 
   const handleStartRevoke = (device: DeviceSummary) => {
     setTargetDevice(device);
@@ -118,7 +120,7 @@ export function AccountDevicesScreen() {
       setSecondsLeft(Math.max(0, Math.ceil(res.retryAfterSeconds)));
       setCode('');
     } catch (err) {
-      setRevokeError(err instanceof Error ? err.message : '获取验证码失败，请检查邮箱或网络');
+      setRevokeError(err instanceof Error ? err.message : t('account.devices.requestCodeFailed'));
     } finally {
       setRevoking(false);
     }
@@ -138,9 +140,9 @@ export function AccountDevicesScreen() {
       const label = targetDevice.label;
       await accountClient.revokeDevice(targetDevice.deviceId, challenge.challengeId, checkedCode.code);
       resetRevokeFlow();
-      overlay.toast(`已退出设备「${label}」的登录`);
+      overlay.toast(t('account.devices.revokedToast', { label }));
     } catch (err) {
-      setRevokeError(err instanceof Error ? err.message : '撤销设备失败，请核对验证码后重试');
+      setRevokeError(err instanceof Error ? err.message : t('account.devices.revokeFailed'));
     } finally {
       setRevoking(false);
     }
@@ -194,11 +196,11 @@ export function AccountDevicesScreen() {
             {!state.restoring && state.configured && !state.identity ? (
               <StickerCard>
                 <View style={styles.stack}>
-                  <AppText variant="title3">尚未登录搭子账号</AppText>
+                  <AppText variant="title3">{t('account.devices.notLoggedInTitle')}</AppText>
                   <AppText variant="callout" tone="secondary">
-                    请先使用原账号邮箱登录后查看登录设备。
+                    {t('account.devices.notLoggedInBody')}
                   </AppText>
-                  <CandyButton label="前往账号登录" onPress={() => router.replace('/dazi/account')} />
+                  <CandyButton label={t('account.devices.goLogin')} onPress={() => router.replace('/dazi/account')} />
                 </View>
               </StickerCard>
             ) : null}
@@ -211,7 +213,7 @@ export function AccountDevicesScreen() {
                     {shownError}
                   </AppText>
                   <CandyButton
-                    label="重试"
+                    label={t('common.retry')}
                     size="sm"
                     variant="secondary"
                     disabled={refreshing || state.busy}
@@ -226,10 +228,12 @@ export function AccountDevicesScreen() {
                 <StickerCard>
                   <View style={styles.stack}>
                     <AppText variant="callout" style={styles.bold}>
-                      账号：{state.identity.maskedEmail}
+                      {t('account.devices.accountLabel', { email: state.identity.maskedEmail })}
                     </AppText>
                     <AppText variant="caption" tone="secondary">
-                      当前同步设备：{state.overview?.syncOwnerDevice?.label ?? '暂未指定'}
+                      {t('account.devices.currentSyncDevice', {
+                        label: state.overview?.syncOwnerDevice?.label ?? t('account.devices.unassignedDevice'),
+                      })}
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {accountCopy.lostDeviceLimitNote}
@@ -242,10 +246,10 @@ export function AccountDevicesScreen() {
                     <View style={styles.stack}>
                       <View style={styles.revokeHead}>
                         <AppText variant="title3" accessibilityRole="header" style={styles.flexText}>
-                          二次验证：退出「{targetDevice.label}」
+                          {t('account.devices.revokeTitle', { label: targetDevice.label })}
                         </AppText>
                         <CandyButton
-                          label="取消"
+                          label={t('common.cancel')}
                           variant="text"
                           size="sm"
                           disabled={revoking}
@@ -253,8 +257,7 @@ export function AccountDevicesScreen() {
                         />
                       </View>
                       <AppText variant="caption" tone="secondary">
-                        请输入当前账号邮箱（{state.identity.maskedEmail}
-                        ）获取验证码。确认后该设备会退出登录。若它负责同步，分享将暂停。
+                        {t('account.devices.revokeHint', { email: state.identity.maskedEmail })}
                       </AppText>
 
                       <TextField
@@ -270,13 +273,13 @@ export function AccountDevicesScreen() {
                         autoCapitalize="none"
                         autoCorrect={false}
                         textContentType="emailAddress"
-                        placeholder="确认当前账号邮箱"
-                        accessibilityLabel="确认当前账号邮箱"
+                        placeholder={t('account.devices.confirmEmailPlaceholder')}
+                        accessibilityLabel={t('account.devices.confirmEmailA11y')}
                       />
 
                       {!challenge ? (
                         <CandyButton
-                          label="获取验证码"
+                          label={t('account.authCard.getCode')}
                           loading={revoking}
                           disabled={revoking || !email.trim()}
                           onPress={() => void handleRequestRevokeCode()}
@@ -284,8 +287,7 @@ export function AccountDevicesScreen() {
                       ) : (
                         <View style={styles.stack}>
                           <AppText variant="caption" tone="secondary">
-                            若该邮箱与当前账号一致，验证码会写入本机受限测试邮箱文件（不会发送真实邮件或写入日志），有效期至{' '}
-                            {formatEpochDateTime(challenge.expiresAt)}（北京时间）
+                            {t('account.devices.testMailboxHint', { time: formatEpochDateTime(challenge.expiresAt) })}
                           </AppText>
                           <TextField
                             value={code}
@@ -300,19 +302,23 @@ export function AccountDevicesScreen() {
                             autoCapitalize="none"
                             autoCorrect={false}
                             textContentType="oneTimeCode"
-                            placeholder="输入验证码"
-                            accessibilityLabel="撤销设备验证码"
+                            placeholder={t('account.authCard.codePlaceholder')}
+                            accessibilityLabel={t('account.devices.revokeCodeA11y')}
                             onSubmitEditing={() => void handleConfirmRevoke()}
                           />
                           <CandyButton
-                            label="确认退出该设备"
+                            label={t('account.devices.confirmRevoke')}
                             variant="danger"
                             loading={revoking}
                             disabled={revoking || !code.trim()}
                             onPress={() => void handleConfirmRevoke()}
                           />
                           <CandyButton
-                            label={secondsLeft > 0 ? `${secondsLeft} 秒后可重新获取` : '重新获取验证码'}
+                            label={
+                              secondsLeft > 0
+                                ? t('account.authCard.resendCountdown', { seconds: secondsLeft })
+                                : t('account.authCard.resendCode')
+                            }
                             variant="secondary"
                             size="md"
                             disabled={revoking || secondsLeft > 0}
@@ -340,13 +346,13 @@ export function AccountDevicesScreen() {
                   <StickerCard>
                     <View style={styles.centerBox}>
                       <AppText variant="title3" align="center">
-                        暂无设备记录
+                        {t('account.devices.emptyTitle')}
                       </AppText>
                       <AppText variant="callout" tone="secondary" align="center">
-                        可以下拉或点击下方按钮刷新设备列表。
+                        {t('account.devices.emptyBody')}
                       </AppText>
                       <CandyButton
-                        label="刷新设备列表"
+                        label={t('account.devices.refreshButton')}
                         variant="secondary"
                         size="md"
                         loading={refreshing}
@@ -372,21 +378,21 @@ export function AccountDevicesScreen() {
                                 {isCurrent ? (
                                   <View style={[styles.badge, { backgroundColor: colors.accentSoft }]}>
                                     <AppText variant="caption" tone="link">
-                                      当前设备
+                                      {t('account.devices.badgeCurrent')}
                                     </AppText>
                                   </View>
                                 ) : null}
                                 {isSyncOwner ? (
                                   <View style={[styles.badge, { backgroundColor: colors.accentSofter }]}>
                                     <AppText variant="caption" tone="link">
-                                      同步设备
+                                      {t('account.devices.badgeSync')}
                                     </AppText>
                                   </View>
                                 ) : null}
                                 {isRevoked ? (
                                   <View style={[styles.badge, { backgroundColor: colors.sunken }]}>
                                     <AppText variant="caption" tone="muted">
-                                      已退出
+                                      {t('account.devices.badgeRevoked')}
                                     </AppText>
                                   </View>
                                 ) : null}
@@ -396,11 +402,11 @@ export function AccountDevicesScreen() {
                                 {formatDevicePlatform(device.platform)} · {formatDeviceRole(device, currentDeviceId)}
                               </AppText>
                               <AppText variant="caption" tone="muted">
-                                最近活动：{formatEpochDateTime(device.lastSeenAt)}（北京时间）
+                                {t('account.devices.lastSeen', { time: formatEpochDateTime(device.lastSeenAt) })}
                               </AppText>
                               {device.revokedAt ? (
                                 <AppText variant="caption" tone="muted">
-                                  退出时间：{formatEpochDateTime(device.revokedAt)}（北京时间）
+                                  {t('account.devices.revokedAt', { time: formatEpochDateTime(device.revokedAt) })}
                                 </AppText>
                               ) : null}
                             </View>
@@ -408,7 +414,7 @@ export function AccountDevicesScreen() {
 
                           {!isCurrent && !isRevoked ? (
                             <CandyButton
-                              label="撤销此设备"
+                              label={t('account.devices.revokeButton')}
                               variant="danger"
                               size="sm"
                               disabled={revoking || state.busy}

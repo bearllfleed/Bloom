@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/i18n';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -26,6 +27,7 @@ export function NestHomeScreen({ inbox, welcome, initialNestId, pendingShareProj
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useNestState();
   const isSeen = useSeenMessageCheck();
   const [action, setAction] = useState<'menu' | 'inbox' | undefined>(undefined);
@@ -51,7 +53,7 @@ export function NestHomeScreen({ inbox, welcome, initialNestId, pendingShareProj
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <DotPaper>
         <NestHome
-          backButton={<RoundIconButton icon="back" label="返回" onPress={() => router.back()} />}
+          backButton={<RoundIconButton icon="back" label={t('common.back')} onPress={() => router.back()} />}
           topInset={insets.top}
           showInlineHeader
           hasUnreadMessages={hasUnread}

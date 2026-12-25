@@ -670,16 +670,17 @@ export function resolveSpotObject(iconId?: string, projectName?: string): SpotOb
   if (iconId && ICON_TO_SPOT[iconId]) return ICON_TO_SPOT[iconId];
   const name = (projectName ?? '').trim();
   if (!name) return null;
-  if (/浇水|浇花/.test(name)) return 'watering';
-  if (/水|饮/.test(name)) return 'water';
-  if (/读|书/.test(name)) return 'book';
-  if (/步|跑|走/.test(name)) return 'sneaker';
-  if (/拉伸|瑜伽|运动|健身|锻炼/.test(name)) return 'mat';
-  if (/睡|晚安|早起|冥想/.test(name)) return 'moon';
-  if (/花|浇|植物/.test(name)) return 'poppy';
-  if (/记|词|写|学|笔记|日记/.test(name)) return 'notebook';
-  if (/果|吃|蔬|餐|饭/.test(name)) return 'cherries';
-  if (name.includes('茶')) return 'tea';
-  if (/咖啡/.test(name)) return 'coffee';
+  if (/浇水|浇花|澆水|澆花|\bwater(ing)?\s+plant/i.test(name)) return 'watering';
+  if (/水|饮|飲|\b(water|hydrat)/i.test(name)) return 'water';
+  if (/读|书|讀|書|\b(read|book)/i.test(name)) return 'book';
+  if (/步|跑|走|\b(walk|run|jog|steps)/i.test(name)) return 'sneaker';
+  if (/拉伸|瑜伽|运动|健身|锻炼|運動|鍛鍊|\b(stretch|yoga|workout|gym|exercise|fitness)/i.test(name)) return 'mat';
+  if (/睡|晚安|早起|冥想|\b(sleep|bedtime|wake|meditat)/i.test(name)) return 'moon';
+  if (/花|浇|澆|植物|\b(flower|plant|garden)/i.test(name)) return 'poppy';
+  if (/记|词|写|学|笔记|日记|記|詞|寫|學|筆記|日記|\b(journal|diary|write|study|vocab|note)/i.test(name))
+    return 'notebook';
+  if (/果|吃|蔬|餐|饭|飯|\b(fruit|veggie|eat|meal|salad)/i.test(name)) return 'cherries';
+  if (name.includes('茶') || /\btea\b/i.test(name)) return 'tea';
+  if (/咖啡|\bcoffee\b/i.test(name)) return 'coffee';
   return null;
 }

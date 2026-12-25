@@ -12,6 +12,7 @@ import { trustCopy } from '@/copy/common';
 import { welcomeCopy, meCopy } from '@/copy/project';
 import { normalizeNickname } from '@/domain/nickname';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
+import { useT } from '@/i18n';
 import { markChangelogSeen } from '@/services/changelogService';
 import { usePrefs } from '@/stores/prefsStore';
 import { AppText } from '@/ui/components/AppText';
@@ -28,6 +29,7 @@ import { inset, space } from '@/ui/tokens';
 export default function WelcomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useT('today');
   const update = usePrefs((s) => s.update);
   const [nickname, setNickname] = useState('');
   const reduced = useMotionReduced();
@@ -52,15 +54,15 @@ export default function WelcomeScreen() {
           <Animated.View style={{ alignSelf: 'stretch', marginHorizontal: -(inset.page + 8) }}>
             <WindowScene kind="today" maxHeight={keyboard ? 100 : 230} interactive={false} />
           </Animated.View>
-          <SplitText text="怎么称呼你？" variant="title1" align="center" delayMs={140} charStaggerMs={42} />
+          <SplitText text={t('welcome.askName')} variant="title1" align="center" delayMs={140} charStaggerMs={42} />
           <Animated.View entering={enter(1)}>
             <AppText variant="body" tone="secondary" align="center">
-              {isDaziEnabled() ? welcomeCopy.message : '填写昵称，开始记录你的日常'}
+              {isDaziEnabled() ? welcomeCopy.message : t('welcome.localMessage')}
             </AppText>
           </Animated.View>
           <Animated.View entering={enter(2)} style={styles.field}>
             <TextField
-              accessibilityLabel="昵称，必填"
+              accessibilityLabel={t('welcome.nicknameA11y')}
               paper
               value={nickname}
               onChangeText={setNickname}
@@ -73,7 +75,7 @@ export default function WelcomeScreen() {
           </Animated.View>
           {isDaziEnabled() ? (
             <CandyButton
-              label="换手机了？找回原来的小窝"
+              label={t('welcome.recoverNest')}
               variant="text"
               size="sm"
               disabled={!name}

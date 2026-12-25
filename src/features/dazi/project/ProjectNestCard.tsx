@@ -4,6 +4,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { useNestState } from '@/features/dazi/nest/useNestClient';
+import { useT } from '@/i18n';
 import { waterBinding } from '@/services/healthWaterService';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -24,6 +25,7 @@ export interface ProjectNestCardProps {
 
 export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useNestState();
   const linked = state.connected ? activeBindingsForProject(state, projectId) : [];
   const isHealthLinked = waterBinding()?.projectId === projectId;
@@ -32,7 +34,7 @@ export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
 
   return (
     <View style={styles.root}>
-      <AppText variant="title3">和搭子一起</AppText>
+      <AppText variant="title3">{t('project.card.heading')}</AppText>
       {linked.length > 0 ? (
         <StickerCard padding={0}>
           {linked.map((binding, index) => {
@@ -42,7 +44,7 @@ export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
               <ListRow
                 key={`${binding.nestId}:${binding.rowId}`}
                 label={nest.name}
-                value={binding.pending ? '待同步' : '已分享'}
+                value={binding.pending ? t('project.card.pendingSync') : t('project.card.shared')}
                 valueTone="link"
                 showDivider={index > 0}
                 right={
@@ -62,12 +64,12 @@ export function ProjectNestCard({ projectId, active }: ProjectNestCardProps) {
         isHealthLinked ? (
           <StickerCard>
             <AppText variant="caption" tone="muted">
-              已关联健康数据的项目暂不支持分享给搭子，个人记录保存在本机。
+              {t('project.card.healthUnsupported')}
             </AppText>
           </StickerCard>
         ) : (
           <CandyButton
-            label={linked.length > 0 ? '分享到其他小窝' : '和搭子一起'}
+            label={linked.length > 0 ? t('project.card.shareToOther') : t('project.card.shareWithBuddy')}
             variant="secondary"
             icon={<Icon name="share" size={18} color={colors.text} />}
             onPress={() => openNestProjects({ mode: 'share', projectId })}

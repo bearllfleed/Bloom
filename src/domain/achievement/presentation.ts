@@ -1,6 +1,9 @@
 /**
  * 成就展示分组和心情入口的纯规则，不依赖 React 或数据库。
  */
+import { translate } from '@/i18n/core';
+import type { AppLocale } from '@/i18n/locale';
+
 import { logicalDateOf, type DayEndHour } from '../date';
 import type { LocalDate } from '../types';
 import type { AchievementDef, SeriesDef } from './catalog';
@@ -29,8 +32,12 @@ export function groupAchievementUnlocks(unlocks: readonly PresentableUnlock[]): 
 }
 
 /** 隐藏徽章只在获得后展示真实名字 */
-export function badgeDisplayName(def: { name: string; hidden: boolean }, unlocked: boolean): string {
-  return def.hidden && !unlocked ? '神秘徽章' : def.name;
+export function badgeDisplayName(
+  def: { name: string; hidden: boolean },
+  unlocked: boolean,
+  locale?: AppLocale,
+): string {
+  return def.hidden && !unlocked ? translate('mystery', { ns: 'achievement', lng: locale }) : def.name;
 }
 
 /** 当天入口在非未来日期均可写/查看 */
@@ -39,7 +46,7 @@ export function canShowDayMood(input: { future: boolean }): boolean {
 }
 
 /**
- * 项目起止期间获得的徽章（毕业回顾的"获得徽章"节点）。
+ * 项目起止期间获得的徽章（毕业回顾的“获得徽章”节点）。
  * 按逻辑日期比较，凌晨结束时间之前获得的徽章算前一天。
  */
 export function badgesEarnedDuring(
@@ -112,52 +119,80 @@ export function galleryCounts(
   return { owned: count, total: defs.length, ratio: defs.length === 0 ? 0 : count / defs.length };
 }
 
-/** 指标的单位：天、次、篇、周、种…… */
-export const METRIC_UNIT: Partial<Record<MetricKey, string>> = {
-  totalCheckins: '次',
-  notesWritten: '篇',
-  recordDays: '天',
-  bestDayStreak: '天',
-  bestWeekStreak: '周',
-  bestMonthStreak: '月',
-  bestAnyDayStreak: '天',
-  bestMultiFullStreak: '天',
-  perfectDays: '天',
-  bestPerfectStreak: '天',
-  perfectMonths: '月',
-  bestMondayStreak: '周',
-  bestWeekendStreak: '周',
-  maxProjectsDoneInDay: '个',
-  projectsCreated: '个',
-  remindersSet: '个',
-  reruns: '次',
-  maxActiveProjects: '个',
-  maxActiveCategories: '种',
-  graduations: '个项目',
-  graduations30At80: '个项目',
-  perfectGraduations: '个项目',
-  graduations90: '个项目',
-  moodCount: '篇',
-  moodPhotos: '张',
-  bestMoodStreak: '天',
-  longestMoodText: '字',
-  moodFacesUsed: '种',
-  maxTapsInDay: '次',
-  unlocksInDay: '枚',
+type MetricUnitKey =
+  'times' | 'entries' | 'days' | 'weeks' | 'months' | 'items' | 'kinds' | 'projects' | 'photos' | 'chars' | 'badges';
+
+const METRIC_UNIT_KEY: Partial<Record<MetricKey, MetricUnitKey>> = {
+  totalCheckins: 'times',
+  notesWritten: 'entries',
+  recordDays: 'days',
+  bestDayStreak: 'days',
+  bestWeekStreak: 'weeks',
+  bestMonthStreak: 'months',
+  bestAnyDayStreak: 'days',
+  bestMultiFullStreak: 'days',
+  perfectDays: 'days',
+  bestPerfectStreak: 'days',
+  perfectMonths: 'months',
+  bestMondayStreak: 'weeks',
+  bestWeekendStreak: 'weeks',
+  maxProjectsDoneInDay: 'items',
+  projectsCreated: 'items',
+  remindersSet: 'items',
+  reruns: 'times',
+  maxActiveProjects: 'items',
+  maxActiveCategories: 'kinds',
+  graduations: 'projects',
+  graduations30At80: 'projects',
+  perfectGraduations: 'projects',
+  graduations90: 'projects',
+  moodCount: 'entries',
+  moodPhotos: 'photos',
+  bestMoodStreak: 'days',
+  longestMoodText: 'chars',
+  moodFacesUsed: 'kinds',
+  maxTapsInDay: 'times',
+  unlocksInDay: 'badges',
 };
 
+export function metricUnitOf(metric: MetricKey, count = 2, locale?: AppLocale): string {
+  const key = METRIC_UNIT_KEY[metric];
+  if (!key) return '';
+  return translate(`metricUnits.${key}`, { ns: 'achievement', lng: locale, count });
+}
+
+/** 指标单位字典（兼容既有直接属性访问，按当前语言动态取值） */
+export const METRIC_UNIT: Partial<Record<MetricKey, string>> = new Proxy({} as Partial<Record<MetricKey, string>>, {
+  get(_target, prop) {
+    if (typeof prop !== 'string' || !(prop in METRIC_UNIT_KEY)) return undefined;
+    return metricUnitOf(prop as MetricKey, 2);
+  },
+  has(_target, prop) {
+    return typeof prop === 'string' && prop in METRIC_UNIT_KEY;
+  },
+  ownKeys() {
+    return Object.keys(METRIC_UNIT_KEY);
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    if (typeof prop !== 'string' || !(prop in METRIC_UNIT_KEY)) return undefined;
+    return { enumerable: true, configurable: true, value: metricUnitOf(prop as MetricKey, 2) };
+  },
+});
+
 /**
- * 未获得徽章的进度文案，例如 "8/10 天"。
+ * 未获得徽章的进度文案，例如 "8/10 天" / "8/10 days"。
  * 已获得、隐藏未获得、指标还没算过时返回 null，由界面决定显示条件或提示。
  */
 export function badgeProgressLabel(
   def: Pick<AchievementDef, 'hidden' | 'metric' | 'threshold'>,
   current: number | null | undefined,
   unlocked: boolean,
+  locale?: AppLocale,
 ): string | null {
   if (unlocked || def.hidden || current === null || current === undefined) return null;
   const value = Math.max(0, Math.min(def.threshold, Math.floor(current)));
-  return `${value}/${def.threshold} ${METRIC_UNIT[def.metric] ?? ''}`.trim();
+  const unit = metricUnitOf(def.metric, def.threshold, locale);
+  return `${value}/${def.threshold} ${unit}`.trim();
 }
 
 /**
@@ -167,7 +202,8 @@ export function badgeGalleryHint(
   def: Pick<AchievementDef, 'hidden' | 'metric' | 'threshold' | 'condition'>,
   current: number | null,
   unlocked: boolean,
+  locale?: AppLocale,
 ): string | null {
   if (unlocked || def.hidden) return null;
-  return badgeProgressLabel(def, current, unlocked) ?? def.condition;
+  return badgeProgressLabel(def, current, unlocked, locale) ?? def.condition;
 }

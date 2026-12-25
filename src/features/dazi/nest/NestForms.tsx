@@ -9,6 +9,7 @@ import { Platform, Pressable, Share, StyleSheet, TextInput, View, useWindowDimen
 
 import type { Nest, NestInvite, Pet } from '@/domain/dazi/nest';
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
+import { useT } from '@/i18n';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
 import { feedback } from '@/platform/feedback';
@@ -72,6 +73,7 @@ function NameField({
   choices: readonly string[];
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   return (
     <View>
       <AppText variant="caption" tone="secondary">
@@ -93,7 +95,7 @@ function NameField({
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={'随机' + label}
+          accessibilityLabel={t('nest.forms.randomFieldA11y', { label })}
           style={({ pressed }) => [styles.dice, pressed && { opacity: 0.55 }]}
           onPress={() => {
             const next = pickRandomChoice(choices, value.trim());
@@ -121,6 +123,7 @@ export function NestProfileForm({
   onSubmit,
 }: NestProfileFormProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { width, height } = useWindowDimensions();
   const [name, setName] = useState(() => initialName?.trim() || RANDOM_TEAM_NAMES[0]);
   const [pet, setPet] = useState<Pet>(initialPet);
@@ -180,7 +183,7 @@ export function NestProfileForm({
         />
       </View>
       <NameField
-        label="宠物名字"
+        label={t('nest.forms.petNameLabel')}
         value={petName}
         maxLength={PET_NAME_MAX}
         choices={RANDOM_PET_NAMES}
@@ -193,7 +196,7 @@ export function NestProfileForm({
         }}
       />
       <NameField
-        label="小窝名称"
+        label={t('nest.forms.nestNameLabel')}
         value={name}
         maxLength={TEAM_NAME_MAX}
         choices={RANDOM_TEAM_NAMES}
@@ -221,7 +224,7 @@ export function NestProfileForm({
 
       {!fullPage && pet !== initialPet ? (
         <AppText variant="caption" tone="secondary">
-          保存后，所有成员都会看到新的宠物。
+          {t('nest.forms.petChangeNotice')}
         </AppText>
       ) : null}
       {fullPage ? <View style={{ flexGrow: 1 }} /> : null}
@@ -243,6 +246,7 @@ export interface NestInviteViewProps {
 
 export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const sketch = useSketchPalette();
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -257,10 +261,10 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
       if (reply.token) {
         setToken(reply.token);
       } else {
-        setError('未获取到邀请码，请稍后重试');
+        setError(t('nest.forms.noTokenRetry'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '生成邀请失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('nest.forms.inviteGenerateFailed'));
     } finally {
       setBusy(false);
     }
@@ -280,7 +284,7 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
         ...inviteShareContent(nest, token, Platform.OS),
       });
     } catch {
-      overlay.toast('已取消分享');
+      overlay.toast(t('nest.forms.shareCancelled'));
     }
   };
 
@@ -291,9 +295,9 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
     try {
       await nestClient.send({ type: 'revokeInvite', nestId: nest.id });
       setToken(null);
-      overlay.toast('已撤回当前邀请');
+      overlay.toast(t('nest.forms.inviteRevoked'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '撤回失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('nest.forms.revokeFailed'));
     } finally {
       setBusy(false);
     }
@@ -316,17 +320,21 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
               tone="link"
               selectable
               style={styles.tokenText}
-              accessibilityLabel={`邀请码 ${token}`}
+              accessibilityLabel={t('nest.forms.inviteCodeA11y', { token })}
             >
               {token}
             </AppText>
             <AppText variant="caption" tone="muted" align="center">
-              长按复制备用邀请码 · {nestCopy.inviteRuleHint}
+              {t('nest.forms.longPressCopyHint', { rule: nestCopy.inviteRuleHint })}
             </AppText>
           </SketchBox>
         ) : (
           <AppText variant="caption" tone="muted" align="center">
-            {offline ? '当前离线，联网后可生成邀请' : busy ? '正在生成邀请…' : '已撤回邀请'}
+            {offline
+              ? t('nest.forms.offlineCannotInvite')
+              : busy
+                ? t('nest.forms.generatingInvite')
+                : t('nest.forms.inviteRevokedState')}
           </AppText>
         )}
       </View>
@@ -340,10 +348,14 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
       ) : null}
 
       {token ? (
-        <SketchButton label="分享给朋友" disabled={busy || offline} onPress={() => void shareToken()} />
+        <SketchButton
+          label={t('nest.forms.shareToFriends')}
+          disabled={busy || offline}
+          onPress={() => void shareToken()}
+        />
       ) : (
         <SketchButton
-          label={busy ? '生成中…' : '生成新邀请'}
+          label={busy ? t('nest.forms.generatingShort') : t('nest.forms.generateNewInvite')}
           loading={busy}
           disabled={busy || offline}
           onPress={() => void requestToken()}
@@ -352,14 +364,14 @@ export function NestInviteView({ nest, offline, onClose }: NestInviteViewProps) 
 
       {token ? (
         <CandyButton
-          label="撤回邀请"
+          label={t('nest.forms.revokeInvite')}
           variant="secondary"
           disabled={busy || offline}
           onPress={() => void revokeToken()}
         />
       ) : null}
 
-      {onClose ? <CandyButton label="关闭" variant="text" onPress={onClose} /> : null}
+      {onClose ? <CandyButton label={t('common.close')} variant="text" onPress={onClose} /> : null}
     </View>
   );
 }
@@ -379,6 +391,7 @@ interface PreviewMatch {
 
 export function NestJoinForm({ initialToken = '', offline, connected, onJoined, onCancel }: NestJoinFormProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const nickname = usePrefs((s) => s.nickname).trim();
   const normalizedInitialToken = normalizeInviteCode(initialToken);
   const [token, setToken] = useState(normalizedInitialToken);
@@ -405,15 +418,15 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
     if (!connected) {
       if (nestClient.getState().accountMode) {
         openAccountAuthSheet({
-          title: '登录后查看邀请',
+          title: t('nest.forms.authToPreview'),
         });
         return;
       }
-      setError('请先登录搭子账号');
+      setError(t('nest.forms.loginFirst'));
       return;
     }
     if (offline) {
-      setError('当前离线，联网后才能查看邀请');
+      setError(t('nest.forms.offlineCannotPreview'));
       return;
     }
     const reqSeq = ++previewSeqRef.current;
@@ -426,7 +439,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
       }
       if (!reply.preview) {
         setPreviewMatch(null);
-        setError('邀请无效，请核对邀请码');
+        setError(t('nest.forms.inviteInvalidCheck'));
         return;
       }
       setPreviewMatch({ token: targetToken, invite: reply.preview });
@@ -435,7 +448,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
         return;
       }
       setPreviewMatch(null);
-      setError(err instanceof Error ? err.message : '邀请码无效或已过期');
+      setError(err instanceof Error ? err.message : t('nest.forms.inviteInvalidExpired'));
     } finally {
       if (mountedRef.current && reqSeq === previewSeqRef.current) {
         setBusyPreview(false);
@@ -464,7 +477,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
     if (!previewMatch || busyJoin || busyPreview) return;
     if (previewMatch.token !== latestInputRef.current.trim()) {
       setPreviewMatch(null);
-      setError('邀请码已修改，请重新查看');
+      setError(t('nest.forms.inviteCodeModified'));
       return;
     }
     const boundToken = previewMatch.token;
@@ -480,15 +493,15 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
       if (!mountedRef.current) return;
       const targetId = reply.nestId;
       if (targetId) {
-        overlay.toast(`欢迎加入「${boundName}」`);
+        overlay.toast(t('nest.forms.welcomeJoinedToast', { name: boundName }));
         feedback.mutateSuccess();
         onJoined(targetId);
       } else {
-        setError('加入后未返回小窝信息，请刷新查看');
+        setError(t('nest.forms.joinedNoNestInfo'));
       }
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : '加入失败，请稍后重试');
+        setError(err instanceof Error ? err.message : t('nest.forms.joinFailed'));
       }
     } finally {
       if (mountedRef.current) {
@@ -506,7 +519,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
           <View style={styles.fieldGroup}>
             <SpotIllustration spot="letter" size={74} />
             <AppText variant="caption" tone="secondary">
-              邀请码
+              {t('nest.forms.inviteCodeLabel')}
             </AppText>
             <SketchInputBox focused={tokenFocused} seed={124}>
               <TextInput
@@ -526,7 +539,7 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
                 autoCapitalize="characters"
                 autoCorrect={false}
                 spellCheck={false}
-                placeholder="输入朋友发来的邀请码"
+                placeholder={t('nest.forms.inviteCodePlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accent}
                 onFocus={() => setTokenFocused(true)}
@@ -546,7 +559,13 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
           ) : null}
 
           <SketchButton
-            label={!connected ? '登录后查看邀请' : busyPreview ? '查看中…' : '查看邀请'}
+            label={
+              !connected
+                ? t('nest.forms.authToPreview')
+                : busyPreview
+                  ? t('nest.forms.previewing')
+                  : t('nest.forms.previewInvite')
+            }
             loading={busyPreview}
             disabled={!token.trim() || busyPreview || busyJoin || offline}
             onPress={() => void handlePreview()}
@@ -559,13 +578,13 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
               <WindowScene kind={activePreview.pet === 'dog' ? 'dog' : 'nest'} maxHeight={159} interactive={false} />
             </View>
             <AppText variant="callout" tone="secondary" align="center">
-              {activePreview.ownerAlias} 邀请你加入
+              {t('nest.forms.ownerInvitedYou', { owner: activePreview.ownerAlias })}
             </AppText>
             <AppText variant="title2" numberOfLines={1} align="center">
               {activePreview.name}
             </AppText>
             <AppText variant="caption" tone="muted" align="center">
-              已有 {activePreview.memberCount ?? 1} 位成员
+              {t('nest.forms.existingMembers', { count: activePreview.memberCount ?? 1 })}
             </AppText>
           </View>
 
@@ -578,13 +597,13 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
           ) : null}
 
           <SketchButton
-            label={busyJoin ? '加入中…' : '加入小窝'}
+            label={busyJoin ? t('nest.forms.joining') : t('nest.forms.joinNest')}
             loading={busyJoin}
             disabled={busyJoin || busyPreview || offline}
             onPress={() => void handleJoin()}
           />
           <CandyButton
-            label="暂不加入"
+            label={t('nest.forms.notNow')}
             variant="text"
             onPress={() => {
               if (onCancel) {

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { translate } from '@/i18n/core';
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset } from '@/ui/tokens';
@@ -48,7 +49,7 @@ export function TopBar({ title, onBack, right, wideActions = false, scrolled = f
           {onBack ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="返回"
+              accessibilityLabel={translate('a11y.back', { ns: 'common' })}
               onPress={onBack}
               hitSlop={4}
               style={({ pressed }) => [styles.plainBack, { opacity: pressed ? 0.6 : 1 }]}

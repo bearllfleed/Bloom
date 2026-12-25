@@ -3,11 +3,12 @@
  * 默认值：每天 1 次、今天开始、一直坚持、星星图标、鼠尾草色、随机鼓励语、不记成绩、单位"次"。
  */
 import { addDays, diffDays } from '@/domain/date';
-import { endDateForPreset, isSameRule, type DurationPreset } from '@/domain/project';
+import { defaultCountUnit, endDateForPreset, isSameRule, type DurationPreset } from '@/domain/project';
 import { ruleOn } from '@/domain/rule';
 import type { FrequencyRule, Measurement, ProjectEntity } from '@/domain/types';
 import { randomEncouragement } from '@/copy/encouragement';
 import type { ProjectTemplate } from '@/copy/templates';
+import { translate } from '@/i18n/core';
 import type { ProjectDraft, ReminderDraft } from '@/services/projectService';
 
 const REMINDER_DEFAULTS = {
@@ -22,7 +23,7 @@ export function defaultDraft(today: string): ProjectDraft {
     iconId: 'collect/star',
     colorId: 'mint',
     motto: randomEncouragement(),
-    unit: '次',
+    unit: defaultCountUnit(2),
     noteEnabled: false,
     rule: { kind: 'daily', timesPerDay: 1 },
     startDate: today,
@@ -46,13 +47,21 @@ export function applyTemplate(draft: ProjectDraft, template: ProjectTemplate): P
 }
 
 function amountDefault({ name, iconId }: ProjectDraft) {
-  if (/跑步|慢跑|长跑|骑行/.test(name)) return { unit: '公里', target: 3, quick: 1 };
-  if (/散步|走路|步行/.test(name) || iconId === 'sport/sneaker') return { unit: '步', target: 8000, quick: 1000 };
-  if (/单词/.test(name) || iconId === 'study/word-card') return { unit: '词', target: 20, quick: 5 };
-  if (/阅读|读书|看书/.test(name) || iconId === 'study/book') return { unit: '页', target: 20, quick: 5 };
-  if (/喝水|饮水/.test(name) || iconId === 'health/water-cup' || (!name.trim() && iconId === 'collect/star'))
-    return { unit: '毫升', target: 2000, quick: 250 };
-  return { unit: '次', target: 1, quick: 1 };
+  if (/跑步|慢跑|长跑|長跑|骑行|騎行|run|jog|cycl/i.test(name))
+    return { unit: translate('units.km', { ns: 'project' }), target: 3, quick: 1 };
+  if (/散步|走路|步行|walk|step/i.test(name) || iconId === 'sport/sneaker')
+    return { unit: translate('units.step', { ns: 'project' }), target: 8000, quick: 1000 };
+  if (/单词|單字|vocab|word/i.test(name) || iconId === 'study/word-card')
+    return { unit: translate('units.word', { ns: 'project' }), target: 20, quick: 5 };
+  if (/阅读|閱讀|读书|讀書|看书|看書|read|book/i.test(name) || iconId === 'study/book')
+    return { unit: translate('units.page', { ns: 'project' }), target: 20, quick: 5 };
+  if (
+    /喝水|饮水|飲水|water|hydrat/i.test(name) ||
+    iconId === 'health/water-cup' ||
+    (!name.trim() && iconId === 'collect/star')
+  )
+    return { unit: translate('units.ml', { ns: 'project' }), target: 2000, quick: 250 };
+  return { unit: defaultCountUnit(2), target: 1, quick: 1 };
 }
 
 /** 只在切换记录方式时生成新目标，已有目标直接打开原草稿。 */
@@ -63,8 +72,12 @@ export function switchRecordMode(draft: ProjectDraft, mode: 'count' | Measuremen
     mode === 'amount'
       ? amountDefault(draft)
       : mode === 'duration'
-        ? { unit: '分钟', target: draft.iconId === 'study/book' ? 1500 : 1800, quick: undefined }
-        : { unit: '次', target: 1, quick: undefined };
+        ? {
+            unit: translate('units.minute', { ns: 'project', count: 30 }),
+            target: draft.iconId === 'study/book' ? 1500 : 1800,
+            quick: undefined,
+          }
+        : { unit: defaultCountUnit(2), target: 1, quick: undefined };
   const measure: Measurement | undefined = mode === 'count' ? undefined : { mode, precision: 0, quick };
   const next: FrequencyRule =
     'times' in rule

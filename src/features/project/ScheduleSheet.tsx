@@ -1,13 +1,22 @@
 /** 开始日期与坚持周期分别编辑，确认时一起回传联动后的日期。 */
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { addDays, addMonths, diffDays, formatMonthDay, formatYearMonth, weekdayChar, weekdayOf } from '@/domain/date';
+import {
+  addDays,
+  addMonths,
+  diffDays,
+  formatMonthDay,
+  formatYearMonth,
+  weekdayOf,
+  weekdayShortLabel,
+} from '@/domain/date';
 import { DURATION_PRESETS, endDateForPreset, isPresetAvailable, type DurationPreset } from '@/domain/project';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { formCopy, scheduleCopy } from '@/copy/project';
+import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
 import { overlay } from '@/stores/overlayQueue';
-import { AppText } from '@/ui/components/AppText';
+import { AppText, useFormFontStyle } from '@/ui/components/AppText';
 import { MonthPicker } from '@/ui/components/MonthPicker';
 import { Icon } from '@/ui/icons/Icon';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -48,8 +57,13 @@ function startChoiceOf(start: LocalDate, today: LocalDate): StartChoice {
   return 'pick';
 }
 
+const emptyFormFont = () => undefined;
+const useFormFont = (useFormFontStyle as typeof useFormFontStyle | undefined) ?? emptyFormFont;
+
 export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, onDone }: ScheduleSheetProps) {
   const { colors } = useTheme();
+  const { t, locale } = useT('project');
+  const formFont = useFormFont();
   const [adjustEnd, setAdjustEnd] = useState(false);
   const [start, setStart] = useState(value.startDate);
   const [preset, setPreset] = useState<DurationPreset>(value.durationPreset);
@@ -101,9 +115,11 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
       min={minimum}
       weekStart={weekStart}
       onChange={setCustomEnd}
-      onDisabledPress={() => overlay.toast('截止日期不能早于今天或开始日期')}
+      onDisabledPress={() => overlay.toast(t('schedule.endTooEarly'))}
     />
   );
+
+  const durationDays = end ? diffDays(start, end) + 1 : 0;
 
   return (
     <ProjectSheet
@@ -131,7 +147,7 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
             picture="date"
             label={formatYearMonth(start)}
             value={String(Number(start.slice(8)))}
-            unit={'日 · 周' + weekdayChar(weekdayOf(start))}
+            unit={t('schedule.dayHeroUnit', { weekday: weekdayShortLabel(weekdayOf(start), locale) })}
           />
           <MonthPicker
             key={calendarKey}
@@ -144,13 +160,13 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
           />
           {expired ? (
             <Pressable style={styles.action} onPress={() => setPreset('forever')}>
-              <AppText tone="link">原周期已结束，改为一直坚持</AppText>
+              <AppText tone="link">{t('schedule.expiredReset')}</AppText>
             </Pressable>
           ) : null}
           {preset === 'custom' && (!valid || adjustEnd) ? (
             <>
               <AppText tone="secondary" style={styles.endHint}>
-                {valid ? '截止日期' : '请重新选择截止日期'}
+                {valid ? t('schedule.endDateLabel') : t('schedule.repickEndDate')}
               </AppText>
               {endPicker}
             </>
@@ -160,9 +176,11 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
         <>
           <SheetHero
             picture="seedling"
-            label="计划坚持"
-            value={end ? String(diffDays(start, end) + 1) : preset === 'forever' ? '一直' : '自定义'}
-            unit={end ? '天' : undefined}
+            label={t('schedule.planDuration')}
+            value={
+              end ? String(durationDays) : preset === 'forever' ? t('schedule.foreverShort') : t('schedule.customShort')
+            }
+            unit={end ? t('schedule.dayUnit', { count: durationDays }) : undefined}
           />
           <View style={divider}>
             {[0, 3].map((i) => (
@@ -187,7 +205,11 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
             ))}
           </View>
           <View style={[styles.action, divider]}>
-            <SketchRadio selected={preset === 'forever'} label="一直坚持" onPress={() => setPreset('forever')} />
+            <SketchRadio
+              selected={preset === 'forever'}
+              label={t('duration.presets.forever')}
+              onPress={() => setPreset('forever')}
+            />
           </View>
           <Pressable
             accessibilityRole="button"
@@ -198,7 +220,7 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
               setPreset('custom');
             }}
           >
-            <AppText>自定义截止日期</AppText>
+            <AppText>{t('schedule.customEndDate')}</AppText>
             <Icon
               name={preset === 'custom' ? 'chevron-down' : 'chevron-right'}
               size={16}
@@ -209,19 +231,23 @@ export function ScheduleSheet({ value, today, weekStart, earliestRecord, focus, 
           <View style={[styles.row, styles.range]}>
             <View>
               <AppText align="center" variant="caption" tone="secondary">
-                开始
+                {t('schedule.rangeStart')}
               </AppText>
-              <AppText style={styles.date}>{start.replaceAll('-', '.')}</AppText>
+              <AppText style={[styles.date, formFont]}>{start.replaceAll('-', '.')}</AppText>
             </View>
             <View style={[styles.track, { borderColor: colors.hairline }]} />
             <PoppyMark size={18} color={colors.petal} />
             <View style={[styles.track, { borderColor: colors.hairline }]} />
             <View>
               <AppText align="center" variant="caption" tone="secondary">
-                结束
+                {t('schedule.rangeEnd')}
               </AppText>
-              <AppText style={styles.date}>
-                {end ? end.replaceAll('-', '.') : preset === 'forever' ? '不限' : '请选择'}
+              <AppText style={[styles.date, formFont]}>
+                {end
+                  ? end.replaceAll('-', '.')
+                  : preset === 'forever'
+                    ? t('schedule.noLimit')
+                    : t('schedule.pleaseSelect')}
               </AppText>
             </View>
           </View>

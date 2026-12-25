@@ -22,6 +22,7 @@ import {
 } from '@/domain/date';
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { getDayMarks } from '@/services/queries';
 import type { CalendarMode } from '@/stores/prefsStore';
@@ -241,6 +242,7 @@ export const Calendar = memo(function Calendar({
   onBackToToday,
 }: CalendarProps) {
   const { colors } = useTheme();
+  const { t } = useT('today');
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const sidePad = screenWidth < 360 ? inset.compactPage : inset.page;
   const pageWidth = PixelRatio.roundToNearestPixel(screenWidth - sidePad * 2);
@@ -333,7 +335,7 @@ export const Calendar = memo(function Calendar({
       <View style={[styles.compactStrip, { paddingHorizontal: sidePad, borderBottomColor: colors.hairline }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="前一天"
+          accessibilityLabel={t('calendar.prevDay')}
           onPress={() => {
             const prev = addDays(selected, -1);
             if (prev >= bounds.min) {
@@ -352,7 +354,7 @@ export const Calendar = memo(function Calendar({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="后一天"
+          accessibilityLabel={t('calendar.nextDay')}
           onPress={() => {
             const next = addDays(selected, 1);
             if (next <= bounds.max) {
@@ -389,13 +391,13 @@ export const Calendar = memo(function Calendar({
                   style={[styles.todayChip, { backgroundColor: colors.accentSoft }]}
                 >
                   <AppText variant="micro" color={colors.primary}>
-                    回到今天
+                    {t('backToToday')}
                   </AppText>
                 </Pressable>
               ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="收起为七日条"
+                accessibilityLabel={t('calendar.collapseA11y')}
                 onPress={() => {
                   feedback.select();
                   onModeChange('week');
@@ -404,7 +406,7 @@ export const Calendar = memo(function Calendar({
                 style={styles.collapseBtn}
               >
                 <AppText variant="micro" tone="secondary">
-                  收起
+                  {t('calendar.collapse')}
                 </AppText>
               </Pressable>
             </View>

@@ -11,7 +11,10 @@ import type { Choice, LocalTeam, Progress, Rule, Team } from '@/domain/dazi/cont
 import { beijingDate, canSubmit, compatible, mondayOf, percent, shiftDay } from '@/domain/dazi/rules';
 import { ruleOn } from '@/domain/rule';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import { waterBinding } from '@/services/healthWaterService';
+
+const t = (key: string) => translate(`service.projection.${key}`, { ns: 'dazi' });
 
 export function projectKindOf(project: ProjectEntity, today: LocalDate): Choice['kind'] {
   const rule = ruleOn(project.ruleVersions, today < project.startDate ? project.startDate : today);
@@ -48,13 +51,13 @@ export function listProjectChoices(
     const kind = projectKindOf(project, today);
     let unavailable: string | undefined;
     if (healthProjectId === project.id) {
-      unavailable = '已关联健康数据的项目暂不支持参与搭子';
+      unavailable = t('unavailableHealth');
     } else if (project.status === 'paused') {
-      unavailable = '项目已暂停，恢复后才可分享';
+      unavailable = t('unavailablePaused');
     } else if (project.status === 'graduated') {
-      unavailable = '项目已毕业，无法继续分享';
+      unavailable = t('unavailableGraduated');
     } else if (activeBoundProjects.has(project.id)) {
-      unavailable = '该项目已在其他搭子小队分享';
+      unavailable = t('unavailableOtherTeam');
     }
     return {
       id: project.id,
@@ -74,19 +77,19 @@ export function validateProjectBinding(params: {
   teams: readonly Team[];
 }): { ok: true; kind: Choice['kind']; weeklyDays?: number } | { ok: false; error: string } {
   const { team, projectId, weeklyDays, today, localTeams, teams } = params;
-  if (!projectId) return { ok: false, error: '请选择一个要关联的个人项目' };
+  if (!projectId) return { ok: false, error: t('selectProject') };
 
   const project = projectRepo.getEntity(projectId);
-  if (!project) return { ok: false, error: '所选个人项目不存在或已删除' };
-  if (project.status === 'paused') return { ok: false, error: '已暂停的项目无法分享给搭子' };
-  if (project.status === 'graduated') return { ok: false, error: '已毕业的项目无法分享给搭子' };
+  if (!project) return { ok: false, error: t('projectNotFound') };
+  if (project.status === 'paused') return { ok: false, error: t('pausedCannotShare') };
+  if (project.status === 'graduated') return { ok: false, error: t('graduatedCannotShare') };
   if (waterBinding()?.projectId === projectId) {
-    return { ok: false, error: '已关联健康数据的项目不能参与搭子，请先解除健康关联或更换项目' };
+    return { ok: false, error: t('healthCannotShare') };
   }
 
   const kind = projectKindOf(project, today);
   if (!compatible(team.rule, kind)) {
-    return { ok: false, error: '所选项目的记录方式与该约定模式不匹配，请更换项目' };
+    return { ok: false, error: t('kindIncompatible') };
   }
 
   const teamMap = new Map(teams.map((t) => [t.id, t]));
@@ -94,13 +97,13 @@ export function validateProjectBinding(params: {
     if (otherTeamId === team.id || local.stopped || local.binding?.projectId !== projectId) continue;
     const other = teamMap.get(otherTeamId);
     if (other && other.phase !== 'ended') {
-      return { ok: false, error: '同一项目不能同时参与多个活动小队，请先停止原分享' };
+      return { ok: false, error: t('multipleTeamsConflict') };
     }
   }
 
   if (team.rule.mode === 'private') {
     if (weeklyDays === undefined || !Number.isInteger(weeklyDays) || weeklyDays < 1 || weeklyDays > 7) {
-      return { ok: false, error: '各自坚持每周目标天数须为 1 到 7 天' };
+      return { ok: false, error: t('weeklyDaysRange') };
     }
     return { ok: true, kind, weeklyDays };
   }
@@ -115,24 +118,24 @@ export function isBoundProjectStillValid(
 ): { valid: true } | { valid: false; reason: string; permanent: boolean } {
   const project = projectRepo.getEntity(binding.projectId);
   if (!project) {
-    return { valid: false, reason: '关联的个人项目已删除，已停止新增贡献', permanent: true };
+    return { valid: false, reason: t('boundDeleted'), permanent: true };
   }
   if (waterBinding()?.projectId === binding.projectId) {
     return {
       valid: false,
-      reason: '关联项目已启用健康数据同步，已自动停止向搭子发送，请解除健康关联或更换项目',
+      reason: t('boundHealth'),
       permanent: true,
     };
   }
   if (project.status === 'graduated') {
-    return { valid: false, reason: '关联项目已毕业，已停止新增贡献', permanent: true };
+    return { valid: false, reason: t('boundGraduated'), permanent: true };
   }
   const kind = projectKindOf(project, today);
   if (!compatible(rule, kind)) {
-    return { valid: false, reason: '项目计量方式与当前约定不再兼容，已停止发送', permanent: true };
+    return { valid: false, reason: t('boundKindIncompatible'), permanent: true };
   }
   if (project.status === 'paused') {
-    return { valid: false, reason: '关联的个人项目已暂停，已停止向搭子发送', permanent: true };
+    return { valid: false, reason: t('boundPaused'), permanent: true };
   }
   return { valid: true };
 }

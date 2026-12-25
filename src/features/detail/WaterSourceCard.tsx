@@ -5,6 +5,7 @@ import { formatMonthDay } from '@/domain/date';
 import { formatValue } from '@/domain/quantity';
 import type { ProjectEntity } from '@/domain/types';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { canReadWater } from '@/platform/healthWater';
 import { clock } from '@/platform/clock';
 import { healthWaterService, waterBinding, waterMeasure } from '@/services/healthWaterService';
@@ -20,6 +21,7 @@ import { space } from '@/ui/tokens';
 type Preview = NonNullable<Awaited<ReturnType<typeof healthWaterService.preview>>>;
 
 function ConnectWater({ project, close }: { project: ProjectEntity; close: () => void }) {
+  const { t } = useT('project');
   const [days, setDays] = useState(1);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -31,15 +33,15 @@ function ConnectWater({ project, close }: { project: ProjectEntity; close: () =>
 
   return (
     <KeyboardScrollView contentContainerStyle={styles.stack}>
-      <SheetTitle title="接入 Apple 健康" subtitle="仅读取饮水。本地保存，不写回健康，也不进入备份、CSV 或分享。" />
+      <SheetTitle title={t('water.connectTitle')} subtitle={t('water.connectSubtitle')} />
       {!preview ? (
         <>
           <SegmentedControl
             value={String(days)}
             options={[
-              { value: '1', label: '今天' },
-              { value: '7', label: '近 7 天' },
-              { value: '30', label: '近 30 天' },
+              { value: '1', label: t('water.rangeToday') },
+              { value: '7', label: t('water.range7') },
+              { value: '30', label: t('water.range30') },
             ]}
             onChange={(value) => {
               setDays(Number(value));
@@ -47,15 +49,15 @@ function ConnectWater({ project, close }: { project: ProjectEntity; close: () =>
             }}
           />
           <AppText variant="caption" tone="secondary">
-            不会读取项目开始前的日期。和手动记录重叠时默认使用手动值，不相加。
+            {t('water.connectHint')}
           </AppText>
           {failed ? (
             <AppText variant="caption" tone="secondary">
-              没有可读饮水记录。请检查所选日期或健康权限，也可以继续手动记录。
+              {t('water.noReadable')}
             </AppText>
           ) : null}
           <CandyButton
-            label="请求读取并预览"
+            label={t('water.previewBtn')}
             loading={busy}
             onPress={async () => {
               setBusy(true);
@@ -69,7 +71,7 @@ function ConnectWater({ project, close }: { project: ProjectEntity; close: () =>
       ) : (
         <>
           <AppText variant="caption" tone="secondary">
-            拟导入的饮水量 · 有手动记录的日期仍保留手动来源
+            {t('water.previewHint')}
           </AppText>
           {[...totals]
             .sort(([left], [right]) => right.localeCompare(left))
@@ -79,20 +81,42 @@ function ConnectWater({ project, close }: { project: ProjectEntity; close: () =>
               </AppText>
             ))}
           <CandyButton
-            label="确认启用"
+            label={t('water.confirmConnect')}
             onPress={() => {
               if (healthWaterService.connect(preview)) close();
-              else overlay.toast('未能启用健康来源，记录未改变');
+              else overlay.toast(t('water.connectFailed'));
             }}
           />
         </>
       )}
-      <CandyButton variant="text" label="取消" onPress={close} />
+      <CandyButton variant="text" label={t('actions.cancel', { ns: 'common' })} onPress={close} />
+    </KeyboardScrollView>
+  );
+}
+
+function RemoveWaterSheet({ dates, close }: { dates: readonly string[]; close: () => void }) {
+  const { t } = useT('project');
+  return (
+    <KeyboardScrollView contentContainerStyle={styles.stack}>
+      <SheetTitle title={t('water.removeTitle')} subtitle={t('water.removeSubtitle')} />
+      <AppText variant="caption" tone="secondary">
+        {dates.length ? dates.join(t('rule.listSeparator')) : t('water.noImportedDates')}
+      </AppText>
+      <CandyButton
+        variant="danger"
+        label={t('water.confirmRemove')}
+        onPress={() => {
+          if (healthWaterService.stop(true)) close();
+          else overlay.toast(t('water.removeFailed'));
+        }}
+      />
+      <CandyButton variant="text" label={t('actions.cancel', { ns: 'common' })} onPress={close} />
     </KeyboardScrollView>
   );
 }
 
 export function WaterSourceCard({ project, editing = false }: { project: ProjectEntity; editing?: boolean }) {
+  const { t, locale } = useT('project');
   const binding = useLiveQuery(waterBinding, [], ['projects', 'checkins']);
   const available = canReadWater();
   const [refreshing, setRefreshing] = useState(false);
@@ -109,43 +133,29 @@ export function WaterSourceCard({ project, editing = false }: { project: Project
 
   const remove = () => {
     const dates = healthWaterService.days(project).map(({ date }) => date);
-    overlay.openSheet((close) => (
-      <KeyboardScrollView contentContainerStyle={styles.stack}>
-        <SheetTitle title="移除日芽中的饮水快照" subtitle="只影响日芽。手动记录和 Apple 健康中的记录不变。" />
-        <AppText variant="caption" tone="secondary">
-          {dates.length ? dates.join('、') : '没有已导入的归属日'}
-        </AppText>
-        <CandyButton
-          variant="danger"
-          label="确认移除"
-          onPress={() => {
-            if (healthWaterService.stop(true)) close();
-            else overlay.toast('未能移除，原记录保持不变');
-          }}
-        />
-        <CandyButton variant="text" label="取消" onPress={close} />
-      </KeyboardScrollView>
-    ));
+    overlay.openSheet((close) => <RemoveWaterSheet dates={dates} close={close} />);
   };
+
+  const dateLocale = locale === 'zh-Hans' ? 'zh-CN' : locale === 'zh-Hant' ? 'zh-TW' : 'en-US';
 
   return (
     <StickerCard>
       <View style={styles.stack}>
-        <AppText variant="title3">饮水来源</AppText>
+        <AppText variant="title3">{t('water.cardTitle')}</AppText>
         {binding ? (
           <>
             <AppText variant="caption" tone="secondary">
-              {binding.enabled && available ? 'Apple 健康 · 前台刷新' : 'Apple 健康 · 只读历史快照'}
+              {binding.enabled && available ? t('water.statusActive') : t('water.statusReadonly')}
               {'\n'}
-              上次确认有变更：{new Date(binding.refreshedAt).toLocaleString('zh-CN')}
+              {t('water.lastUpdated', { time: new Date(binding.refreshedAt).toLocaleString(dateLocale) })}
             </AppText>
             <AppText variant="caption" tone="secondary">
-              可从项目日历进入当天记录，查看或更改计入进度的来源。
+              {t('water.calendarHint')}
             </AppText>
             {binding.enabled && available ? (
               <>
                 <CandyButton
-                  label="刷新健康饮水"
+                  label={t('water.refreshBtn')}
                   size="sm"
                   variant="secondary"
                   loading={refreshing}
@@ -155,25 +165,25 @@ export function WaterSourceCard({ project, editing = false }: { project: Project
                     setRefreshing(false);
                     overlay.toast(
                       result === 'updated'
-                        ? '已更新饮水快照'
+                        ? t('water.refreshUpdated')
                         : result === 'unchanged'
-                          ? '没有可读变更，保留已有记录'
-                          : '读取失败，保留已有记录',
+                          ? t('water.refreshUnchanged')
+                          : t('water.refreshFailed'),
                     );
                   }}
                 />
                 <CandyButton
-                  label="停止同步，保留历史"
+                  label={t('water.stopBtn')}
                   size="sm"
                   variant="text"
                   onPress={() => {
-                    overlay.toast(healthWaterService.stop(false) ? '已停止同步，历史保留' : '未能停止同步');
+                    overlay.toast(healthWaterService.stop(false) ? t('water.stopOk') : t('water.stopFailed'));
                   }}
                 />
               </>
             ) : available ? (
               <CandyButton
-                label="继续同步"
+                label={t('water.resumeBtn')}
                 size="sm"
                 variant="secondary"
                 loading={refreshing}
@@ -181,15 +191,15 @@ export function WaterSourceCard({ project, editing = false }: { project: Project
                   setRefreshing(true);
                   const resumed = await healthWaterService.resume();
                   setRefreshing(false);
-                  overlay.toast(resumed ? '已继续同步' : '没有可读变更，仍保留历史快照');
+                  overlay.toast(resumed ? t('water.resumeOk') : t('water.resumeUnchanged'));
                 }}
               />
             ) : null}
-            <CandyButton label="移除饮水快照" variant="danger" size="sm" onPress={remove} />
+            <CandyButton label={t('water.removeBtn')} variant="danger" size="sm" onPress={remove} />
           </>
         ) : (
           <CandyButton
-            label="连接 Apple 健康"
+            label={t('water.connectBtn')}
             variant="secondary"
             size="md"
             onPress={() => overlay.openSheet((close) => <ConnectWater project={project} close={close} />)}

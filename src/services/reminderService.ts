@@ -4,6 +4,7 @@
  */
 import { planReminders, type PlanResult, type SchedulableProject } from '@/domain/reminder';
 import type { ProjectEntity } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 import { notifications } from '@/platform/notifications';
@@ -78,8 +79,12 @@ export const reminderService = {
         event.type === 'waterChanged' ||
         event.type === 'projectChanged' ||
         event.type === 'projectsChanged' ||
+        event.type === 'localeChanged' ||
         event.type === 'dataReplaced'
       ) {
+        if (event.type === 'localeChanged') {
+          void notifications.refreshChannels();
+        }
         reminderService.kick();
       }
     });
@@ -95,6 +100,10 @@ export const reminderService = {
   },
 
   async sendTest(): Promise<void> {
-    await notifications.scheduleIn(5, '测试提醒', '通知服务工作正常');
+    await notifications.scheduleIn(
+      5,
+      translate('notifications.testTitle', { ns: 'common' }),
+      translate('notifications.testBody', { ns: 'common' }),
+    );
   },
 };

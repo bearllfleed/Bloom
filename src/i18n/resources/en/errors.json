@@ -1,0 +1,52 @@
+{
+  "dazi": {
+    "NETWORK_ERROR": "Couldn't reach the Nest service. Check your connection and try again.",
+    "TIMEOUT": "Connection timed out. Check your network and try again.",
+    "ABORTED": "Request canceled",
+    "AUTH_INVALID": "Your session has expired. Please sign in again.",
+    "TOKEN_INVALID": "Invalid or expired code. Please enter it again.",
+    "FORBIDDEN": "You don't have permission for this action.",
+    "NOT_FOUND": "Item not found or no longer available. Refresh and try again.",
+    "NEST_NOT_FOUND": "This nest or shared habit no longer exists. Refresh and try again.",
+    "CONFLICT": "Something changed on the server. Refresh and try again.",
+    "GONE": "This invite is no longer valid. Ask your friend for a new one.",
+    "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+    "SERVER_UNAVAILABLE": "Service temporarily unavailable. Please try again later.",
+    "VALIDATION_ERROR": "Please check your input and try again.",
+    "PAYLOAD_TOO_LARGE": "Request is too large. Please shorten your input and try again.",
+    "METHOD_NOT_ALLOWED": "Unsupported request method.",
+    "DELIVERY_FAILED": "Couldn't send the verification code. Please try again.",
+    "INVALID_CODE": "Invalid or expired code. Check it or request a new one.",
+    "CODE_EXPIRED": "Verification code expired. Please request a new one.",
+    "PURPOSE_MISMATCH": "This code was issued for a different action. Please request a new one.",
+    "TOO_MANY_ATTEMPTS": "Too many failed attempts. Please request a new code.",
+    "RECOVERY_PAUSED": "Device transfer is temporarily paused. Personal tracking is unaffected—refresh and try again later.",
+    "FORBIDDEN_IDENTITY_FIELD": "Invalid request payload. Please update the app and try again.",
+    "PRIVACY_SCOPE_VIOLATION": "Invalid sharing privacy scope. Please choose again.",
+    "PROJECT_INCOMPATIBLE": "This habit's tracking type doesn't match the shared one.",
+    "PUSH_NOT_ENABLED": "Remote notifications aren't enabled for this account yet.",
+    "PUSH_STATE_CHANGED": "Account or notification settings changed.",
+    "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+    "DEVICE_REVOKED": "This device was signed out. Please sign in again.",
+    "EMAIL_MISMATCH": "Please enter the email linked to your signed-in account.",
+    "BAD_RESPONSE": "Unexpected server response. Please try again later.",
+    "RECHECK_SYNC": "Please refresh and verify your sync status.",
+    "MATCH_UNAVAILABLE": "Unable to auto-match right now. You can pick a habit manually."
+  },
+  "focus": {
+    "saveFailed": "Couldn't save focus session. Your progress is still kept—try again."
+  },
+  "backup": {
+    "notBackup": "This file isn't a Sunsprig backup.",
+    "corrupt": "This backup file seems damaged. Try another one.",
+    "tooNew": "This backup was created by a newer version. Please update Sunsprig first.",
+    "space": "Not enough storage space. Free up some room and try again.",
+    "io": "Couldn't read or write data. Your previous data has been restored.",
+    "cleanup": "New data is restored, but cleanup didn't finish. Nest sync and new restores are paused.",
+    "uncertain": "Restore was interrupted before verification finished. Retry recovery or export diagnostic logs.",
+    "recoveryPending": "An unfinished restore is pending. Complete recovery before overwriting data.",
+    "unsupportedVersion": "This backup was created by a newer version of Sunsprig. Please update first.",
+    "empty": "No restorable data found in this backup.",
+    "writeFailed": "Restore failed. Your existing data is untouched."
+  }
+}

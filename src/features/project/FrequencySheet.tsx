@@ -2,9 +2,17 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { describeWeekdays, hasMonthEndDates, isRuleValid } from '@/domain/project';
+import { weekdayChar, weekdayShortLabel } from '@/domain/date';
+import {
+  defaultCountUnit,
+  describeWeekdays,
+  formatEnglishOrdinal,
+  hasMonthEndDates,
+  isRuleValid,
+} from '@/domain/project';
 import type { FrequencyRule, Weekday, WeekStart } from '@/domain/types';
 import { UNIT_OPTIONS, frequencyCopy } from '@/copy/project';
+import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
 import { AppText } from '@/ui/components/AppText';
 import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
@@ -33,7 +41,6 @@ interface State {
 }
 
 const WEEKDAY_ORDER: Record<WeekStart, Weekday[]> = { 1: [1, 2, 3, 4, 5, 6, 7], 7: [7, 1, 2, 3, 4, 5, 6] };
-const WEEKDAY_CHAR = ['', '一', '二', '三', '四', '五', '六', '日'];
 
 function initialState(rule: FrequencyRule, unit: string): State {
   const s: State = {
@@ -101,6 +108,7 @@ interface FrequencySheetProps {
 
 export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheetProps) {
   const { colors } = useTheme();
+  const { t, locale } = useT('project');
 
   const [s, setS] = useState(() => initialState(rule, unit));
   const [customUnit, setCustomUnit] = useState(!(UNIT_OPTIONS as readonly string[]).includes(unit));
@@ -129,38 +137,47 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
   const weekly = s.period === 'week';
   const config = weekly ? s.week : s.month;
   const update = weekly ? setWeek : setMonth;
-  const unitName = s.unit || '次';
+  const unitName = s.unit || defaultCountUnit(1, locale);
   const divider = { borderBottomColor: colors.hairline, borderBottomWidth: StyleSheet.hairlineWidth };
   const label =
     current.kind === 'weekdays'
       ? current.weekdays.length === 7
-        ? '每天打卡'
+        ? t('frequency.heroDaily')
         : current.weekdays.length
-          ? '每周' + describeWeekdays(current.weekdays)
-          : '请选择任务日'
-      : current.kind === 'weeklyDays' || current.kind === 'monthlyDays'
-        ? (weekly ? '每周' : '每月') + '任选' + current.days + '天'
-        : current.kind === 'monthDates'
-          ? '每月固定日期'
-          : current.kind === 'daily'
-            ? '每天打卡'
-            : weekly
-              ? '每周累计'
-              : '每月累计';
+          ? t('frequency.heroWeekdays', { weekdays: describeWeekdays(current.weekdays) })
+          : t('frequency.pickDays')
+      : current.kind === 'weeklyDays'
+        ? t('frequency.heroWeeklyDays', { count: current.days })
+        : current.kind === 'monthlyDays'
+          ? t('frequency.heroMonthlyDays', { count: current.days })
+          : current.kind === 'monthDates'
+            ? t('frequency.heroMonthDates')
+            : current.kind === 'daily'
+              ? t('frequency.heroDaily')
+              : weekly
+                ? t('frequency.heroWeeklyTotal')
+                : t('frequency.heroMonthlyTotal');
   const perDay = (
     <SketchStepper
       value={config.timesPerDay}
       min={1}
       max={20}
       unit={unitName}
-      accessibilityLabel="每天打卡次数"
+      accessibilityLabel={t('frequency.timesPerDayA11y')}
       onChange={(timesPerDay) => update({ timesPerDay })}
     />
   );
   const option = (mode: 'anyDays' | 'times') => {
     const any = mode === 'anyDays';
     const n = any ? config.days : config.times;
-    const suffix = any ? '天' : unitName;
+    const suffix = any ? t('frequency.dayUnit', { count: n }) : unitName;
+    const stepperA11y = weekly
+      ? any
+        ? t('frequency.weeklyAnyDaysA11y')
+        : t('frequency.weeklyTimesA11y')
+      : any
+        ? t('frequency.monthlyAnyDaysA11y')
+        : t('frequency.monthlyTimesA11y');
     return (
       <View style={[styles.option, divider]}>
         <SketchRadio
@@ -174,12 +191,12 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
             min={1}
             max={weekly ? (any ? 7 : 99) : any ? 31 : 200}
             unit={suffix}
-            accessibilityLabel={(weekly ? '每周' : '每月') + (any ? '任选天数' : '累计次数')}
+            accessibilityLabel={stepperA11y}
             onChange={(value) => update(any ? { days: value } : { times: value })}
           />
         ) : (
           <AppText tone="secondary" onPress={() => update({ mode })}>
-            {n} {suffix}　›
+            {n} {suffix} ›
           </AppText>
         )}
       </View>
@@ -203,7 +220,7 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
         picture="frequency"
         label={label}
         value={String('times' in current ? current.times : current.timesPerDay)}
-        unit={unitName + ('times' in current || current.kind === 'daily' ? '' : ' / 任务日')}
+        unit={'times' in current || current.kind === 'daily' ? unitName : t('frequency.perTaskDay', { unit: unitName })}
       />
       {s.period === 'day' ? (
         <View style={[styles.option, divider]}>
@@ -213,7 +230,7 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
             min={1}
             max={20}
             unit={unitName}
-            accessibilityLabel="每天打卡次数"
+            accessibilityLabel={t('frequency.timesPerDayA11y')}
             onChange={(dayTimes) => setS((p) => ({ ...p, dayTimes }))}
           />
         </View>
@@ -237,9 +254,9 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
                       <SketchDayCircle
                         wash
                         seed={d + 50}
-                        label={WEEKDAY_CHAR[d]}
+                        label={weekdayChar(d, locale)}
                         active={active}
-                        accessibilityLabel={'周' + WEEKDAY_CHAR[d]}
+                        accessibilityLabel={weekdayShortLabel(d, locale)}
                         onPress={() => toggleWeekday(d)}
                       />
                       <View pointerEvents="none" style={styles.mark}>
@@ -262,7 +279,9 @@ export function FrequencySheet({ rule, unit, weekStart, onDone }: FrequencySheet
                       key={d}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      accessibilityLabel={d + ' 号'}
+                      accessibilityLabel={t('rule.monthDate', {
+                        day: locale === 'en' ? formatEnglishOrdinal(d) : d,
+                      })}
                       onPress={() => toggleDate(d)}
                       style={styles.dateSlot}
                     >

@@ -1,5 +1,6 @@
 import { Image } from 'react-native';
 
+import { translate } from '@/i18n/core';
 import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 const pictures = {
@@ -9,10 +10,13 @@ const pictures = {
 };
 
 export function presentationForUnit(unit: string) {
-  if (/^(毫升|杯|升|ml|mL|L)$/.test(unit.trim())) return { spot: 'water', subject: '喝水' } as const;
-  if (/页|章|词/.test(unit)) return { spot: 'book', subject: '阅读' } as const;
-  if (/公里|步|米/.test(unit)) return { spot: 'sneaker', subject: '运动' } as const;
-  return { spot: undefined, subject: '目标' } as const;
+  if (/^(毫升|杯|升|ml|mL|L|cups?|oz)$/i.test(unit.trim()))
+    return { spot: 'water', subject: translate('measurement.subjectWater', { ns: 'project' }) } as const;
+  if (/页|頁|章|词|詞|pages?|chapters?|words?/i.test(unit))
+    return { spot: 'book', subject: translate('measurement.subjectRead', { ns: 'project' }) } as const;
+  if (/公里|步|米|km|mi|steps?|meters?/i.test(unit))
+    return { spot: 'sneaker', subject: translate('measurement.subjectSport', { ns: 'project' }) } as const;
+  return { spot: undefined, subject: translate('measurement.subjectGoal', { ns: 'project' }) } as const;
 }
 
 interface FormArtworkProps {

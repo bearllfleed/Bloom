@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { moodCopy } from '@/copy/phase3';
 import { formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
 import { readMoodPath } from '@/features/mood/links';
@@ -20,6 +21,7 @@ export function openDay(date: LocalDate) {
 }
 
 function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const { colors } = useTheme();
   const view = useLiveQuery(() => getDayView(date), [date], ['projects', 'checkins', 'clock']);
@@ -63,7 +65,7 @@ function DayList({ date, onClose }: { date: LocalDate; onClose: () => void }) {
       ))}
       {view.items.length === 0 ? (
         <AppText variant="callout" tone="muted">
-          这天没有安排
+          {t('dayList.empty')}
         </AppText>
       ) : null}
     </View>

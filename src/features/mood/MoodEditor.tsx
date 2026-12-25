@@ -28,6 +28,7 @@ import {
 } from '@/domain/mood';
 import type { LocalDate } from '@/domain/types';
 import { moodCopy } from '@/copy/phase3';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import { kv } from '@/platform/kv';
@@ -69,6 +70,7 @@ function readyTiles(photos: readonly { id: string; fileName: string; width: numb
 }
 
 export function MoodEditor({ date, saved }: MoodEditorProps) {
+  const { t } = useT('mood');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -411,7 +413,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
                 if (result.wasTruncated) overlay.toast(moodCopy.maxLength);
               }}
               maxLength={MOOD_TEXT_MAX_LENGTH * 4}
-              placeholder="想记下什么？"
+              placeholder={t('editor.textPlaceholder')}
               placeholderTextColor={colors.textMuted}
               selectionColor={colors.accent}
               multiline
@@ -456,14 +458,18 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
           >
             <SpotIllustration spot="camera" size={30} />
             <AppText variant="callout" tone="secondary">
-              照片 {tiles.length}/{MAX_MOOD_PHOTOS}
+              {t('editor.photoCounter', { count: tiles.length, max: MAX_MOOD_PHOTOS })}
             </AppText>
           </Pressable>
           {initial.projectOptions.length ? (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: showLinks }}
-              accessibilityLabel={projectIds.length ? '关联项目，已选 ' + projectIds.length + ' 项' : '关联项目'}
+              accessibilityLabel={
+                projectIds.length
+                  ? t('editor.linkProjectsSelectedA11y', { count: projectIds.length })
+                  : t('editor.linkProjectsLabel')
+              }
               style={({ pressed }) => [styles.tool, styles.links, pressed && styles.dim]}
               onPress={() => {
                 Keyboard.dismiss();
@@ -482,7 +488,7 @@ export function MoodEditor({ date, saved }: MoodEditorProps) {
                 numberOfLines={1}
                 style={{ flexShrink: 1 }}
               >
-                {firstProject?.label ?? '关联项目'}
+                {firstProject?.label ?? t('editor.linkProjectsLabel')}
               </AppText>
               {projectIds.length > 1 ? (
                 <AppText variant="callout" tone="link">

@@ -1,38 +1,89 @@
 /**
- * 日期的中文写法：11月22日、周日、2026.11.18、07:55。
- * 负责：界面上所有日期与时间的统一格式。
- * 不负责：取当前时间（见 platform/clock）。
+ * 日期与时间的本地化格式：
+ * - zh-Hans：11月22日、周日、2026年11月、2026.11.18、07:55
+ * - zh-Hant：11月22日、週日、2026年11月、2026.11.18、07:55
+ * - en：Nov 22、Sun、Nov 2026、2026.11.18、07:55
  */
+import { getCurrentLocale, translate, translateArray } from '@/i18n/core';
+import type { AppLocale } from '@/i18n/locale';
+
 import type { LocalDate } from '../types';
 import { parseLocalDate, weekdayOf } from './localDate';
 
-const WEEKDAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'] as const;
-
-/** 周几的单字：1 = 一 … 7 = 日 */
-export function weekdayChar(weekday: number): string {
-  return WEEKDAY_NAMES[weekday - 1];
+/** 周几的单字/短名：1 = 一/M … 7 = 日/S */
+export function weekdayChar(weekday: number, locale?: AppLocale): string {
+  const names = translateArray('date.weekdaysShort', { ns: 'common', lng: locale });
+  return names[weekday - 1] ?? '';
 }
 
-/** 周日 */
-export function weekdayLabel(date: LocalDate): string {
-  return `周${weekdayChar(weekdayOf(date))}`;
+/** 周几短标签（周日 / 週日 / Sun） */
+export function weekdayShortLabel(weekday: number, locale?: AppLocale): string {
+  const names = translateArray('date.weekdaysLabel', { ns: 'common', lng: locale });
+  return names[weekday - 1] ?? '';
 }
 
-/** 11月22日 */
-export function formatMonthDay(date: LocalDate): string {
+/** 周日 / 週日 / Sun */
+export function weekdayLabel(date: LocalDate, locale?: AppLocale): string {
+  return weekdayShortLabel(weekdayOf(date), locale);
+}
+
+/** 短月名（1月 / Jan） */
+export function monthShortName(month: number, locale?: AppLocale): string {
+  const names = translateArray('date.monthsShort', { ns: 'common', lng: locale });
+  return names[month - 1] ?? String(month);
+}
+
+/** 11月22日 / Nov 22 */
+export function formatMonthDay(date: LocalDate, locale?: AppLocale): string {
   const { month, day } = parseLocalDate(date);
-  return `${month}月${day}日`;
+  return translate('date.monthDay', {
+    ns: 'common',
+    lng: locale,
+    month,
+    monthName: monthShortName(month, locale),
+    day,
+  });
 }
 
-/** 11月22日 周日 */
-export function formatMonthDayWeekday(date: LocalDate): string {
-  return `${formatMonthDay(date)} ${weekdayLabel(date)}`;
+/** 11月22日 周日 / Sun, Nov 22 */
+export function formatMonthDayWeekday(date: LocalDate, locale?: AppLocale): string {
+  return translate('date.monthDayWeekday', {
+    ns: 'common',
+    lng: locale,
+    monthDay: formatMonthDay(date, locale),
+    weekday: weekdayLabel(date, locale),
+  });
 }
 
-/** 2026年11月 */
-export function formatYearMonth(date: LocalDate): string {
+/** 2026年11月 / Nov 2026 */
+export function formatYearMonth(date: LocalDate, locale?: AppLocale): string {
   const { year, month } = parseLocalDate(date);
-  return `${year}年${month}月`;
+  return translate('date.yearMonth', {
+    ns: 'common',
+    lng: locale,
+    year,
+    month,
+    monthName: monthShortName(month, locale),
+  });
+}
+
+/** 桌面小组件月历标题：12月 · 2026 / Dec 2026 */
+export function formatWidgetMonthTitle(date: LocalDate, locale?: AppLocale): string {
+  const { year, month } = parseLocalDate(date);
+  return translate('date.widgetMonthTitle', {
+    ns: 'common',
+    lng: locale,
+    year,
+    month,
+    monthName: monthShortName(month, locale),
+  });
+}
+
+/** 返回按周起始日排序的 7 个短周名数组 */
+export function weekdayHeaderChars(weekStart: 1 | 7, locale?: AppLocale): string[] {
+  const order = weekStart === 1 ? [1, 2, 3, 4, 5, 6, 7] : [7, 1, 2, 3, 4, 5, 6];
+  const lng = locale ?? getCurrentLocale();
+  return order.map((w) => weekdayChar(w, lng));
 }
 
 /** 2026.11.18 */

@@ -1,0 +1,35 @@
+{
+  "openToRefresh": "Open Sunsprig to refresh",
+  "emptyRest": "Rest day",
+  "emptyAdd": "Add a habit",
+  "reselectProject": "Hold to pick a habit",
+  "reselectShort": "Select a habit",
+  "chooseTitle": "Choose a habit",
+  "chooseEmpty": "Open Sunsprig to add a habit first",
+  "todayHeader": "Today",
+  "recent12Weeks": "Past 12 wks",
+  "periodWeekPrefix": "Wk ",
+  "periodMonthPrefix": "Mo ",
+  "actions": {
+    "checkIn": "Check in",
+    "focus": "Focus",
+    "done": "Done",
+    "log": "Log",
+    "rest": "Rest"
+  },
+  "units": {
+    "minExact": "{{m}}m",
+    "minSec": "{{m}}m {{s}}s"
+  },
+  "formats": {
+    "inlineSummary": "Sunsprig · {{completed}}/{{planned}}",
+    "completedSub": "{{weekday}} · {{completed}} done",
+    "plannedSuffix": "/ {{planned}}",
+    "perfectDays": "{{count}} full",
+    "totalDays": "Total {{count}}d",
+    "streakDays": "Streak {{count}}d",
+    "a11yRing": "{{completed}} of {{planned}} completed",
+    "a11yGarden": "Monthly garden",
+    "a11yHeat": "Past 12 weeks activity"
+  }
+}

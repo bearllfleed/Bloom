@@ -729,14 +729,14 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
           ...(reaction === 'encourage' ? { phrase: 0 } : {}),
         });
       await react('flower');
-      const deliver = jest.fn(async (_token: string, ticket: string | null) =>
+      const deliver = jest.fn(async (_token: string, ticket: string | null, _locale?: string) =>
         ticket ? { status: 'ok' } : { status: 'ok', id: 'ticket' },
       );
       await dispatchPush(server.db, now, deliver);
-      expect(deliver).toHaveBeenCalledWith(token, null);
+      expect(deliver).toHaveBeenCalledWith(token, null, 'zh-Hans');
       now += 900001;
       await dispatchPush(server.db, now, deliver);
-      expect(deliver).toHaveBeenCalledWith(token, 'ticket');
+      expect(deliver).toHaveBeenCalledWith(token, 'ticket', 'zh-Hans');
       await react('highFive');
       await a.nest.refresh();
       const ids = a.nest.getState().nests[0]!.messages.map((m) => m.id);
@@ -748,7 +748,10 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
       const second = await loginM2('新机', a.email);
       expect(second.getState().overview!.nests[0]!.messages.every((m) => m.read)).toBe(true);
       now = bjMs('2026-12-15T22:01:00.000');
+      deliver.mockClear();
       await react('encourage');
+      await dispatchPush(server.db, now, deliver);
+      expect(deliver).not.toHaveBeenCalled();
       expect(server.db.prepare('SELECT * FROM nest_push_queue').all()).toHaveLength(0);
       await a.client.logout();
       expect(server.db.prepare('SELECT * FROM nest_push_devices').all()).toHaveLength(0);

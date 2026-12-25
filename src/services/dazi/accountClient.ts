@@ -40,6 +40,7 @@ import {
   postRecoveryOverview,
 } from './accountTransport';
 import type { RecoveryOverviewData } from '@/domain/dazi/recoveryContract';
+import { translate } from '@/i18n/core';
 import { getAccountDeviceInfo, type AccountDeviceInfo } from '@/platform/accountDevice';
 import { accountSecureStore, type AccountCredentialStore } from '@/platform/accountSecureStore';
 import { clock } from '@/platform/clock';
@@ -56,6 +57,8 @@ import type {
   RequestCodeResult,
 } from './accountTypes';
 import type { FetchLike } from './transport';
+
+const t = (key: string, opts?: Record<string, unknown>) => translate(`service.account.${key}`, { ns: 'dazi', ...opts });
 
 export interface AccountClientDeps {
   resolveConfig?: () => AccountConfig;
@@ -119,22 +122,22 @@ function identityOf(session: AccountSession): AccountIdentity {
 
 function normalizeEmail(raw: string): string {
   if (typeof raw !== 'string' || CONTROL_CHARS_RE.test(raw)) {
-    throw new Error('请输入有效的邮箱地址');
+    throw new Error(t('invalidEmail'));
   }
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 254 || !EMAIL_RE.test(trimmed)) {
-    throw new Error('请输入有效的邮箱地址');
+    throw new Error(t('invalidEmail'));
   }
   return trimmed;
 }
 
 function normalizeTokenInput(raw: string, maxLen: number, label: string): string {
   if (typeof raw !== 'string' || CONTROL_CHARS_RE.test(raw)) {
-    throw new Error(`${label}格式无效`);
+    throw new Error(t('invalidFormat', { label }));
   }
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > maxLen) {
-    throw new Error(`${label}不能为空`);
+    throw new Error(t('cannotBeEmpty', { label }));
   }
   return trimmed;
 }
@@ -188,7 +191,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
   function writeTokenIfCurrent(origin: string, refreshToken: string, guard: () => boolean): Promise<void> {
     return enqueueOriginCredentialOp(origin, async () => {
       if (!guard()) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
       await credentialStore.writeRefreshToken(origin, refreshToken);
     });
@@ -309,7 +312,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
   function requireConfigured(): { baseUrl: string; accountEndpoint: string; daziEndpoint: string } {
     const cfg = syncConfigured();
     if (!cfg.configured || !cfg.baseUrl || !cfg.accountEndpoint || !cfg.daziEndpoint) {
-      throw new Error('搭子账号服务未配置或当前环境不可用');
+      throw new Error(t('notConfigured'));
     }
     return {
       baseUrl: cfg.baseUrl,
@@ -364,7 +367,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
     options: { failedAccessToken?: string; initialRefreshToken?: string } = {},
   ): Promise<AccountSession> {
     if (gen !== sessionGen) {
-      throw new AccountTransportError('aborted', '账号会话已变更');
+      throw new AccountTransportError('aborted', t('sessionChanged'));
     }
 
     if (
@@ -384,10 +387,10 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
     const promise = (async (): Promise<AccountSession> => {
       const refreshToken = options.initialRefreshToken ?? session?.refreshToken ?? (await readTokenSerialized(baseUrl));
       if (gen !== sessionGen) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
       if (!refreshToken) {
-        throw new AccountTransportError('auth', '登录状态已失效，请重新登录', 401);
+        throw new AccountTransportError('auth', t('authInvalid'), 401);
       }
 
       const controller = trackController(sessionControllers);
@@ -412,9 +415,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           }
           if (gen === sessionGen) {
             invalidateLocalSession(
-              clearErr
-                ? toUserErrorMessage(clearErr, '登录状态已过期，且清除本机安全凭据失败')
-                : '登录状态已过期，请重新登录',
+              clearErr ? toUserErrorMessage(clearErr, t('authExpiredAndClearFailed')) : t('authExpired'),
             );
           }
         }
@@ -424,7 +425,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
 
       if (gen !== sessionGen) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
 
       if (session && nextSession.subject !== session.subject) {
@@ -436,12 +437,10 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
         }
         if (gen === sessionGen) {
           invalidateLocalSession(
-            clearErr
-              ? toUserErrorMessage(clearErr, '账号身份发生变更，且清除本机安全凭据失败')
-              : '账号身份发生变更，请重新登录',
+            clearErr ? toUserErrorMessage(clearErr, t('identityChangedAndClearFailed')) : t('identityChanged'),
           );
         }
-        throw new AccountTransportError('auth', '账号身份发生变更，请重新登录', 401);
+        throw new AccountTransportError('auth', t('identityChanged'), 401);
       }
 
       try {
@@ -454,14 +453,14 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
         if (gen === sessionGen) {
           await clearTokenIfCurrent(baseUrl, () => gen === sessionGen).catch(() => {});
           if (gen === sessionGen) {
-            invalidateLocalSession(toUserErrorMessage(err, '无法保存安全登录凭据，请重新登录'));
+            invalidateLocalSession(toUserErrorMessage(err, t('saveCredentialsFailed')));
           }
         }
         throw err;
       }
 
       if (gen !== sessionGen) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
 
       session = nextSession;
@@ -486,7 +485,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
 
   async function ensureValidSession(gen: number): Promise<AccountSession> {
     if (gen !== sessionGen || !session) {
-      throw new AccountTransportError('auth', '请先登录账号', 401);
+      throw new AccountTransportError('auth', t('loginRequired'), 401);
     }
     if (getNow() < session.expiresAt) {
       return session;
@@ -500,7 +499,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
   ): Promise<T> {
     const activeSession = await ensureValidSession(gen);
     if (gen !== sessionGen) {
-      throw new AccountTransportError('aborted', '账号会话已变更');
+      throw new AccountTransportError('aborted', t('sessionChanged'));
     }
 
     const controller = trackController(sessionControllers);
@@ -508,7 +507,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       return await fn(activeSession, controller?.signal);
     } catch (err) {
       if (gen !== sessionGen) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
       if (!(err instanceof AccountTransportError) || err.kind !== 'auth') {
         throw err;
@@ -533,9 +532,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           }
           if (gen === sessionGen) {
             invalidateLocalSession(
-              clearErr
-                ? toUserErrorMessage(clearErr, '登录状态已过期，且清除本机安全凭据失败')
-                : '登录状态已过期，请重新登录',
+              clearErr ? toUserErrorMessage(clearErr, t('authExpiredAndClearFailed')) : t('authExpired'),
             );
           }
         }
@@ -543,7 +540,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
 
       if (gen !== sessionGen) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
 
       const retryController = trackController(sessionControllers);
@@ -565,9 +562,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           }
           if (gen === sessionGen) {
             invalidateLocalSession(
-              clearErr
-                ? toUserErrorMessage(clearErr, '登录状态已过期，且清除本机安全凭据失败')
-                : '登录状态已过期，请重新登录',
+              clearErr ? toUserErrorMessage(clearErr, t('authExpiredAndClearFailed')) : t('authExpired'),
             );
           }
         }
@@ -582,7 +577,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
 
   async function fetchAndApplyOverview(gen: number): Promise<RecoveryOverviewData> {
     if (gen !== sessionGen) {
-      throw new AccountTransportError('aborted', '账号会话已变更');
+      throw new AccountTransportError('aborted', t('sessionChanged'));
     }
     if (overviewInFlight && overviewInFlight.gen === gen) {
       return overviewInFlight.promise;
@@ -607,7 +602,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       );
 
       if (gen !== sessionGen || !session || reply.data.currentDeviceId !== session.deviceId) {
-        throw new AccountTransportError('aborted', '账号会话已变更');
+        throw new AccountTransportError('aborted', t('sessionChanged'));
       }
 
       setState({
@@ -635,7 +630,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
     } catch (err) {
       if (gen !== sessionGen) return;
       if (err instanceof AccountTransportError && err.kind === 'aborted') return;
-      const msg = toUserErrorMessage(err, '刷新账号状态失败，请稍后重试');
+      const msg = toUserErrorMessage(err, t('refreshStatusFailed'));
       setState({ error: msg });
     }
   }
@@ -704,9 +699,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
             }
             if (gen !== sessionGen) return;
             invalidateLocalSession(
-              clearErr
-                ? toUserErrorMessage(clearErr, '登录状态已过期，且清除本机安全凭据失败')
-                : '登录状态已过期，请重新登录',
+              clearErr ? toUserErrorMessage(clearErr, t('authExpiredAndClearFailed')) : t('authExpired'),
             );
             return;
           }
@@ -718,7 +711,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
             pendingOfflineRestore = true;
           }
           setState({
-            error: toUserErrorMessage(err, '恢复账号状态失败，请稍后重试'),
+            error: toUserErrorMessage(err, t('restoreStatusFailed')),
           });
         } finally {
           if (restoreInFlight === tracked) {
@@ -738,14 +731,14 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
     async requestCode(email: string, purpose: AccountCodePurpose): Promise<RequestCodeResult> {
       const { accountEndpoint } = requireConfigured();
       if (!VALID_PURPOSES.has(purpose)) {
-        throw new Error('验证码用途参数无效');
+        throw new Error(t('invalidPurpose'));
       }
       const cleanEmail = normalizeEmail(email);
 
       if (purpose === 'revoke') {
         const gen = sessionGen;
         if (!session) {
-          throw new Error('请先登录账号后再申请设备撤销验证码');
+          throw new Error(t('loginBeforeRevokeCode'));
         }
         const op = startOp();
         setState({ error: null });
@@ -764,7 +757,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
             ),
           );
         } catch (err) {
-          const msg = toUserErrorMessage(err, '发送验证码失败，请稍后重试');
+          const msg = toUserErrorMessage(err, t('sendCodeFailed'));
           if (gen === sessionGen) {
             setState({ error: msg });
           }
@@ -789,11 +782,11 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           },
         );
         if (flowSeq !== verifySeq) {
-          throw new AccountTransportError('aborted', '登录流程已取消，请重试');
+          throw new AccountTransportError('aborted', t('loginCancelled'));
         }
         return res;
       } catch (err) {
-        const msg = toUserErrorMessage(err, '发送验证码失败，请稍后重试');
+        const msg = toUserErrorMessage(err, t('sendCodeFailed'));
         if (flowSeq === verifySeq) {
           setState({ error: msg });
         }
@@ -807,8 +800,8 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
     async verifyCode(challengeId: string, code: string): Promise<void> {
       ensureAppStateSubscribed();
       const { baseUrl, accountEndpoint } = requireConfigured();
-      const cleanChallengeId = normalizeTokenInput(challengeId, 256, '验证会话标识');
-      const cleanCode = normalizeTokenInput(code, 32, '验证码');
+      const cleanChallengeId = normalizeTokenInput(challengeId, 256, t('labelChallengeId'));
+      const cleanCode = normalizeTokenInput(code, 32, t('labelCode'));
       const deviceInfo = getDeviceInfo();
 
       verifySeq += 1;
@@ -837,7 +830,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           },
         );
       } catch (err) {
-        const msg = toUserErrorMessage(err, '验证码校验失败，请重试');
+        const msg = toUserErrorMessage(err, t('verifyCodeFailed'));
         if (myVerifySeq === verifySeq) {
           setState({ error: msg });
         }
@@ -849,7 +842,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
 
       if (myVerifySeq !== verifySeq) {
         endOp(op);
-        throw new Error('登录已取消，请重试');
+        throw new Error(t('loginCancelledShort'));
       }
 
       // 切换账号或重新验证前先彻底隔离旧会话与所有在途请求，防止迟到回包泄漏
@@ -877,9 +870,9 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       } catch (err) {
         if (err instanceof AccountTransportError && err.kind === 'aborted') {
           endOp(op);
-          throw new Error('登录已取消，请重试');
+          throw new Error(t('loginCancelledShort'));
         }
-        const msg = toUserErrorMessage(err, '无法保存安全登录凭据，请重试');
+        const msg = toUserErrorMessage(err, t('saveCredentialsRetry'));
         if (nextGen === sessionGen && myVerifySeq === verifySeq) {
           await clearTokenIfCurrent(baseUrl, () => nextGen === sessionGen && myVerifySeq === verifySeq).catch(() => {});
           if (nextGen === sessionGen && myVerifySeq === verifySeq) {
@@ -892,7 +885,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
 
       if (nextGen !== sessionGen || myVerifySeq !== verifySeq) {
         endOp(op);
-        throw new Error('登录已取消，请重试');
+        throw new Error(t('loginCancelledShort'));
       }
 
       session = nextSession;
@@ -906,7 +899,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       try {
         await fetchAndApplyOverview(nextGen);
       } catch (err) {
-        const msg = toUserErrorMessage(err, '已登录，但加载小窝概览失败，请稍后刷新');
+        const msg = toUserErrorMessage(err, t('loggedInOverviewFailed'));
         if (nextGen === sessionGen) {
           setState({ error: msg });
         }
@@ -928,10 +921,10 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           sensitiveSecrets: [active.refreshToken],
         });
       });
-      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', t('accountSwitched'));
       // A read already in flight may have taken its snapshot before the mutation.
       if (overviewInFlight?.gen === gen) await overviewInFlight.promise.catch(() => {});
-      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', t('accountSwitched'));
       return result;
     },
     async recovery(request, guard) {
@@ -946,21 +939,21 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           sensitiveSecrets: [active.refreshToken],
         });
       });
-      if (gen !== sessionGen) throw new AccountTransportError('aborted', '账号已切换');
+      if (gen !== sessionGen) throw new AccountTransportError('aborted', t('accountSwitched'));
       return result;
     },
     async refreshOverview(): Promise<void> {
       requireConfigured();
       const gen = sessionGen;
       if (!session) {
-        throw new Error('请先登录后再查看小窝概览');
+        throw new Error(t('loginBeforeOverview'));
       }
       const op = startOp();
       setState({ error: null });
       try {
         await fetchAndApplyOverview(gen);
       } catch (err) {
-        const msg = toUserErrorMessage(err, '刷新小窝概览失败，请稍后重试');
+        const msg = toUserErrorMessage(err, t('refreshOverviewFailed'));
         if (gen === sessionGen) {
           setState({ error: msg });
         }
@@ -974,14 +967,14 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       const { accountEndpoint } = requireConfigured();
       const gen = sessionGen;
       if (!session) {
-        throw new Error('请先登录后再管理设备');
+        throw new Error(t('loginBeforeManageDevices'));
       }
-      const cleanTargetId = normalizeTokenInput(targetDeviceId, 128, '目标设备标识');
-      const cleanChallengeId = normalizeTokenInput(challengeId, 256, '验证会话标识');
-      const cleanCode = normalizeTokenInput(code, 32, '验证码');
+      const cleanTargetId = normalizeTokenInput(targetDeviceId, 128, t('labelTargetDevice'));
+      const cleanChallengeId = normalizeTokenInput(challengeId, 256, t('labelChallengeId'));
+      const cleanCode = normalizeTokenInput(code, 32, t('labelCode'));
 
       if (cleanTargetId === session.deviceId) {
-        throw new Error('不能撤销当前正在使用的设备，如需退出请使用退出登录');
+        throw new Error(t('cannotRevokeCurrentDevice'));
       }
 
       const op = startOp();
@@ -1007,7 +1000,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
         );
 
         if (gen !== sessionGen) {
-          throw new AccountTransportError('aborted', '账号会话已变更');
+          throw new AccountTransportError('aborted', t('sessionChanged'));
         }
 
         // 撤销成功后刷新设备与概览列表；若后续只读刷新遇瞬时网络问题，不把已成功撤销误报为失败
@@ -1015,7 +1008,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           await fetchAndApplyOverview(gen);
         } catch (overviewErr) {
           if (gen !== sessionGen) {
-            throw new AccountTransportError('aborted', '账号会话已变更');
+            throw new AccountTransportError('aborted', t('sessionChanged'));
           }
           if (overviewErr instanceof AccountTransportError && overviewErr.kind === 'auth') {
             throw overviewErr;
@@ -1034,7 +1027,7 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
           }
         }
       } catch (err) {
-        const msg = toUserErrorMessage(err, '撤销设备失败，请稍后重试');
+        const msg = toUserErrorMessage(err, t('revokeDeviceFailed'));
         if (gen === sessionGen) {
           setState({ error: msg });
         }
@@ -1093,24 +1086,24 @@ export function createAccountClient(deps: AccountClientDeps = {}): AccountClient
       }
 
       if (localClearError && serverLogoutError) {
-        const msg = `${toUserErrorMessage(localClearError, '清除本机安全凭据失败')}；${toUserErrorMessage(
-          serverLogoutError,
-          '通知服务端登出失败',
-        )}`;
+        const msg = t('logoutBothFailed', {
+          local: toUserErrorMessage(localClearError, t('clearLocalCredentialsFailed')),
+          server: toUserErrorMessage(serverLogoutError, t('serverLogoutFailed')),
+        });
         if (myLogoutGen === sessionGen) {
           setState({ error: msg });
         }
         throw new Error(msg);
       }
       if (localClearError) {
-        const msg = toUserErrorMessage(localClearError, '清除本机安全凭据失败，请稍后重试');
+        const msg = toUserErrorMessage(localClearError, t('clearLocalCredentialsRetry'));
         if (myLogoutGen === sessionGen) {
           setState({ error: msg });
         }
         throw new Error(msg);
       }
       if (serverLogoutError) {
-        const msg = toUserErrorMessage(serverLogoutError, '已清除本机登录凭据，但通知服务端登出失败');
+        const msg = toUserErrorMessage(serverLogoutError, t('localClearedServerFailed'));
         if (myLogoutGen === sessionGen) {
           setState({ error: msg });
         }

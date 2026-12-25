@@ -3,6 +3,9 @@
  * 进行中的项目、未来若干天里每个计划日的每个开启时间，排成单次通知；
  * 当天已完成、周期已达标、暂停、非计划日都跳过。结果按时间排序后截断。
  */
+import { translate } from '@/i18n/core';
+import type { AppLocale } from '@/i18n/locale';
+
 import type { ProjectOptions } from '../project/options';
 import { addDays, diffDays } from '../date';
 import { isDayCompleted, isPeriodMet, periodContaining, periodTypeOf, ruleOn, visibilityOn } from '../rule';
@@ -52,6 +55,7 @@ export interface PlanInput {
   dayEndHour?: number;
   horizonDays?: number;
   cap?: number;
+  locale?: AppLocale;
 }
 
 export interface PlanResult {
@@ -122,10 +126,17 @@ function unfinished(
   return waiting;
 }
 
-function eveningBody(names: readonly string[]): string {
-  const shown = names.slice(0, 6).join('、');
-  const tail = names.length > 6 ? '等' : '';
-  return `还有 ${names.length} 个小目标在等你：${shown}${tail}`;
+function eveningBody(names: readonly string[], locale?: AppLocale): string {
+  const sep = translate('notifications.listSeparator', { ns: 'common', lng: locale });
+  const shown = names.slice(0, 6).join(sep);
+  const tail = names.length > 6 ? translate('notifications.eveningTail', { ns: 'common', lng: locale }) : '';
+  return translate('notifications.eveningBody', {
+    ns: 'common',
+    lng: locale,
+    count: names.length,
+    names: shown,
+    tail,
+  });
 }
 
 export function planReminders(input: PlanInput): PlanResult {
@@ -169,7 +180,9 @@ export function planReminders(input: PlanInput): PlanResult {
           wallDate: date,
           time: slot.time,
           title: project.name,
-          body: project.options?.reminderText || '该去完成「' + project.name + '」啦',
+          body:
+            project.options?.reminderText ||
+            translate('notifications.projectReminder', { ns: 'common', lng: input.locale, name: project.name }),
           sound: project.options?.reminderSound,
         };
         if (isUpcoming(date, slot.time, input.nowDate, input.nowMinutes)) candidates.push(main);
@@ -188,7 +201,11 @@ export function planReminders(input: PlanInput): PlanResult {
             repeat: true,
             time,
             wallDate: wall,
-            body: '还有一项未完成：' + project.name,
+            body: translate('notifications.repeatReminder', {
+              ns: 'common',
+              lng: input.locale,
+              name: project.name,
+            }),
           });
       }
     }
@@ -204,8 +221,14 @@ export function planReminders(input: PlanInput): PlanResult {
           focusId: waiting[0]?.id ?? null,
           date,
           time: input.evening.time,
-          title: '晚间汇总',
-          body: date === input.logicalToday ? eveningBody(waiting.map((item) => item.name)) : '还有小目标在等你',
+          title: translate('notifications.eveningTitle', { ns: 'common', lng: input.locale }),
+          body:
+            date === input.logicalToday
+              ? eveningBody(
+                  waiting.map((item) => item.name),
+                  input.locale,
+                )
+              : translate('notifications.eveningFallback', { ns: 'common', lng: input.locale }),
         });
       }
     }

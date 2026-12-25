@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { translate } from '@/i18n/core';
 import { meCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
 import { normalizeNickname } from '@/domain/nickname';
@@ -28,7 +29,7 @@ function ProfileContent({ onClose }: { onClose: () => void }) {
       <SheetTitle title={meCopy.editTitle} />
       <TextField
         paper
-        accessibilityLabel="昵称"
+        accessibilityLabel={translate('a11y.nickname', { ns: 'common' })}
         value={nickname}
         onChangeText={setNickname}
         maxLength={meCopy.nicknameMax}

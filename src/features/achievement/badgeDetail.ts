@@ -2,8 +2,10 @@
  * 徽章详情与成就馆展示的纯规则（第 3 期 3-5、3-6）。
  * 不依赖 React 或数据库；获得来源由调用方传入，未知时只显示日期。
  */
-import { ACHIEVEMENTS, SERIES, type AchievementDef } from '@/domain/achievement/catalog';
-import { badgeDisplayName, METRIC_UNIT } from '@/domain/achievement/presentation';
+import { ACHIEVEMENTS, seriesNameOf, type AchievementDef } from '@/domain/achievement/catalog';
+import { badgeDisplayName, metricUnitOf } from '@/domain/achievement/presentation';
+import { formatMonthDay, makeLocalDate } from '@/domain/date';
+import { translate } from '@/i18n';
 
 import { achievementCopy } from '@/copy/phase3';
 
@@ -39,12 +41,14 @@ export interface BadgeDetailInput {
   reason?: string | null;
 }
 
-const SERIES_NAME = new Map(SERIES.map((series) => [series.id, series.name]));
-
 export function badgeDetail(input: BadgeDetailInput): BadgeDetailInfo {
   const { def, unlocked } = input;
   const name = badgeDisplayName(def, unlocked);
-  const seriesLine = `${achievementCopy.tierLabel[def.tier]} · ${SERIES_NAME.get(def.series) ?? ''}系列`;
+  const seriesLine = translate('detail.seriesLine', {
+    ns: 'achievement',
+    tier: achievementCopy.tierLabel[def.tier],
+    series: seriesNameOf(def.series),
+  });
   const earnedLine =
     unlocked && input.unlockedAt !== null ? formatEarnedAt(input.unlockedAt, input.reason ?? null) : null;
 
@@ -52,11 +56,10 @@ export function badgeDetail(input: BadgeDetailInput): BadgeDetailInfo {
     return { name, seriesLine, earnedLine: null, condition: achievementCopy.mysteryHint, remaining: null, ratio: null };
   }
 
-  const unit = METRIC_UNIT[def.metric] ?? '';
-  const remaining =
-    !unlocked && input.current !== null
-      ? achievementCopy.remaining(Math.max(0, def.threshold - Math.floor(input.current)), unit)
-      : null;
+  const remainingCount =
+    !unlocked && input.current !== null ? Math.max(0, def.threshold - Math.floor(input.current)) : null;
+  const unit = remainingCount !== null ? metricUnitOf(def.metric, remainingCount) : '';
+  const remaining = remainingCount !== null ? achievementCopy.remaining(remainingCount, unit) : null;
   const current = input.current === null ? 0 : Math.max(0, Math.min(def.threshold, input.current));
 
   return {
@@ -72,7 +75,7 @@ export function badgeDetail(input: BadgeDetailInput): BadgeDetailInfo {
 /** "11月22日 因「早睡」获得"；来源未知时只说日期 */
 export function formatEarnedAt(ms: number, reason: string | null): string {
   const date = new Date(ms);
-  const label = `${date.getMonth() + 1}月${date.getDate()}日`;
+  const label = formatMonthDay(makeLocalDate(date.getFullYear(), date.getMonth() + 1, date.getDate()));
   return reason ? achievementCopy.earnedFrom(label, reason) : label;
 }
 

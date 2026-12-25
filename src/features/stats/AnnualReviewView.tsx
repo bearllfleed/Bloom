@@ -6,7 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { moodCopy } from '@/copy/phase3';
 import { formatMonthDay } from '@/domain/date';
 import { MOOD_FACES } from '@/domain/mood';
+import { defaultCountUnit, formatUnit } from '@/domain/project';
 import { formatValue } from '@/domain/quantity';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { openDayRecords } from '@/features/detail/DayRecordsSheet';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
@@ -31,13 +33,20 @@ import { AnnualReviewSharePreview } from './AnnualReviewSharePreview';
 import { leaveAnnualReview } from './annualReviewNavigation';
 
 const rateUnits = ['day', 'week', 'month'] as const;
+type StatsT = ReturnType<typeof useT>['t'];
 
-function duration(seconds: number) {
+function duration(seconds: number, t: StatsT) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds / 60) % 60;
   const rest = seconds % 60;
   return (
-    [hours && hours + ' 小时', minutes && minutes + ' 分', rest && rest + ' 秒'].filter(Boolean).join(' ') || '0 秒'
+    [
+      hours && t('annual.durationHours', { count: hours }),
+      minutes && t('annual.durationMinutes', { count: minutes }),
+      rest && t('annual.durationSeconds', { count: rest }),
+    ]
+      .filter(Boolean)
+      .join(' ') || t('annual.durationSeconds', { count: 0 })
   );
 }
 
@@ -90,22 +99,33 @@ function sharePreview(report: ReturnType<typeof getAnnualReview>, year: number) 
 }
 
 type Report = ReturnType<typeof getAnnualReview>;
-const periodLabels = { day: '天', week: '周', month: '个月' };
-const currentLabels = { day: '今天', week: '本周', month: '本月' };
+const rateLineKeys = {
+  day: 'annual.rateLineDay',
+  week: 'annual.rateLineWeek',
+  month: 'annual.rateLineMonth',
+} as const;
+const currentStatusKeys = {
+  day: { met: 'annual.currentDayMet', inProgress: 'annual.currentDayInProgress' },
+  week: { met: 'annual.currentWeekMet', inProgress: 'annual.currentWeekInProgress' },
+  month: { met: 'annual.currentMonthMet', inProgress: 'annual.currentMonthInProgress' },
+} as const;
 
 function ProjectSummary({ item, onPress }: { item: Report['projects'][number]; onPress: () => void }) {
+  const { t } = useT('stats');
   const { colors } = useTheme();
   const { project, rates, current, total } = item;
   const measure = project.ruleVersions[0]?.rule.measure;
   const amount =
     measure?.mode === 'duration'
-      ? duration(total)
-      : (measure ? formatValue(total, measure) : total) + ' ' + (measure ? project.unit : '次');
+      ? duration(total, t)
+      : measure
+        ? `${formatValue(total, measure)} ${formatUnit(project.unit, total)}`
+        : `${total} ${defaultCountUnit(total)}`;
   const periods = rateUnits.filter((unit) => rates[unit].planned > 0);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityHint="查看项目明细"
+      accessibilityHint={t('annual.projectHint')}
       onPress={onPress}
       style={({ pressed }) => [styles.project, { borderBottomColor: colors.hairline }, pressed && styles.pressed]}
     >
@@ -126,7 +146,7 @@ function ProjectSummary({ item, onPress }: { item: Report['projects'][number]; o
             <View key={unit} style={styles.progress}>
               <View style={styles.rateLine}>
                 <AppText variant="caption" tone="secondary">
-                  达标 {done} / {planned} {periodLabels[unit]}
+                  {t(rateLineKeys[unit], { done, count: planned })}
                 </AppText>
                 <AppText variant="caption" tone="secondary" style={styles.number}>
                   {percent}%
@@ -140,13 +160,12 @@ function ProjectSummary({ item, onPress }: { item: Report['projects'][number]; o
         })}
         {current.map(({ unit, met }) => (
           <AppText key={unit} variant="caption" tone="secondary">
-            {currentLabels[unit]}
-            {met ? '已达标' : '进行中'}
+            {t(met ? currentStatusKeys[unit].met : currentStatusKeys[unit].inProgress)}
           </AppText>
         ))}
         {!periods.length && !current.length ? (
           <AppText variant="caption" tone="secondary">
-            暂无计划
+            {t('annual.noPlan')}
           </AppText>
         ) : null}
       </View>
@@ -164,6 +183,7 @@ function showMoodDays(title: string, moods: Report['moods'], router: ReturnType<
 }
 
 function YearMoods({ report }: { report: Report }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const { colors } = useTheme();
   const { distribution, moods } = report;
@@ -171,9 +191,9 @@ function YearMoods({ report }: { report: Report }) {
   return (
     <View>
       <View style={styles.section}>
-        <AppText variant="title2">这一年的心情</AppText>
+        <AppText variant="title2">{t('annual.yearMoodsTitle')}</AppText>
         <AppText variant="caption" tone="secondary">
-          共 {moods.length} 篇
+          {t('annual.moodTotal', { count: moods.length })}
         </AppText>
       </View>
       {faces.length ? (
@@ -186,10 +206,10 @@ function YearMoods({ report }: { report: Report }) {
               <Pressable
                 key={face}
                 accessibilityRole="button"
-                accessibilityHint="查看对应日期"
+                accessibilityHint={t('annual.moodFaceHint')}
                 onPress={() =>
                   showMoodDays(
-                    label + ' · 占已选表情的 ' + percent + '%',
+                    t('annual.moodFaceShare', { label, percent }),
                     moods.filter((m) => m.face === face),
                     router,
                   )
@@ -199,7 +219,7 @@ function YearMoods({ report }: { report: Report }) {
                 <MoodFaceIcon face={face} size={50} />
                 <AppText variant="label">{label}</AppText>
                 <AppText variant="caption" color={colors.primary}>
-                  {count} 天
+                  {t('annual.dayCount', { count })}
                 </AppText>
               </Pressable>
             );
@@ -212,15 +232,16 @@ function YearMoods({ report }: { report: Report }) {
           style={styles.unscored}
           onPress={() =>
             showMoodDays(
-              '未选表情',
+              t('annual.unscoredTitle'),
               moods.filter((m) => !m.face),
               router,
             )
           }
         >
           <AppText variant="caption" tone="secondary">
-            {faces.length ? '另有' : ''}
-            {distribution.unscored} 篇未选表情
+            {faces.length
+              ? t('annual.unscoredExtra', { count: distribution.unscored })
+              : t('annual.unscoredOnly', { count: distribution.unscored })}
           </AppText>
           <JournalIcon name="right" size={15} color={colors.textSecondary} />
         </Pressable>
@@ -230,6 +251,7 @@ function YearMoods({ report }: { report: Report }) {
 }
 
 export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
+  const { t } = useT('stats');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const weekStart = usePrefs((state) => state.weekStart);
@@ -245,29 +267,32 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 360 || fontScale > 1.15;
   const recorded = report.recordDates.length;
+  const heroCount = recorded || report.moods.length;
   const hasContent = recorded > 0 || report.moods.length > 0;
   const showYears = years.max > years.min;
+  const scope = year === years.max ? t('annual.asOf', { date: formatMonthDay(report.to) }) : t('annual.fullYear');
+  const scopeLabel = showYears ? scope : t('annual.yearScope', { year, scope });
   const showFocus = () =>
     showDays(
-      '专注日期',
+      t('annual.focusDatesTitle'),
       report.focus.map((day) => day.date),
-      new Map(report.focus.map((day) => [day.date, formatMonthDay(day.date) + ' · ' + duration(day.seconds)])),
+      new Map(report.focus.map((day) => [day.date, formatMonthDay(day.date) + ' · ' + duration(day.seconds, t)])),
     );
   return (
     <DotPaper>
       <TopBar
-        title="年度回顾"
+        title={t('annualPoster.title')}
         onBack={() => leaveAnnualReview(router)}
         right={
           recorded ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="预览分享图片"
+              accessibilityLabel={t('annual.previewShareA11y')}
               style={styles.action}
               onPress={() => sharePreview(report, year)}
             >
               <AppText variant="callout" tone="link">
-                分享
+                {t('actions.share', { ns: 'common' })}
               </AppText>
             </Pressable>
           ) : null
@@ -285,7 +310,7 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
           <View style={styles.year}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="上一年"
+              accessibilityLabel={t('annual.prevYear')}
               disabled={year <= years.min}
               accessibilityState={{ disabled: year <= years.min }}
               onPress={() => setPicked(year - 1)}
@@ -293,10 +318,10 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
             >
               <Icon name="chevron-left" size={20} />
             </Pressable>
-            <AppText variant="title2">{year} 年</AppText>
+            <AppText variant="title2">{t('annual.yearLabel', { year })}</AppText>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="下一年"
+              accessibilityLabel={t('annual.nextYear')}
               disabled={year >= years.max}
               accessibilityState={{ disabled: year >= years.max }}
               onPress={() => setPicked(year + 1)}
@@ -310,21 +335,22 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
           <View style={[styles.cover, { backgroundColor: colors.accentSoft }]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityHint="查看记录日期"
+              accessibilityHint={t('annual.recordDatesHint')}
               onPress={() =>
-                recorded ? showDays('打卡日期', report.recordDates) : showMoodDays('心情日期', report.moods, router)
+                recorded
+                  ? showDays(t('annual.checkinDatesTitle'), report.recordDates)
+                  : showMoodDays(t('annual.moodDatesTitle'), report.moods, router)
               }
               style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
             >
               <View style={styles.body}>
                 <AppText variant="label" tone="secondary">
-                  {showYears ? '' : year + ' 年 · '}
-                  {year === years.max ? '截至 ' + formatMonthDay(report.to) : '全年'}
+                  {scopeLabel}
                 </AppText>
                 <View style={styles.metric}>
                   <CountUpText
                     key={year}
-                    value={recorded || report.moods.length}
+                    value={heroCount}
                     playKey={'annual-record-' + year}
                     variant="numberXL"
                     color={colors.primary}
@@ -332,11 +358,11 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
                     adjustsFontSizeToFit
                     style={[styles.digits, compact && styles.smallDigits]}
                   />
-                  <AppText variant="title3">天</AppText>
+                  <AppText variant="title3">{t('annualPoster.dayUnit', { count: heroCount })}</AppText>
                 </View>
                 <View style={styles.link}>
                   <AppText variant="callout" tone="link">
-                    {recorded ? '有打卡记录' : '写下了心情'}
+                    {recorded ? t('annual.heroRecorded') : t('annual.heroMoods')}
                   </AppText>
                   <JournalIcon name="right" size={15} color={colors.primary} />
                 </View>
@@ -348,15 +374,15 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
                 {report.perfectDates.length ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => showDays('完美日', report.perfectDates)}
+                    onPress={() => showDays(t('annualPoster.perfectLabel'), report.perfectDates)}
                     style={styles.highlight}
                   >
                     <AppText variant="caption" tone="secondary">
-                      完美日
+                      {t('annualPoster.perfectLabel')}
                     </AppText>
                     <View style={styles.link}>
                       <AppText variant="title3" style={styles.name}>
-                        {report.perfectDates.length} 天
+                        {t('annual.dayCount', { count: report.perfectDates.length })}
                       </AppText>
                       <JournalIcon name="right" size={15} color={colors.primary} />
                     </View>
@@ -365,11 +391,11 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
                 {report.focusSeconds ? (
                   <Pressable accessibilityRole="button" onPress={showFocus} style={styles.highlight}>
                     <AppText variant="caption" tone="secondary">
-                      累计专注
+                      {t('annual.totalFocus')}
                     </AppText>
                     <View style={styles.link}>
                       <AppText variant="title3" style={styles.name}>
-                        {duration(report.focusSeconds)}
+                        {duration(report.focusSeconds, t)}
                       </AppText>
                       <JournalIcon name="right" size={15} color={colors.primary} />
                     </View>
@@ -381,10 +407,10 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
         ) : (
           <View style={styles.empty}>
             <SpotIllustration spot="diary" size={190} />
-            <AppText variant="title3">{year} 年还没有记录</AppText>
+            <AppText variant="title3">{t('annual.emptyTitle', { year })}</AppText>
             {showYears ? (
               <AppText variant="callout" tone="secondary">
-                可以切换年份查看
+                {t('annual.emptyHint')}
               </AppText>
             ) : null}
           </View>
@@ -392,21 +418,18 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
         {report.projects.length ? (
           <View>
             <View style={styles.section}>
-              <AppText variant="title2">项目达标情况</AppText>
+              <AppText variant="title2">{t('annual.projectsTitle')}</AppText>
               <Pressable
                 accessibilityRole="button"
                 style={styles.action}
                 onPress={() =>
                   overlay.openSheet(() => (
-                    <SheetTitle
-                      title="如何统计"
-                      subtitle="累计量按打卡归属日计算。按天计划中，今天达标后才计入。周、月计划只统计已结束的周期，跨年的周期计入结束日所在年份。"
-                    />
+                    <SheetTitle title={t('annual.howItWorks')} subtitle={t('annual.howItWorksBody')} />
                   ))
                 }
               >
                 <AppText variant="caption" tone="link">
-                  如何统计
+                  {t('annual.howItWorks')}
                 </AppText>
               </Pressable>
             </View>
@@ -416,8 +439,11 @@ export function AnnualReviewView({ initialYear }: { initialYear?: string }) {
                 item={item}
                 onPress={() =>
                   item.dates.length
-                    ? showDays(item.project.name + ' · ' + year + ' 年记录', item.dates, undefined, (date) =>
-                        openDayRecords(item.project.id, date),
+                    ? showDays(
+                        t('annual.projectRecordsTitle', { name: item.project.name, year }),
+                        item.dates,
+                        undefined,
+                        (date) => openDayRecords(item.project.id, date),
                       )
                     : router.push(`/project/${item.project.id}`)
                 }

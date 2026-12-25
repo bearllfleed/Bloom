@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { localDateFromTimestamp, formatMonthDay } from '@/domain/date';
 import { stageInfoOf, PET_STAGES } from '@/domain/dazi/growth';
+import { useT } from '@/i18n';
 
 import { companionDaysOf, memberAliasOf, formatMessageBody, rowDisplayMeta, nestCopy } from '@/features/dazi/nest/copy';
 import { ReactionGlyph } from '@/features/dazi/nest/PetScene';
@@ -40,6 +41,7 @@ export default function NestMemories() {
   const state = useNestState();
   const nest = findNestById(state, id);
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -49,8 +51,8 @@ export default function NestMemories() {
   if (!nest)
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <TopBar title="共同回忆" onBack={() => router.back()} />
-        <AppText align="center">{state.busy ? '正在读取…' : '暂时无法查看这个小窝'}</AppText>
+        <TopBar title={t('nest.memories.title')} onBack={() => router.back()} />
+        <AppText align="center">{state.busy ? t('nest.memories.loading') : t('nest.memories.unavailable')}</AppText>
       </View>
     );
   const stage = stageInfoOf(nest.footprints);
@@ -74,14 +76,14 @@ export default function NestMemories() {
     rows.push({
       id: 'paw',
       date: nest.pawDate,
-      title: '你们在同一个项目上碰爪啦',
+      title: t('nest.memories.pawEvent'),
       note: '',
       icon: <ReactionGlyph reaction="paw" size={52} />,
     });
   rows.push({
     id: 'home',
     date: localDateFromTimestamp(nest.createdAt),
-    title: nest.petName + '到家了',
+    title: t('nest.memories.petArrived', { petName: nest.petName }),
     note: '',
     icon: <SpotIllustration spot="house" size={52} />,
   });
@@ -89,13 +91,13 @@ export default function NestMemories() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <TopBar title="共同回忆" onBack={() => router.back()} />
+      <TopBar title={t('nest.memories.title')} onBack={() => router.back()} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <WindowScene
           kind={nest.pet === 'dog' ? 'dog' : 'memory'}
           height={Math.round(Math.min(width * 0.53, height * 0.26))}
           onPressPet={() => feedback.petAnimal()}
-          accessibilityLabel={'摸摸' + nest.petName}
+          accessibilityLabel={t('nest.memories.petA11y', { petName: nest.petName })}
         >
           {opened ? (
             <View
@@ -114,14 +116,17 @@ export default function NestMemories() {
         </WindowScene>
         <View style={[styles.body, { paddingHorizontal: width < 360 ? inset.compactPage : inset.page }]}>
           <AppText variant="title1">
-            和{nest.petName}的第 {companionDaysOf(nest.createdAt, clock.now())} 天
+            {t('nest.memories.companionHeading', {
+              petName: nest.petName,
+              days: companionDaysOf(nest.createdAt, clock.now()),
+            })}
           </AppText>
           <View style={styles.line}>
             <AppText variant="title3" style={{ flex: 1 }}>
               {stage.name}
             </AppText>
             <AppText variant="callout" tone="secondary">
-              {'共同脚印 ' + nest.footprints + ' 枚'}
+              {t('common.footprintsUnit', { count: nest.footprints })}
             </AppText>
           </View>
           {next ? (
@@ -172,10 +177,12 @@ export default function NestMemories() {
           >
             <View style={styles.hintLine}>
               <AppText variant="callout" tone="secondary" align="center" style={styles.shrink}>
-                {next ? '再留 ' + stage.remainingToNext + ' 枚脚印，就到「' + next.name + '」' : '脚印是怎样留下的？'}
+                {next
+                  ? t('nest.memories.remainingToNext', { count: stage.remainingToNext, next: next.name })
+                  : t('nest.memories.howFootprintsWork')}
               </AppText>
               <AppText color={colors.emphasis} variant="callout">
-                {info ? '收起' : 'ⓘ'}
+                {info ? t('common.collapse') : 'ⓘ'}
               </AppText>
             </View>
             {info ? (
@@ -197,7 +204,7 @@ export default function NestMemories() {
             >
               <SpotIllustration spot="letter" size={44} />
               <AppText style={styles.shrink} tone="link">
-                揭开「{stage.name}」的纪念物
+                {t('nest.memories.revealKeepsake', { stage: stage.name })}
               </AppText>
             </Pressable>
           ) : null}
@@ -206,8 +213,12 @@ export default function NestMemories() {
               {r.date !== rows[i - 1]?.date ? (
                 <View style={[styles.line, styles.date]}>
                   <AppText variant="title2">
-                    {r.date.slice(0, 4) !== clock.today().slice(0, 4) ? r.date.slice(0, 4) + '年' : ''}
-                    {formatMonthDay(r.date)}
+                    {r.date.slice(0, 4) !== clock.today().slice(0, 4)
+                      ? t('nest.memories.yearMonthDay', {
+                          year: r.date.slice(0, 4),
+                          monthDay: formatMonthDay(r.date),
+                        })
+                      : formatMonthDay(r.date)}
                   </AppText>
                   <View style={[styles.rule, { backgroundColor: colors.hairline }]} />
                 </View>

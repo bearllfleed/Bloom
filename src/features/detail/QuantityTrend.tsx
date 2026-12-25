@@ -20,6 +20,7 @@ import {
 import { formatValue } from '@/domain/quantity';
 import type { Measurement, ProjectEntity } from '@/domain/types';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { getQuantityTrend } from '@/services/queries';
 import { usePrefs } from '@/stores/prefsStore';
@@ -35,6 +36,7 @@ import { openDayRecords } from './DayRecordsSheet';
 const CHART_HEIGHT = 96;
 
 export function QuantityTrend({ project, measure }: { project: ProjectEntity; measure: Measurement }) {
+  const { t } = useT('project');
   const weekStart = usePrefs((state) => state.weekStart);
   const today = clock.today();
   const [mode, setMode] = useState<'week' | 'month'>('week');
@@ -64,8 +66,8 @@ export function QuantityTrend({ project, measure }: { project: ProjectEntity; me
           <SegmentedControl
             value={mode}
             options={[
-              { value: 'week', label: '周' },
-              { value: 'month', label: '月' },
+              { value: 'week', label: t('trend.week') },
+              { value: 'month', label: t('trend.month') },
             ]}
             onChange={(next) => {
               setMode(next);
@@ -76,7 +78,7 @@ export function QuantityTrend({ project, measure }: { project: ProjectEntity; me
         <View style={styles.periodNav}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="上一期"
+            accessibilityLabel={t('trend.prevPeriod')}
             hitSlop={10}
             onPress={() => setOffset(offset - 1)}
             style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}
@@ -88,7 +90,7 @@ export function QuantityTrend({ project, measure }: { project: ProjectEntity; me
           </AppText>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="下一期"
+            accessibilityLabel={t('trend.nextPeriod')}
             disabled={offset === 0}
             hitSlop={10}
             onPress={() => setOffset(offset + 1)}
@@ -102,12 +104,12 @@ export function QuantityTrend({ project, measure }: { project: ProjectEntity; me
       {/* 统计摘要 + 目标标尺 */}
       <View style={styles.summaryRow}>
         <AppText variant="callout" color={colors.text} style={styles.summaryText}>
-          累计 {formatValue(total, measure)} {project.unit}
-          {goalSample !== null ? ` · 达标 ${completed} 天` : ''}
+          {t('trend.total', { value: formatValue(total, measure), unit: project.unit })}
+          {goalSample !== null ? t('trend.metDays', { count: completed }) : ''}
         </AppText>
         {goalSample !== null ? (
           <AppText variant="micro" tone="muted" style={styles.tabular}>
-            目标 {formatValue(goalSample, measure)}
+            {t('trend.goal', { value: formatValue(goalSample, measure) })}
           </AppText>
         ) : null}
       </View>
@@ -193,20 +195,20 @@ export function QuantityTrend({ project, measure }: { project: ProjectEntity; me
           ) : (
             <View style={styles.monthTicks}>
               <AppText variant="micro" tone="muted">
-                1日
+                {t('trend.dayTick', { day: 1 })}
               </AppText>
               <AppText variant="micro" tone="muted">
-                15日
+                {t('trend.dayTick', { day: 15 })}
               </AppText>
               <AppText variant="micro" tone="muted">
-                {points.length}日
+                {t('trend.dayTick', { day: points.length })}
               </AppText>
             </View>
           )}
         </View>
       ) : (
         <AppText variant="callout" tone="secondary" style={styles.emptyText}>
-          这段时间没有计划日
+          {t('trend.empty')}
         </AppText>
       )}
     </View>

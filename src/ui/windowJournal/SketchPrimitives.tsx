@@ -22,6 +22,7 @@ import { LiquidGlassTabs } from '@/ui/components/LiquidGlassTabs';
 
 import { Icon, type UiIconName } from '@/ui/icons/Icon';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
+import { translate } from '@/i18n/core';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
 /** 确定性伪随机扰动（-1 ~ +1），笔触自然微异且不随重渲染抖动 */
@@ -721,7 +722,7 @@ export function SketchStepper({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={delta < 0 ? '减少' : '增加'}
+        accessibilityLabel={translate(delta < 0 ? 'a11y.decrease' : 'a11y.increase', { ns: 'common' })}
         hitSlop={4}
         onPress={() => step(delta)}
         onLongPress={() => startRepeat(delta)}

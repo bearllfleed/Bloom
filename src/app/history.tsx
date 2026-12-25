@@ -17,6 +17,7 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { RecordDay, RecordFilters } from '@/features/history/RecordList';
 import { readMoodPath } from '@/features/mood/links';
 import { MoodFaceIcon } from '@/features/mood/MoodFace';
+import { useT } from '@/i18n';
 import { moodService } from '@/services/moodService';
 import { getHistoryMonth, getHistoryMonths, listProjects, type HistoryDay } from '@/services/queries';
 import { AppText } from '@/ui/components/AppText';
@@ -108,6 +109,7 @@ export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('project');
   const params = useLocalSearchParams<{ projectId?: string }>();
   const [filter, setFilter] = useState<string | null>(params.projectId ?? null);
   const [query, setQuery] = useState('');
@@ -168,7 +170,7 @@ export default function HistoryScreen() {
         onBack={() => router.back()}
         query={query}
         onChangeQuery={setQuery}
-        placeholder="搜索项目或打卡备注"
+        placeholder={t('history.searchPlaceholder')}
       />
       <RecordFilters projects={projects} filter={filter} onChange={changeFilter} padding={inset.page} />
       <ContentTransition value={searching ? `${filter ?? 'all'}:q` : filter} style={styles.root}>
@@ -206,9 +208,9 @@ export default function HistoryScreen() {
           ListEmptyComponent={
             searching ? (
               <EmptyState
-                actionLabel="清除搜索"
+                actionLabel={t('history.clearSearch')}
                 onAction={() => setQuery('')}
-                message="没找到相关记录"
+                message={t('history.searchEmpty')}
                 mood="puzzled"
               />
             ) : filter === null ? (
@@ -219,7 +221,7 @@ export default function HistoryScreen() {
               />
             ) : (
               <EmptyState
-                actionLabel="清除筛选"
+                actionLabel={t('history.clearFilter')}
                 onAction={() => changeFilter(null)}
                 message={historyCopy.emptyFiltered}
                 mood="puzzled"

@@ -7,8 +7,14 @@ private func readStore() -> WidgetStore {
   (try? WidgetStore.access { $0 }) ?? WidgetStore()
 }
 
+private func loc(_ key: String, _ fallback: String) -> String {
+  NSLocalizedString(key, tableName: "Localizable", bundle: .main, value: fallback, comment: "")
+}
+
 struct Habit: AppEntity {
-  static var typeDisplayRepresentation: TypeDisplayRepresentation = "项目"
+  static var typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(
+    name: LocalizedStringResource("widget.entity.habit", defaultValue: "Habit")
+  )
   static var defaultQuery = HabitQuery()
   var id: String
   var name: String
@@ -20,23 +26,32 @@ struct HabitQuery: EntityQuery {
     readStore().day(WidgetStore.now)?.items.map { Habit(id: $0.id, name: $0.name) } ?? []
   }
   func entities(for identifiers: [String]) async throws -> [Habit] {
+    let store = readStore()
     let choices = try await suggestedEntities()
-    return identifiers.map { id in choices.first { $0.id == id } ?? Habit(id: id, name: "请重新选择") }
+    let fallbackName = store.resolvedStrings.reselectShort
+    return identifiers.map { id in choices.first { $0.id == id } ?? Habit(id: id, name: fallbackName) }
   }
 }
 
 struct ProjectChoice: WidgetConfigurationIntent {
-  static var title: LocalizedStringResource = "选择项目"
-  @Parameter(title: "项目") var project: Habit?
+  static var title: LocalizedStringResource = LocalizedStringResource(
+    "widget.intent.choose_title", defaultValue: "Choose Habit")
+  @Parameter(title: LocalizedStringResource("widget.intent.param.habit", defaultValue: "Habit"))
+  var project: Habit?
 }
 
 struct CheckIn: AppIntent {
-  static var title: LocalizedStringResource = "在日芽打卡"
+  static var title: LocalizedStringResource = LocalizedStringResource(
+    "widget.intent.checkin_title", defaultValue: "Check in with Sunsprig")
   static var isDiscoverable = false
-  @Parameter(title: "项目") var project: String
-  @Parameter(title: "日期") var date: String
-  @Parameter(title: "数值") var value: Int
-  @Parameter(title: "数据版本") var dataset: String
+  @Parameter(title: LocalizedStringResource("widget.intent.param.habit", defaultValue: "Habit"))
+  var project: String
+  @Parameter(title: LocalizedStringResource("widget.intent.param.date", defaultValue: "Date"))
+  var date: String
+  @Parameter(title: LocalizedStringResource("widget.intent.param.value", defaultValue: "Value"))
+  var value: Int
+  @Parameter(title: LocalizedStringResource("widget.intent.param.dataset", defaultValue: "Dataset"))
+  var dataset: String
 
   init() {}
   init(_ item: BloomItem, _ day: BloomDay, _ dataset: String) {
@@ -55,11 +70,32 @@ struct CheckIn: AppIntent {
 }
 
 enum LayoutKind: String, CaseIterable {
-  case window = "今日窗景"
-  case single = "单个项目"
-  case tasks = "今日待办"
-  case garden = "本月花园"
-  case trail = "习惯足迹"
+  case window
+  case single
+  case tasks
+  case garden
+  case trail
+
+  var displayName: LocalizedStringResource {
+    switch self {
+    case .window: LocalizedStringResource("widget.kind.window", defaultValue: "Today's Window")
+    case .single: LocalizedStringResource("widget.kind.single", defaultValue: "Single Habit")
+    case .tasks: LocalizedStringResource("widget.kind.tasks", defaultValue: "Today's Tasks")
+    case .garden: LocalizedStringResource("widget.kind.garden", defaultValue: "Monthly Garden")
+    case .trail: LocalizedStringResource("widget.kind.trail", defaultValue: "Habit Trail")
+    }
+  }
+
+  var descriptionText: LocalizedStringResource {
+    switch self {
+    case .window: LocalizedStringResource("widget.desc.window", defaultValue: "Sunsprig · Today's Window")
+    case .single: LocalizedStringResource("widget.desc.single", defaultValue: "Sunsprig · Single Habit")
+    case .tasks: LocalizedStringResource("widget.desc.tasks", defaultValue: "Sunsprig · Today's Tasks")
+    case .garden: LocalizedStringResource("widget.desc.garden", defaultValue: "Sunsprig · Monthly Garden")
+    case .trail: LocalizedStringResource("widget.desc.trail", defaultValue: "Sunsprig · Habit Trail")
+    }
+  }
+
   var families: [WidgetFamily] {
     switch self {
     case .window: [.systemSmall, .accessoryInline, .accessoryCircular]
@@ -73,6 +109,7 @@ enum LayoutKind: String, CaseIterable {
 struct Entry: TimelineEntry {
   let date: Date
   let day: BloomDay?
+  let strings: WidgetStrings
   let dataset: String
   let selected: String?
   var item: BloomItem? {
@@ -82,39 +119,52 @@ struct Entry: TimelineEntry {
 }
 
 private func placeholderEntry() -> Entry {
+  let mlUnit = loc("widget.placeholder.unit_ml", "ml")
+  let countUnit = loc("widget.placeholder.unit_count", "times")
   let items = [
-    ("喝水", "water", 1250, 2000, 250), ("阅读", "book", 15 * 60, 30 * 60, 0),
-    ("晨间拉伸", "mat", 0, 1, 1),
-    ("早起", "sun", 1, 1, 1), ("水果", "apple", 1, 1, 1),
+    (loc("widget.placeholder.water", "Drink Water"), "water", 1250, 2000, 250),
+    (loc("widget.placeholder.read", "Read"), "book", 15 * 60, 30 * 60, 0),
+    (loc("widget.placeholder.stretch", "Morning Stretch"), "mat", 0, 1, 1),
+    (loc("widget.placeholder.wake", "Wake Early"), "sun", 1, 1, 1),
+    (loc("widget.placeholder.fruit", "Eat Fruit"), "apple", 1, 1, 1),
   ].map { name, art, count, goal, step in
     BloomItem(
-      id: art, name: name, art: art, unit: step == 250 ? "毫升" : step == 0 ? "" : "次",
+      id: art, name: name, art: art, unit: step == 250 ? mlUnit : step == 0 ? "" : countUnit,
       action: step == 0 ? "focus" : "quick", label: "", step: step, scale: 1, goal: goal,
       cap: goal, periodBase: 0,
       required: true, visible: true, cumulative: false, count: count,
       history: (0..<80).map { $0 % 7 == 0 || $0 % 3 == 1 ? 0 : 1 })
   }
   let day = BloomDay(
-    date: "2026-12-23", title: "12月23日", weekday: "周三", empty: "", start: 0, end: 0,
+    date: "2026-12-23",
+    title: loc("widget.placeholder.title", "Dec 23"),
+    weekday: loc("widget.placeholder.weekday", "Wed"),
+    empty: "",
+    monthTitle: loc("widget.placeholder.month_title", "Dec 2026"),
+    weekdays: loc("widget.weekdays_mon", "M,T,W,T,F,S,S").split(separator: ",").map(String.init),
+    start: 0, end: 0,
     leading: 1, index: 79, weekStart: 1,
     month: (1...31).map { $0 > 23 ? -1 : $0 % 3 == 0 ? 1 : 2 }, items: items)
-  return Entry(date: Date(), day: day, dataset: "", selected: nil)
+  return Entry(date: Date(), day: day, strings: .fallback, dataset: "", selected: nil)
 }
 
 private func snapshotEntry(selected: String?, isPreview: Bool) -> Entry {
   let store = readStore()
   let day = store.day(WidgetStore.now)
   if isPreview && day?.active.isEmpty != false { return placeholderEntry() }
-  return Entry(date: Date(), day: day, dataset: store.dataset, selected: selected)
+  return Entry(
+    date: Date(), day: day, strings: store.resolvedStrings, dataset: store.dataset,
+    selected: selected)
 }
 
 private func makeTimeline(selected: String?) -> Timeline<Entry> {
   let store = readStore()
+  let strings = store.resolvedStrings
   let now = WidgetStore.now
   let times = [now] + store.days.map(\.end).filter { $0 > now }
   let entries = times.map { ms in
     Entry(
-      date: Date(timeIntervalSince1970: Double(ms) / 1000), day: store.day(ms),
+      date: Date(timeIntervalSince1970: Double(ms) / 1000), day: store.day(ms), strings: strings,
       dataset: store.dataset, selected: selected)
   }
   return Timeline(entries: entries, policy: .never)
@@ -148,7 +198,7 @@ private func art(_ name: String, pixels: Int = 180) -> Image {
         src, 0,
         [
           kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceThumbnailMaxPixelSize: pixels,
+          kCGImageSourceCreateThumbnailMaxPixelSize: pixels,
         ] as CFDictionary)
     {
       return Image(decorative: cg, scale: 3)
@@ -163,6 +213,7 @@ struct Journal: View {
   @Environment(\.colorScheme) var scheme
   @Environment(\.widgetFamily) var family
   @Environment(\.widgetRenderingMode) var mode
+  var strings: WidgetStrings { entry.strings }
   var dark: Bool { scheme == .dark }
   var ink: Color {
     mode != .fullColor
@@ -190,16 +241,18 @@ struct Journal: View {
   }
 
   @ViewBuilder func action(_ item: BloomItem, _ day: BloomDay, wide: Bool = false) -> some View {
+    let label = item.button(strings: strings)
     let text = Text(
       item.visible
-        ? item.button + (wide && item.step > 1 && !item.full ? " " + item.unit : "") : "休息"
+        ? label + (wide && item.step > 1 && !item.full && !item.unit.isEmpty ? " " + item.unit : "")
+        : strings.rest
     )
     .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.65)
-    .padding(.horizontal, 8).frame(minWidth: 52, maxWidth: wide ? .infinity : nil, minHeight: 32)
+    .padding(.horizontal, 8).frame(minWidth: 56, maxWidth: wide ? .infinity : nil, minHeight: 32)
     .foregroundStyle(moss).background(moss.opacity(0.13), in: Capsule()).frame(minHeight: 44)
     if item.action == "quick" && !item.full {
       Button(intent: CheckIn(item, day, entry.dataset)) { text }.buttonStyle(.plain)
-        .accessibilityLabel(item.name + " " + item.button)
+        .accessibilityLabel(item.name + " " + label)
     } else {
       Link(
         destination: url(
@@ -227,7 +280,7 @@ struct Journal: View {
           art(item.art).resizable().scaledToFit().frame(width: 31, height: 31)
           VStack(alignment: .leading, spacing: 2) {
             Text(item.name).font(.system(size: 14, weight: .semibold))
-            Text(item.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(item.detail(strings: strings)).font(.system(size: 11)).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -237,7 +290,10 @@ struct Journal: View {
 
   @ViewBuilder func contents(_ day: BloomDay) -> some View {
     if family == .accessoryInline {
-      Text("日芽 · \(day.completed)/\(day.planned) 项")
+      Text(
+        strings.format(
+          strings.inlineSummary,
+          ["completed": "\(day.completed)", "planned": "\(day.planned)"]))
     } else if family == .accessoryCircular {
       ring(day).padding(4)
     } else if family == .accessoryRectangular {
@@ -245,7 +301,7 @@ struct Journal: View {
         HStack(spacing: 3) {
           VStack(alignment: .leading) {
             Text(item.name).font(.headline)
-            Text(item.detail).font(.caption2)
+            Text(item.detail(strings: strings)).font(.caption2)
           }.privacySensitive()
           action(item, day)
         }
@@ -266,8 +322,14 @@ struct Journal: View {
             HStack {
               VStack(alignment: .leading, spacing: 4) {
                 Text(day.title).font(.system(size: 17, weight: .bold, design: .serif))
-                Text(day.active.isEmpty ? day.empty : day.weekday + " · 完成 \(day.completed) 项")
-                  .font(.caption2)
+                Text(
+                  day.active.isEmpty
+                    ? day.empty
+                    : strings.format(
+                      strings.completedSub,
+                      ["weekday": day.weekday, "completed": "\(day.completed)"])
+                )
+                .font(.caption2)
               }
               Spacer(minLength: 3)
               ring(day).frame(width: 41)
@@ -277,10 +339,11 @@ struct Journal: View {
       case .tasks:
         HStack(spacing: 9) {
           VStack(alignment: .leading, spacing: 2) {
-            Text("今天的事").font(.system(size: 18, weight: .bold, design: .serif))
+            Text(strings.todayHeader).font(.system(size: 18, weight: .bold, design: .serif))
             HStack(alignment: .firstTextBaseline, spacing: 3) {
               Text("\(day.completed)").font(.title.bold()).foregroundStyle(moss)
-              Text("/ \(day.planned) 项").font(.subheadline)
+              Text(strings.format(strings.plannedSuffix, ["planned": "\(day.planned)"]))
+                .font(.subheadline)
             }
             art(dark ? "pet-cat-sleep" : "pet-cat-paw", pixels: 320).resizable().scaledToFill()
               .frame(maxHeight: .infinity).clipped()
@@ -309,7 +372,7 @@ struct Journal: View {
               }
             }
             if kind == .single {
-              Text(item.detail).font(.system(size: 16, weight: .semibold))
+              Text(item.detail(strings: strings)).font(.system(size: 16, weight: .semibold))
               ProgressView(value: item.progress).tint(moss)
               Spacer(minLength: 0)
               action(item, day, wide: true)
@@ -318,7 +381,7 @@ struct Journal: View {
             }
           }.padding(.horizontal, 16).padding(.vertical, 10)
         } else {
-          Text(entry.selected == nil ? day.empty : "长按重新选择项目")
+          Text(entry.selected == nil ? day.empty : strings.reselectProject)
         }
       case .garden: garden(day)
       }
@@ -343,26 +406,28 @@ struct Journal: View {
         }
       }.aspectRatio(12.0 / 7, contentMode: .fit)
       VStack(alignment: .leading, spacing: 6) {
-        Text("近 12 周").font(.caption).foregroundStyle(.secondary)
-        Text("累计  \(history.filter{$0==1}.count) 天")
-        Text("连续  \(run) 天")
+        Text(strings.recent12Weeks).font(.caption).foregroundStyle(.secondary)
+        Text(strings.format(strings.totalDays, ["count": "\(history.filter { $0 == 1 }.count)"]))
+        Text(strings.format(strings.streakDays, ["count": "\(run)"]))
       }.font(.subheadline.bold()).frame(maxWidth: .infinity)
     }
   }
 
   func garden(_ day: BloomDay) -> some View {
     let rows = (day.month.count + day.leading + 6) / 7
-    let week = Array(day.weekStart == 1 ? "一二三四五六日" : "日一二三四五六")
+    let week = day.resolvedWeekdays
     return VStack(spacing: 4) {
       HStack {
-        Text(String(day.title.prefix { $0 != "月" }) + "月 · " + String(day.date.prefix(4))).font(
-          .title3.bold())
+        Text(day.resolvedMonthTitle).font(.title3.bold())
         Spacer()
-        Text("全勤 \(day.month.filter{$0==2}.count) 天").font(.subheadline.bold()).foregroundStyle(
-          moss)
+        Text(strings.format(strings.perfectDays, ["count": "\(day.month.filter { $0 == 2 }.count)"]))
+          .font(.subheadline.bold()).foregroundStyle(moss)
       }
-      HStack { ForEach(week, id: \.self) { c in Text(String(c)).frame(maxWidth: .infinity) } }.font(
-        .caption)
+      HStack {
+        ForEach(Array(week.enumerated()), id: \.offset) { _, c in
+          Text(c).frame(maxWidth: .infinity)
+        }
+      }.font(.caption)
       ForEach(0..<rows, id: \.self) { r in
         HStack {
           ForEach(0..<7, id: \.self) { c in
@@ -396,7 +461,7 @@ struct Journal: View {
 
   var body: some View {
     Group {
-      if let day = entry.day { contents(day) } else { Text("打开日芽刷新").font(.caption) }
+      if let day = entry.day { contents(day) } else { Text(strings.openToRefresh).font(.caption) }
     }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.65).foregroundStyle(ink)
       .containerBackground(for: .widget) { paper }
       .widgetURL(url(kind == .single || kind == .trail ? entry.item : nil))
@@ -411,8 +476,8 @@ struct BloomStaticWidget: Widget {
     StaticConfiguration(kind: "Bloom.\(layout)", provider: StaticProvider()) { entry in
       Journal(kind: layout, entry: entry)
     }
-    .configurationDisplayName(layout.rawValue)
-    .description("日芽 · " + layout.rawValue)
+    .configurationDisplayName(layout.displayName)
+    .description(layout.descriptionText)
     .supportedFamilies(layout.families)
     .contentMarginsDisabled()
   }
@@ -428,8 +493,8 @@ struct BloomConfigurableWidget: Widget {
     ) { entry in
       Journal(kind: layout, entry: entry)
     }
-    .configurationDisplayName(layout.rawValue)
-    .description("日芽 · " + layout.rawValue)
+    .configurationDisplayName(layout.displayName)
+    .description(layout.descriptionText)
     .supportedFamilies(layout.families)
     .contentMarginsDisabled()
   }

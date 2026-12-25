@@ -16,6 +16,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ProjectEntity } from '@/domain/types';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { AppText } from '@/ui/components/AppText';
 import { ProjectBadge } from '@/ui/components/ProjectBadge';
@@ -42,6 +43,7 @@ function SortRow({
   onCommit: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
   const id = project.id;
   const top = useSharedValue((positions.value[id] ?? 0) * STEP);
   const startTop = useSharedValue(0);
@@ -101,7 +103,7 @@ function SortRow({
         {project.name}
       </AppText>
       <GestureDetector gesture={pan}>
-        <View style={styles.handle} accessibilityLabel={`拖动调整 ${project.name} 的位置`}>
+        <View style={styles.handle} accessibilityLabel={t('list.dragHandleA11y', { name: project.name })}>
           <Icon name="drag-handle" size={24} color={colors.textMuted} />
         </View>
       </GestureDetector>

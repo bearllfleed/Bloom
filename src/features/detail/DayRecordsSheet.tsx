@@ -19,6 +19,7 @@ import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { deleteRecordWithUndo, recordTimeLabel } from '@/features/history/recordActions';
 import { openAmount } from '@/features/today/AmountSheet';
 import { checkInWithFeedback } from '@/features/today/checkInFlow';
+import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { healthWaterService } from '@/services/healthWaterService';
 import { getDayRecords } from '@/services/queries';
@@ -40,20 +41,34 @@ export interface FormattedValue {
 
 export function formatDurationDisplay(seconds: number): FormattedValue {
   const safe = Math.max(0, Math.round(seconds));
-  if (safe === 0) return { num: '0', unit: '秒', full: '0 秒' };
-  if (safe < 60) return { num: String(safe), unit: '秒', full: `${safe} 秒` };
+  if (safe === 0) {
+    const unit = translate('durationFormat.sec', { ns: 'project', count: 0 });
+    return { num: '0', unit, full: `0 ${unit}` };
+  }
+  if (safe < 60) {
+    const unit = translate('durationFormat.sec', { ns: 'project', count: safe });
+    return { num: String(safe), unit, full: `${safe} ${unit}` };
+  }
   if (safe < 3600 && safe % 60 === 0) {
     const mins = safe / 60;
-    return { num: String(mins), unit: '分钟', full: `${mins} 分钟` };
+    const unit = translate('durationFormat.min', { ns: 'project', count: mins });
+    return { num: String(mins), unit, full: `${mins} ${unit}` };
   }
   if (safe % 3600 === 0) {
     const hrs = safe / 3600;
-    return { num: String(hrs), unit: '小时', full: `${hrs} 小时` };
+    const unit = translate('durationFormat.hr', { ns: 'project', count: hrs });
+    return { num: String(hrs), unit, full: `${hrs} ${unit}` };
   }
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor(safe / 60) % 60;
   const rest = safe % 60;
-  const full = [hours && `${hours} 小时`, minutes && `${minutes} 分`, rest && `${rest} 秒`].filter(Boolean).join(' ');
+  const full = [
+    hours && translate('durationFormat.partHour', { ns: 'project', count: hours }),
+    minutes && translate('durationFormat.partMin', { ns: 'project', count: minutes }),
+    rest && translate('durationFormat.partSec', { ns: 'project', count: rest }),
+  ]
+    .filter(Boolean)
+    .join(' ');
   return { num: full, unit: '', full };
 }
 
@@ -71,10 +86,11 @@ export function formatRecordValue(value: number, measure: Measurement | undefine
 }
 
 export function sourceLabelOf(record: CheckinRecord): { label: string; isFocus: boolean } {
-  if (record.sessionId) return { label: '专注', isFocus: true };
-  if (record.source === 'widget') return { label: '小组件', isFocus: false };
-  if (record.source === 'notification') return { label: '通知', isFocus: false };
-  return { label: '手动', isFocus: false };
+  if (record.sessionId) return { label: translate('source.focus', { ns: 'project' }), isFocus: true };
+  if (record.source === 'widget') return { label: translate('source.widget', { ns: 'project' }), isFocus: false };
+  if (record.source === 'notification')
+    return { label: translate('source.notification', { ns: 'project' }), isFocus: false };
+  return { label: translate('source.manual', { ns: 'project' }), isFocus: false };
 }
 
 export type RecordListEntry =
@@ -153,6 +169,7 @@ export function groupConsecutiveRecords(
 
 function DayRecordsContent({ projectId, date, close }: { projectId: string; date: LocalDate; close: () => void }) {
   const { colors, scheme } = useTheme();
+  const { t } = useT('project');
   const dark = scheme === 'dark';
   const { height: windowHeight } = useWindowDimensions();
   const [mergedGroups, setMergedGroups] = useState<boolean>(false);
@@ -193,7 +210,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
         ? detailCopy.timesOnDay(state.count, project.unit)
         : detailCopy.completed(Math.min(state.count, state.target), state.target);
 
-  const countText = records.length > 0 ? `共 ${records.length} 笔` : null;
+  const countText = records.length > 0 ? t('dayRecords.countSummary', { count: records.length }) : null;
   const showCompletedBadge = Boolean(state.dayCompleted && state.target !== null);
   const showPastBadge = !showCompletedBadge && isPastDate && records.length > 0;
   const progressRatio =
@@ -238,15 +255,19 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
   const hasEditableRecord = Boolean(measure && records.some((record) => !record.sessionId));
   const hintText = hasEditableRecord
     ? hasFocusRecord
-      ? '点击手动记录可改数值 · 左滑可删除'
-      : '点击可改数值 · 左滑可删除'
+      ? t('dayRecords.hintEditableWithFocus')
+      : t('dayRecords.hintEditable')
     : hasFocusRecord
-      ? '专注计时记录请在日志中修改 · 左滑可删除'
-      : '左滑可删除单条记录';
+      ? t('dayRecords.hintFocusOnly')
+      : t('dayRecords.hintSwipeDelete');
 
   const quickAmount = measure?.mode === 'amount' ? (measure.quick ?? records[0]?.valueMinor) : undefined;
   const showDualAmountButtons = Boolean(measure?.mode === 'amount' && quickAmount && quickAmount > 0);
-  const durationBtnLabel = isPastDate ? '补记时长' : state.count > 0 ? '再记时长' : '记时长';
+  const durationBtnLabel = isPastDate
+    ? t('dayRecords.logDurationPast')
+    : state.count > 0
+      ? t('dayRecords.logDurationAgain')
+      : t('dayRecords.logDuration');
 
   const renderSingleRecord = (record: CheckinRecord, seq: number, showDivider: boolean) => {
     const editable = Boolean(measure && !record.sessionId);
@@ -303,10 +324,10 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
           onDelete={() =>
             void overlay
               .confirm({
-                title: '删除这条记录？',
-                message: '会重新计算该日与周期进度。',
-                confirmLabel: '删除',
-                cancelLabel: '取消',
+                title: t('dayRecords.deleteTitle'),
+                message: t('dayRecords.deleteMessage'),
+                confirmLabel: t('actions.delete', { ns: 'common' }),
+                cancelLabel: t('actions.cancel', { ns: 'common' }),
                 destructive: true,
               })
               .then((ok) => {
@@ -319,7 +340,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
               accessibilityRole="button"
               onPress={() => {
                 if (record.sessionId) {
-                  overlay.toast('计时来源请从专注日志管理');
+                  overlay.toast(t('dayRecords.focusManageToast'));
                   return;
                 }
                 close();
@@ -350,7 +371,10 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
         {showDivider ? <View style={[styles.rowDivider, { backgroundColor: colors.hairline }]} /> : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`展开 ${group.timeLabel} 的 ${group.records.length} 笔相同记录`}
+          accessibilityLabel={t('dayRecords.expandGroupA11y', {
+            time: group.timeLabel,
+            count: group.records.length,
+          })}
           onPress={() =>
             setExpandedGroupKeys((prev) => ({
               ...prev,
@@ -371,7 +395,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
           </View>
           <View style={styles.recordRight}>
             <AppText variant="caption" tone="secondary" style={styles.tabular}>
-              {`共 ${totalInfo.num}`}
+              {t('dayRecords.groupTotal', { total: totalInfo.num })}
             </AppText>
             <View style={styles.chevronDown}>
               <SketchChevron size={14} color={colors.textMuted} />
@@ -408,13 +432,13 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
         {showCompletedBadge ? (
           <View style={[styles.statusBadge, { backgroundColor: completedBadgeBg }]}>
             <AppText variant="micro" color={completedBadgeText} style={styles.statusText}>
-              已达标
+              {t('detail.goalMet')}
             </AppText>
           </View>
         ) : showPastBadge ? (
           <View style={[styles.statusBadge, { backgroundColor: mutedChipBg }]}>
             <AppText variant="micro" tone="secondary" style={styles.statusText}>
-              补录日期
+              {t('dayRecords.pastDateBadge')}
             </AppText>
           </View>
         ) : null}
@@ -434,14 +458,19 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
       {water && measure ? (
         <View style={[styles.waterCard, { backgroundColor: colors.journalBg, borderColor: colors.hairline }]}>
           <AppText variant="caption" tone="secondary" style={styles.flex}>
-            {`健康 ${formatAmountWithCommas(water.health, measure)} · 手动 ${formatAmountWithCommas(water.manual, measure)} ${project.unit} · 当前使用${water.source === 'health' ? '健康' : '手动'}`}
+            {t('dayRecords.waterSummary', {
+              health: formatAmountWithCommas(water.health, measure),
+              manual: formatAmountWithCommas(water.manual, measure),
+              unit: project.unit,
+              active: water.source === 'health' ? t('dayRecords.waterSourceHealth') : t('dayRecords.waterSourceManual'),
+            })}
           </AppText>
           <SketchChip
             size="md"
-            label={water.source === 'health' ? '改用手动' : '改用健康'}
+            label={water.source === 'health' ? t('dayRecords.switchToManual') : t('dayRecords.switchToHealth')}
             onPress={() => {
               if (!healthWaterService.choose(project, date, water.source === 'health' ? 'manual' : 'health'))
-                overlay.toast('未能更改来源');
+                overlay.toast(t('dayRecords.waterSwitchFailed'));
             }}
           />
         </View>
@@ -479,14 +508,14 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
             <View style={[styles.footerBar, { borderTopColor: colors.hairline }]}>
               <AppText variant="caption" tone="secondary" style={styles.tabular}>
                 {allCollapsibleMerged
-                  ? `已合并 ${hiddenRowCount} 笔相同记录`
+                  ? t('dayRecords.mergedCount', { count: hiddenRowCount })
                   : showScrollFade
-                    ? `共 ${records.length} 笔 · 可继续滑动`
-                    : `检测到连续相同记录`}
+                    ? t('dayRecords.scrollMore', { count: records.length })
+                    : t('dayRecords.consecutiveDetected')}
               </AppText>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={allCollapsibleMerged ? '展开全部记录' : '合并显示相同记录'}
+                accessibilityLabel={allCollapsibleMerged ? t('dayRecords.expandAllA11y') : t('dayRecords.mergeAllA11y')}
                 hitSlop={8}
                 onPress={() => {
                   if (allCollapsibleMerged) {
@@ -500,7 +529,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
                 style={styles.footerToggle}
               >
                 <AppText variant="caption" color={colors.primary} style={styles.footerToggleText}>
-                  {allCollapsibleMerged ? '展开全部 ›' : '合并显示 ›'}
+                  {allCollapsibleMerged ? t('dayRecords.expandAll') : t('dayRecords.mergeAll')}
                 </AppText>
               </Pressable>
             </View>
@@ -529,7 +558,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
           />
           <CandyButton
             variant="secondary"
-            label="其他数值"
+            label={t('dayRecords.otherAmount')}
             onPress={() => {
               close();
               openAmount({ project, date, measure, total: state.count, recentValue: records[0]?.valueMinor });
@@ -542,7 +571,7 @@ function DayRecordsContent({ projectId, date, close }: { projectId: string; date
             measure?.mode === 'duration'
               ? durationBtnLabel
               : measure
-                ? '记一笔'
+                ? t('detail.logOnce')
                 : state.count > 0
                   ? detailCopy.checkAgain
                   : detailCopy.checkIn

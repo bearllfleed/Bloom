@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Nest, NestRow, Participant, Reaction } from '@/domain/dazi/nest';
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
+import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { nestClient } from '@/services/dazi/nestClient';
@@ -57,6 +58,7 @@ import {
   NEST_REFRESH_INTERVAL_MS,
   companionDaysOf,
   formatParticipantProgress,
+  isDefaultCountUnit,
   kindIconMeta,
   memberAliasOf,
   nestCopy,
@@ -114,12 +116,12 @@ export function formatTrackStatus(
 ): { text: string; pct: number; paused: boolean } {
   const pct = Math.max(0, Math.min(100, Math.round(participant.progress?.percent ?? 0)));
   const paused = participant.syncState === 'paused';
-  if (paused) return { text: '暂未更新', pct: 0, paused: true };
+  if (paused) return { text: translate('nest.progress.paused', { ns: 'dazi' }), pct: 0, paused: true };
   if (participant.visibility === 'detail' && participant.progress?.detail) {
     return { text: formatParticipantProgress(participant, row), pct, paused: false };
   }
-  if (pct >= 100) return { text: '已达标', pct: 100, paused: false };
-  if (pct === 0) return { text: '未打卡', pct: 0, paused: false };
+  if (pct >= 100) return { text: translate('nest.progress.reached', { ns: 'dazi' }), pct: 100, paused: false };
+  if (pct === 0) return { text: translate('nest.progress.notCheckedIn', { ns: 'dazi' }), pct: 0, paused: false };
   return { text: `${pct}%`, pct, paused: false };
 }
 
@@ -142,6 +144,7 @@ export function NestHome({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, scheme } = useTheme();
+  const { t } = useT('dazi');
   const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
   const { width, height: screenHeight, fontScale } = useWindowDimensions();
@@ -367,7 +370,7 @@ export function NestHome({
       }
       if (current.accountMode) {
         openAccountAuthSheet({
-          title: '登录后创建小窝',
+          title: t('nest.home.authToCreate'),
           onAuthenticated: () => {
             router.push(
               pendingShareProjectId
@@ -384,7 +387,7 @@ export function NestHome({
         ? { pathname: '/dazi/create', params: { projectId: pendingShareProjectId } }
         : '/dazi/create',
     );
-  }, [pendingShareProjectId, router]);
+  }, [pendingShareProjectId, router, t]);
 
   const openJoinRoute = useCallback(() => {
     const current = nestClient.getState();
@@ -395,7 +398,7 @@ export function NestHome({
       }
       if (current.accountMode) {
         openAccountAuthSheet({
-          title: '登录后加入小窝',
+          title: t('nest.home.authToJoin'),
           onAuthenticated: () => {
             openNestJoinSheet({
               state: nestClient.getState(),
@@ -418,7 +421,7 @@ export function NestHome({
         setWelcomeKey((k) => k + 1);
       },
     });
-  }, [router]);
+  }, [router, t]);
 
   useEffect(() => {
     if (!action) return;
@@ -449,11 +452,11 @@ export function NestHome({
     try {
       await nestClient.refresh();
     } catch (err) {
-      overlay.toast(err instanceof Error ? err.message : '刷新失败，请稍后重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.home.refreshFailed'));
     } finally {
       setRefreshing(false);
     }
-  }, [refreshing, state.connected]);
+  }, [refreshing, state.connected, t]);
 
   const openProjectTarget = useCallback(
     (nestId: string, rowId: string) => {
@@ -475,7 +478,7 @@ export function NestHome({
     async (nestId: string, rowId: string) => {
       const hasPending = Boolean(nestClient.pendingJoinFor?.(nestId, rowId));
       if (joiningRowId || (state.offline && !hasPending)) {
-        if (state.offline && !hasPending) overlay.toast('当前离线，联网后再加入项目');
+        if (state.offline && !hasPending) overlay.toast(t('nest.home.offlineJoinRow'));
         return;
       }
       if (!nestClient.joinRow) {
@@ -486,15 +489,15 @@ export function NestHome({
       try {
         await nestClient.joinRow(nestId, rowId);
         feedback.mutateSuccess();
-        overlay.toast('已加入，可在今日打卡');
+        overlay.toast(t('nest.home.joinedRowToast'));
       } catch (err) {
         feedback.error(`nest-join:${rowId}`);
-        overlay.toast(err instanceof Error ? err.message : '加入失败，请稍后重试');
+        overlay.toast(err instanceof Error ? err.message : t('nest.home.joinRowFailed'));
       } finally {
         setJoiningRowId(null);
       }
     },
-    [joiningRowId, state.offline],
+    [joiningRowId, state.offline, t],
   );
 
   function celebrate(reaction: Reaction, key?: string) {
@@ -505,10 +508,15 @@ export function NestHome({
     }
   }
 
-  const handlePetPress = useCallback((petName: string, species: 'cat' | 'dog') => {
-    feedback.petAnimal();
-    overlay.toast(`${petName}${petSpeciesMeta[species].pettedLine}`, { durationMs: 2200 });
-  }, []);
+  const handlePetPress = useCallback(
+    (petName: string, species: 'cat' | 'dog') => {
+      feedback.petAnimal();
+      overlay.toast(t('petStage.stage.bubbleAction', { petName, line: petSpeciesMeta[species].pettedLine }), {
+        durationMs: 2200,
+      });
+    },
+    [t],
+  );
 
   const bottomPad = inTabBar
     ? usingNativeTabBar
@@ -531,12 +539,12 @@ export function NestHome({
           </AppText>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="刷新小窝"
+            accessibilityLabel={t('nest.home.refreshNestA11y')}
             hitSlop={8}
             onPress={() => void handleManualRefresh()}
           >
             <AppText variant="caption" tone="link">
-              刷新
+              {t('common.refresh')}
             </AppText>
           </Pressable>
         </View>
@@ -555,12 +563,12 @@ export function NestHome({
           {state.connected ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="重试刷新"
+              accessibilityLabel={t('nest.home.retryRefreshA11y')}
               hitSlop={8}
               onPress={() => void handleManualRefresh()}
             >
               <AppText variant="caption" tone="link">
-                重试
+                {t('common.retry')}
               </AppText>
             </Pressable>
           ) : null}
@@ -591,7 +599,7 @@ export function NestHome({
           <View style={[styles.topHeader, { paddingHorizontal: sidePad }]}>
             {backButton}
             <AppText style={styles.nestTitle} variant="title1" accessibilityRole="header">
-              搭子
+              {nestCopy.title}
             </AppText>
           </View>
         ) : null}
@@ -603,7 +611,7 @@ export function NestHome({
             pet="cat"
             petName={petSpeciesMeta.cat.defaultName}
             subtitle=""
-            stage="到家"
+            stage={t('stages.0')}
             footprints={0}
             action="idle"
             renderPetVisual={renderPetVisual}
@@ -626,19 +634,23 @@ export function NestHome({
             {nestCopy.emptyHeroBody}
           </AppText>
           <View style={styles.emptyActions}>
-            <CandyButton label="邀请朋友" disabled={state.connected && state.offline} onPress={openCreateRoute} />
             <CandyButton
-              label="我有邀请码"
+              label={t('nest.home.inviteFriends')}
+              disabled={state.connected && state.offline}
+              onPress={openCreateRoute}
+            />
+            <CandyButton
+              label={t('nest.home.haveInviteCode')}
               variant="secondary"
               disabled={state.connected && state.offline}
               onPress={openJoinRoute}
             />
             {!state.connected && state.configured && state.accountMode ? (
               <CandyButton
-                label="已有小窝？登录"
+                label={t('nest.home.alreadyHaveNest')}
                 variant="text"
                 size="sm"
-                onPress={() => openAccountAuthSheet({ title: '邮箱登录' })}
+                onPress={() => openAccountAuthSheet({ title: t('account.authSheet.defaultTitle') })}
               />
             ) : null}
           </View>
@@ -724,21 +736,21 @@ export function NestHome({
         : undefined;
     const rule = row.template?.rule;
     const period = !rule
-      ? '目标'
+      ? t('nest.home.periodGoal')
       : rule.kind.startsWith('weekly')
-        ? '每周'
+        ? t('nest.home.periodWeekly')
         : rule.kind.startsWith('monthly')
-          ? '每月'
+          ? t('nest.home.periodMonthly')
           : rule.kind === 'daily'
-            ? '每天'
-            : '每次';
+            ? t('nest.home.periodDaily')
+            : t('nest.home.periodEach');
     const once =
       common &&
       !rule?.kind.startsWith('weekly') &&
       !rule?.kind.startsWith('monthly') &&
       !rule?.measure &&
       common.target === 1 &&
-      (!common.unit || common.unit === '次');
+      isDefaultCountUnit(common.unit);
     const selected = highlight?.nestId === activeNest.id && highlight.rowId === row.id;
     const retry = nestClient.pendingJoinFor?.(activeNest.id, row.id);
     const joining = joiningRowId === row.id;
@@ -759,7 +771,7 @@ export function NestHome({
           </AppText>
           {common ? (
             <AppText variant="caption" tone="secondary">
-              {period} {common.target.toLocaleString('en-US')} {common.unit || '次'}
+              {period} {common.target.toLocaleString('en-US')} {common.unit || t('units.times')}
             </AppText>
           ) : null}
         </View>
@@ -782,7 +794,7 @@ export function NestHome({
             <Pressable
               style={styles.title}
               accessibilityRole="button"
-              accessibilityLabel={`管理${meta.title}`}
+              accessibilityLabel={t('nest.home.manageRowA11y', { title: meta.title })}
               onPress={() => openNestProjects({ mode: 'manage', nestId: activeNest.id, rowId: row.id })}
             >
               {title}
@@ -793,7 +805,7 @@ export function NestHome({
           {meta.canJoin ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`加入 ${meta.title}`}
+              accessibilityLabel={t('nest.home.joinRowA11y', { title: meta.title })}
               disabled={joining || (state.offline && !retry)}
               onPress={() => void handleDirectJoinRow(activeNest.id, row.id)}
               style={[styles.join, { opacity: state.offline && !retry ? 0.45 : 1 }]}
@@ -802,7 +814,7 @@ export function NestHome({
                 <ActivityIndicator color={colors.primary} />
               ) : (
                 <AppText variant="callout" color={colors.primary}>
-                  {retry ? '重试加入' : '＋ 加入'}
+                  {retry ? t('nest.home.retryJoin') : t('nest.home.plusJoin')}
                 </AppText>
               )}
             </Pressable>
@@ -810,28 +822,34 @@ export function NestHome({
         </View>
         {participants.map((p) => {
           const me = p.memberId === activeNest.me;
-          const alias = me ? '我' : memberAliasOf(activeNest, p.memberId);
+          const alias = me ? t('common.me') : memberAliasOf(activeNest, p.memberId);
           const status = formatTrackStatus(p, row);
           const key = row.id + ':' + p.memberId;
+          const doneTodayLabel = t('nest.progress.doneToday');
+          const notStartedLabel = t('nest.progress.notStarted');
           const value =
             common && !once && p.progress?.detail
               ? `${p.progress.detail.value.toLocaleString('en-US')} ${common.unit}`
-              : status.text === '今日已完成'
-                ? '已完成'
+              : status.text === doneTodayLabel
+                ? t('nest.progress.doneShort')
                 : status.text;
           const showBar =
             !status.paused &&
             !once &&
             (p.visibility === 'detail' && p.progress?.detail
-              ? status.text !== '今日已完成' && status.text !== '未开始'
+              ? status.text !== doneTodayLabel && status.text !== notStartedLabel
               : status.pct > 0 && status.pct < 100);
           return (
             <Pressable
               key={p.memberId}
               accessibilityRole="button"
               disabled={status.paused && !me}
-              accessibilityLabel={me ? `查看我的项目 ${meta.title}` : `和${alias}互动`}
-              accessibilityHint={me ? '查看个人项目' : meta.title}
+              accessibilityLabel={
+                me
+                  ? t('nest.home.viewMyProjectA11y', { title: meta.title })
+                  : t('nest.home.interactWithA11y', { alias })
+              }
+              accessibilityHint={me ? t('nest.home.viewMyProjectHint') : meta.title}
               accessibilityValue={{ text: status.text }}
               style={({ pressed }) => [comparing ? styles.column : styles.line, pressed && styles.pressed]}
               onPress={() => {
@@ -897,7 +915,7 @@ export function NestHome({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`切换小窝，当前 ${activeNest.name}`}
+              accessibilityLabel={t('nest.home.switchNestA11y', { name: activeNest.name })}
               onPress={() =>
                 openNestSwitcherSheet({
                   nests: state.nests,
@@ -928,7 +946,7 @@ export function NestHome({
             <GlassGroup spacing={8} style={styles.headerTools}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="消息"
+                accessibilityLabel={t('nest.home.messagesA11y')}
                 onPress={handleOpenInbox}
                 hitSlop={4}
                 style={({ pressed }) => [styles.toolBtn, pressed && styles.pressed]}
@@ -938,14 +956,14 @@ export function NestHome({
                 </GlassSurface>
                 {hasUnreadMessages ? (
                   <View
-                    accessibilityLabel="有新的搭子消息"
+                    accessibilityLabel={t('nest.home.unreadMessagesA11y')}
                     style={[styles.unreadDot, { backgroundColor: colors.petal, borderColor: colors.background }]}
                   />
                 ) : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="更多"
+                accessibilityLabel={t('nest.home.moreA11y')}
                 onPress={handleOpenMenu}
                 hitSlop={4}
                 style={({ pressed }) => [styles.toolBtn, pressed && styles.pressed]}
@@ -987,7 +1005,7 @@ export function NestHome({
               <PetSceneStage
                 pet={activeNest.pet}
                 petName={activeNest.petName}
-                subtitle={`第 ${days} 天`}
+                subtitle={t('common.dayOrdinal', { count: days })}
                 stage={stage.name}
                 footprints={activeNest.footprints}
                 action={petAction}
@@ -1022,7 +1040,7 @@ export function NestHome({
           {activeNest.members.length <= 1 && isOwner ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="邀请朋友"
+              accessibilityLabel={t('nest.home.inviteFriends')}
               hitSlop={6}
               onPress={() => openNestInviteSheet(activeNest, state.offline)}
               style={({ pressed }) => [styles.metaLeftBtn, pressed && styles.pressed]}
@@ -1035,13 +1053,13 @@ export function NestHome({
               </AppText>
               <JournalIcon name="plus" size={13} color={colors.primary} />
               <AppText variant="caption" color={colors.primary} style={styles.boldText} numberOfLines={1}>
-                邀请朋友
+                {t('nest.home.inviteFriends')}
               </AppText>
             </Pressable>
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`查看小窝成员，共 ${activeNest.members.length} 人`}
+              accessibilityLabel={t('nest.home.viewMembersA11y', { count: activeNest.members.length })}
               hitSlop={6}
               onPress={() =>
                 openNestMembersSheet({
@@ -1055,7 +1073,7 @@ export function NestHome({
               <CountUpText
                 key={activeNest.id}
                 value={days}
-                format={(n) => `${activeNest.petName} · 相伴 ${n} 天`}
+                format={(n) => t('nest.home.companionBanner', { petName: activeNest.petName, days: n })}
                 playKey={`nest-days:${activeNest.id}`}
                 delayMs={280}
                 durationMs={days > 60 ? 1100 : 800}
@@ -1069,14 +1087,14 @@ export function NestHome({
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`共同脚印 ${activeNest.footprints} 枚，查看共同回忆`}
+            accessibilityLabel={t('nest.home.memoriesA11y', { count: activeNest.footprints })}
             hitSlop={6}
             onPress={() => openNestMemories(activeNest)}
             style={({ pressed }) => [styles.metaRightBtn, pressed && styles.pressed]}
           >
             <JournalIcon name="paw" size={14} color={colors.primary} />
             <AppText variant="caption" color={colors.primary} style={styles.boldText}>
-              共同回忆
+              {t('nest.home.memories')}
             </AppText>
             <JournalIcon name="right" size={14} color={colors.primary} />
           </Pressable>
@@ -1087,24 +1105,24 @@ export function NestHome({
         {/* 一起坚持标题行：只统计共同参与的项目，按项目计一次 */}
         <View style={[styles.sectionHead, { paddingHorizontal: sidePad }]}>
           <View style={styles.sectionTitleGroup}>
-            <AppText variant="title2">一起坚持</AppText>
+            <AppText variant="title2">{t('nest.home.togetherHeading')}</AppText>
             {together.length > 0 ? (
               <AppText variant="caption" tone="secondary" style={styles.summaryCount}>
-                {`${together.length} 项`}
+                {t('common.itemsCount', { count: together.length })}
               </AppText>
             ) : null}
           </View>
           {activeNest.rows.length > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="分享项目"
+              accessibilityLabel={t('nest.home.shareProject')}
               hitSlop={8}
               onPress={() => openNestProjects({ mode: 'add', nestId: activeNest.id })}
               style={({ pressed }) => [styles.shareTextBtn, pressed && styles.pressed]}
             >
               <JournalIcon name="plus" size={14} color={colors.primary} />
               <AppText variant="callout" color={colors.primary} style={styles.boldText}>
-                分享项目
+                {t('nest.home.shareProject')}
               </AppText>
             </Pressable>
           ) : null}
@@ -1130,19 +1148,19 @@ export function NestHome({
               ]}
             >
               <AppText variant="callout" color={memberFilter === 'all' ? colors.onPrimary : colors.text}>
-                全部
+                {t('common.all')}
               </AppText>
             </Pressable>
 
             {activeNest.members.map((member, memberIdx) => {
               const selected = memberFilter === member.id;
-              const label = member.id === activeNest.me ? '我' : memberAliasOf(activeNest, member.id);
+              const label = member.id === activeNest.me ? t('common.me') : memberAliasOf(activeNest, member.id);
               return (
                 <Pressable
                   key={member.id}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`筛选 ${label}`}
+                  accessibilityLabel={t('nest.home.filterMemberA11y', { label })}
                   onPress={() => {
                     if (selected) return;
                     feedback.select();
@@ -1174,7 +1192,7 @@ export function NestHome({
         {hasPausedOwnShare ? (
           <View style={{ paddingHorizontal: sidePad, marginBottom: space.sm }}>
             <AppText variant="caption" tone="secondary" align="center">
-              正在自动恢复项目同步…
+              {t('nest.home.autoResumingSync')}
             </AppText>
           </View>
         ) : null}
@@ -1192,7 +1210,7 @@ export function NestHome({
             {showFilter ? (
               <Pressable style={styles.join} accessibilityRole="button" onPress={() => setMemberFilter('all')}>
                 <AppText variant="caption" color={colors.primary}>
-                  查看全部成员
+                  {t('nest.home.viewAllMembers')}
                 </AppText>
               </Pressable>
             ) : null}
@@ -1201,16 +1219,21 @@ export function NestHome({
         {filteredRows.length === 0 ? (
           <View style={[styles.emptyRowsBox, { paddingHorizontal: sidePad }]}>
             <AppText variant="callout" tone="secondary" align="center">
-              {activeNest.rows.length === 0 ? '还没有分享项目' : '这位朋友还没有分享项目'}
+              {activeNest.rows.length === 0 ? t('nest.home.emptyRows') : t('nest.home.emptyMemberRows')}
             </AppText>
             {activeNest.rows.length === 0 ? (
               <CandyButton
-                label="分享第一个项目"
+                label={t('nest.home.shareFirstProject')}
                 size="md"
                 onPress={() => openNestProjects({ mode: 'add', nestId: activeNest.id })}
               />
             ) : (
-              <CandyButton label="查看全部" variant="secondary" size="md" onPress={() => setMemberFilter('all')} />
+              <CandyButton
+                label={t('nest.home.viewAll')}
+                variant="secondary"
+                size="md"
+                onPress={() => setMemberFilter('all')}
+              />
             )}
           </View>
         ) : (
@@ -1219,7 +1242,7 @@ export function NestHome({
             {solo.length ? (
               <>
                 <AppText variant="callout" tone="secondary" style={{ marginTop: 16 }}>
-                  我分享的 · 等待搭子加入
+                  {t('nest.home.mySoloShared')}
                 </AppText>
                 {solo.map(renderRow)}
               </>
@@ -1228,14 +1251,14 @@ export function NestHome({
               <>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="搭子分享"
+                  accessibilityLabel={t('nest.home.partnerShared')}
                   accessibilityState={{ expanded }}
                   onPress={() => setShareToggle({ nestId: activeNest.id, open: !expanded })}
                   style={styles.disclosure}
                 >
-                  <AppText variant="title3">搭子分享</AppText>
+                  <AppText variant="title3">{t('nest.home.partnerShared')}</AppText>
                   <AppText variant="caption" tone="secondary">
-                    {shared.length} 项
+                    {t('common.itemsCount', { count: shared.length })}
                   </AppText>
                   <View style={{ flex: 1 }} />
                   {!expanded

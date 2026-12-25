@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { nestClient } from '@/services/dazi/nestClient';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -25,6 +26,7 @@ export interface NestIdentityCardProps {
 
 export function NestIdentityCard({ busy, error, compact = false, onConnected }: NestIdentityCardProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const [code, setCode] = useState('');
   const [hidden, setHidden] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -33,11 +35,11 @@ export function NestIdentityCard({ busy, error, compact = false, onConnected }: 
     return (
       <StickerCard>
         <View style={styles.root}>
-          <AppText variant="title3">和朋友一起坚持</AppText>
+          <AppText variant="title3">{t('nest.identity.title')}</AppText>
           <AppText variant="callout" tone="secondary">
-            登录后可以创建或加入小窝。只有你选定的项目汇总会分享给搭子。
+            {t('nest.identity.body')}
           </AppText>
-          <CandyButton label="登录或注册搭子账号" onPress={() => router.push('/dazi/account')} />
+          <CandyButton label={t('nest.identity.signInButton')} onPress={() => router.push('/dazi/account')} />
         </View>
       </StickerCard>
     );
@@ -51,7 +53,7 @@ export function NestIdentityCard({ busy, error, compact = false, onConnected }: 
       setCode('');
       onConnected?.();
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : '连接失败，请检查测试身份码');
+      setLocalError(err instanceof Error ? err.message : t('nest.identity.connectFailed'));
     }
   };
 
@@ -68,12 +70,12 @@ export function NestIdentityCard({ busy, error, compact = false, onConnected }: 
         <AppText variant="callout">{nestCopy.connectCodeLabel}</AppText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={hidden ? '显示测试身份码' : '隐藏测试身份码'}
+          accessibilityLabel={hidden ? t('nest.identity.showCodeA11y') : t('nest.identity.hideCodeA11y')}
           hitSlop={8}
           onPress={() => setHidden((prev) => !prev)}
         >
           <AppText variant="caption" tone="link">
-            {hidden ? '显示' : '隐藏'}
+            {hidden ? t('common.show') : t('common.hide')}
           </AppText>
         </Pressable>
       </View>

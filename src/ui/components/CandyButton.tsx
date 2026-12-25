@@ -11,6 +11,7 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 import { fontFamily, type TypeVariant } from '@/ui/tokens';
 
 import { AppText } from './AppText';
+import { useFormFontStyle } from './formFont';
 
 export type CandyButtonVariant = 'primary' | 'secondary' | 'text' | 'danger';
 export type CandyButtonSize = 'lg' | 'md' | 'sm';
@@ -50,6 +51,7 @@ export function CandyButton({
   accessibilityHint,
 }: CandyButtonProps) {
   const { colors, scheme } = useTheme();
+  const formFont = useFormFontStyle();
   const height = HEIGHTS[size];
   const radius = RADII[size];
   const pressed = useSharedValue(0);
@@ -118,7 +120,7 @@ export function CandyButton({
               variant={LABEL_VARIANT[size]}
               color={textColor}
               numberOfLines={1}
-              style={[styles.label, serif && styles.serif]}
+              style={[styles.label, serif && styles.serif, serif && formFont]}
             >
               {label}
             </AppText>

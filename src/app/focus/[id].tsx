@@ -19,6 +19,7 @@ import { formatMonthDay } from '@/domain/date';
 import { formatFocus, type FocusSession } from '@/domain/focus';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { focusLink } from '@/features/detail/focusLink';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { focusService, useFocusSession } from '@/services/focusService';
@@ -61,6 +62,7 @@ export default function FocusScreen() {
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
   const reduced = useMotionReduced();
+  const { t } = useT('today');
 
   const project = useLiveQuery(() => getProject(id), [id], ['projects']);
   const session = useFocusSession((state) => state.session);
@@ -147,13 +149,13 @@ export default function FocusScreen() {
           return (
             <View style={styles.sheetBody}>
               <AppText variant="title2" color={focusPalette.text}>
-                专注方式与时长
+                {t('focus.sheetTitle')}
               </AppText>
               <SegmentedControl
                 surface="focus"
                 options={[
-                  { value: 'timer', label: '倒计时' },
-                  { value: 'stopwatch', label: '正计时' },
+                  { value: 'timer', label: t('focus.modeTimer') },
+                  { value: 'stopwatch', label: t('focus.modeStopwatch') },
                 ]}
                 value={m}
                 onChange={(nextMode) => {
@@ -183,7 +185,7 @@ export default function FocusScreen() {
                             color={selected ? focusPalette.onGold : focusPalette.text}
                             style={styles.presetText}
                           >
-                            {val} 分钟
+                            {t('focus.minutesLabel', { count: val })}
                           </AppText>
                         </Pressable>
                       );
@@ -191,12 +193,12 @@ export default function FocusScreen() {
                   </View>
                   <View style={styles.stepperRow}>
                     <AppText variant="callout" color={focusPalette.secondary}>
-                      自定义时长（1–180 分钟）
+                      {t('focus.customDuration')}
                     </AppText>
                     <View style={styles.focusStepper}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="减少"
+                        accessibilityLabel={t('focus.decrease')}
                         disabled={mins <= 1}
                         hitSlop={4}
                         onPress={() => stepMinutes(-1)}
@@ -213,7 +215,7 @@ export default function FocusScreen() {
                       </AppText>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="增加"
+                        accessibilityLabel={t('focus.increase')}
                         disabled={mins >= 180}
                         hitSlop={4}
                         onPress={() => stepMinutes(1)}
@@ -230,7 +232,7 @@ export default function FocusScreen() {
                 </>
               ) : (
                 <AppText variant="caption" color={focusPalette.secondary}>
-                  正计时从 00:00 开始记录，结束时按实际有效秒数记入今天。
+                  {t('focus.stopwatchHint')}
                 </AppText>
               )}
               <Pressable
@@ -243,7 +245,7 @@ export default function FocusScreen() {
                 style={({ pressed }) => [styles.sheetConfirmBtn, pressed && styles.pressed]}
               >
                 <AppText variant="title3" color={focusPalette.onGold} style={styles.ctaText}>
-                  确定
+                  {t('actions.done', { ns: 'common' })}
                 </AppText>
               </Pressable>
             </View>
@@ -260,11 +262,11 @@ export default function FocusScreen() {
       (close) => (
         <View style={styles.sheetBody}>
           <AppText variant="title2" color={focusPalette.text}>
-            专注日志
+            {t('focus.logTitle')}
           </AppText>
           {history.length === 0 ? (
             <AppText variant="callout" color={focusPalette.secondary}>
-              还没有已保存的专注记录
+              {t('focus.logEmpty')}
             </AppText>
           ) : (
             <ScrollView
@@ -274,7 +276,7 @@ export default function FocusScreen() {
             >
               {history.map((entry) => {
                 const contribs = focusService.contributions(entry);
-                const dateSummary = contribs.map((c) => formatMonthDay(c.date)).join('、');
+                const dateSummary = contribs.map((c) => formatMonthDay(c.date)).join(t('focus.dateSeparator'));
                 return (
                   <View key={entry.id} style={styles.logRow}>
                     <View style={styles.logMeta}>
@@ -294,10 +296,12 @@ export default function FocusScreen() {
                       onPress={() =>
                         void overlay
                           .confirm({
-                            title: '删除整场专注？',
-                            message: `将同时移除 ${dateSummary || '相关日期'} 关联的专注记录。`,
-                            confirmLabel: '删除',
-                            cancelLabel: '取消',
+                            title: t('focus.deleteTitle'),
+                            message: t('focus.deleteMessage', {
+                              dates: dateSummary || t('focus.relatedDatesFallback'),
+                            }),
+                            confirmLabel: t('actions.delete', { ns: 'common' }),
+                            cancelLabel: t('actions.cancel', { ns: 'common' }),
                             destructive: true,
                           })
                           .then((ok) => {
@@ -310,7 +314,7 @@ export default function FocusScreen() {
                       hitSlop={8}
                     >
                       <AppText variant="caption" color="#F8ABA8">
-                        删除
+                        {t('actions.delete', { ns: 'common' })}
                       </AppText>
                     </Pressable>
                   </View>
@@ -329,13 +333,13 @@ export default function FocusScreen() {
 
   const statusText = matching
     ? matching.status === 'review'
-      ? '待保存'
+      ? t('focus.statusReview')
       : matching.status === 'paused'
-        ? '已暂停'
-        : '专注中'
+        ? t('focus.statusPaused')
+        : t('focus.statusRunning')
     : mode === 'timer'
-      ? '倒计时'
-      : '正计时';
+      ? t('focus.modeTimer')
+      : t('focus.modeStopwatch');
 
   const handleStartOrToggle = () => {
     scheduleDim();
@@ -343,7 +347,7 @@ export default function FocusScreen() {
       focusService.clearCompleted();
       if (!focusService.start(id, mode, minutes)) {
         feedback.error('focus-start');
-        overlay.toast('该项目今天不能启动专注');
+        overlay.toast(t('focus.cannotStart'));
       }
       return;
     }
@@ -354,10 +358,10 @@ export default function FocusScreen() {
   const handleDiscard = () => {
     void overlay
       .confirm({
-        title: '放弃本次专注？',
-        message: '本次计时不会被保存。',
-        confirmLabel: '放弃本次',
-        cancelLabel: '继续保留',
+        title: t('focus.discardTitle'),
+        message: t('focus.discardMessage'),
+        confirmLabel: t('focus.discardConfirm'),
+        cancelLabel: t('focus.discardCancel'),
         destructive: true,
       })
       .then((ok) => {
@@ -376,19 +380,29 @@ export default function FocusScreen() {
 
       {/* 顶部栏：左玻璃收起圆钮、中项目名、右日志按钮（无音源时不展示假声音图标） */}
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="收起专注页" onPress={() => router.back()} hitSlop={6}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('focus.minimizeA11y')}
+          onPress={() => router.back()}
+          hitSlop={6}
+        >
           <GlassSurface variant="darkCircle" borderRadius={22} isInteractive style={styles.circleBtn}>
             <JournalIcon name="down" size={22} color={focusPalette.text} />
           </GlassSurface>
         </Pressable>
 
         <AppText variant="title3" color={focusPalette.text} numberOfLines={1} style={styles.projectTitle}>
-          {project?.name ?? '专注'}
+          {project?.name ?? t('focus.defaultTitle')}
         </AppText>
 
         <Animated.View style={[styles.topRight, secondaryChromeStyle]}>
           {!isRunning && history.length > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="专注日志" onPress={openHistorySheet} hitSlop={6}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('focus.logTitle')}
+              onPress={openHistorySheet}
+              hitSlop={6}
+            >
               <GlassSurface variant="darkCircle" borderRadius={22} isInteractive style={styles.circleBtn}>
                 <JournalIcon name="more" size={20} color={focusPalette.text} />
               </GlassSurface>
@@ -408,11 +422,11 @@ export default function FocusScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                if (focusService.save('manual')) overlay.toast('专注已保存');
+                if (focusService.save('manual')) overlay.toast(t('focus.savedToast'));
               }}
             >
               <AppText variant="caption" color={focusPalette.gold}>
-                重试保存
+                {t('focus.retrySave')}
               </AppText>
             </Pressable>
           ) : null}
@@ -423,11 +437,11 @@ export default function FocusScreen() {
       {!project ? (
         <View style={styles.centerBox}>
           <AppText variant="body" color={focusPalette.text}>
-            项目已不存在
+            {t('focus.projectNotFound')}
           </AppText>
           <Pressable onPress={() => router.back()} style={styles.textBtn}>
             <AppText variant="callout" color={focusPalette.gold}>
-              返回今日
+              {t('focus.backToToday')}
             </AppText>
           </Pressable>
         </View>
@@ -435,10 +449,10 @@ export default function FocusScreen() {
         <View style={styles.centerBox}>
           <NightSceneIllustration height={sceneHeight} />
           <AppText variant="title3" color={focusPalette.text} align="center">
-            已有一场正在进行的专注
+            {t('focus.conflictTitle')}
           </AppText>
           <AppText variant="caption" color={focusPalette.secondary} align="center">
-            同时只能专注一件事，先去看看那一场吧。
+            {t('focus.conflictMessage')}
           </AppText>
           <Pressable
             accessibilityRole="button"
@@ -446,7 +460,7 @@ export default function FocusScreen() {
             style={styles.goldCta}
           >
             <AppText variant="title3" color={focusPalette.onGold} style={styles.ctaText}>
-              回到正在进行的专注
+              {t('focus.goToActive')}
             </AppText>
           </Pressable>
         </View>
@@ -455,18 +469,21 @@ export default function FocusScreen() {
         <View style={styles.mainColumn}>
           <View style={styles.timerHero}>
             <AppText variant="caption" color={focusPalette.gold}>
-              专注完成
+              {t('focus.completeTag')}
             </AppText>
             <AppText variant="title1" color={focusPalette.text} align="center" style={styles.doneTitle}>
-              {`已记入${project.name} ${Math.max(1, Math.round(completedHere.totalSeconds / 60))} 分钟`}
+              {t('focus.loggedToast', {
+                name: project.name,
+                count: Math.max(1, Math.round(completedHere.totalSeconds / 60)),
+              })}
             </AppText>
             {completedHere.rows.some((r) => !r.eligible) ? (
               <AppText variant="caption" color={focusPalette.secondary} align="center">
-                非计划日仅保留专注日志
+                {t('focus.nonPlanLogOnly')}
               </AppText>
             ) : (
               <AppText variant="callout" color={focusPalette.secondary} align="center">
-                {`今天累计 ${todayTotalMinutes} 分钟`}
+                {t('focus.todayTotal', { count: todayTotalMinutes })}
               </AppText>
             )}
           </View>
@@ -476,12 +493,12 @@ export default function FocusScreen() {
           <View style={styles.bottomControls}>
             <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.goldCta}>
               <AppText variant="title3" color={focusPalette.onGold} style={styles.ctaText}>
-                回到今日
+                {t('focus.returnToday')}
               </AppText>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={() => focusService.clearCompleted()} style={styles.textBtn}>
               <AppText variant="callout" color={focusPalette.secondary}>
-                再专注一轮
+                {t('focus.anotherRound')}
               </AppText>
             </Pressable>
           </View>
@@ -491,11 +508,11 @@ export default function FocusScreen() {
         <View style={styles.mainColumn}>
           <View style={styles.timerHero}>
             <AppText variant="caption" color={focusPalette.secondary}>
-              本次实际专注
+              {t('focus.reviewLabel')}
             </AppText>
             <AppText
               style={[styles.timerDigits, { fontSize: timerFontSize, lineHeight: timerFontSize + 10 }]}
-              accessibilityLabel={`本次专注 ${formatFocus(elapsed)}`}
+              accessibilityLabel={t('focus.reviewA11y', { time: formatFocus(elapsed) })}
             >
               {formatFocus(elapsed)}
             </AppText>
@@ -503,12 +520,12 @@ export default function FocusScreen() {
               {focusService.contributions(matching).map((row) => (
                 <AppText key={row.date} variant="caption" color={focusPalette.secondary} align="center">
                   {formatMonthDay(row.date)} · {formatFocus(row.seconds)}
-                  {row.eligible ? '' : '（非计划日，仅保留日志）'}
+                  {row.eligible ? '' : t('focus.reviewNonPlanSuffix')}
                 </AppText>
               ))}
               {elapsed <= 0 ? (
                 <AppText variant="caption" color="#F8ABA8" align="center">
-                  有效时长不足 1 秒，无法保存
+                  {t('focus.tooShort')}
                 </AppText>
               ) : null}
             </View>
@@ -522,18 +539,18 @@ export default function FocusScreen() {
               disabled={elapsed <= 0}
               onPress={() => {
                 if (focusService.save('manual')) {
-                  overlay.toast('专注已保存');
+                  overlay.toast(t('focus.savedToast'));
                 }
               }}
               style={[styles.goldCta, elapsed <= 0 && styles.disabledCta]}
             >
               <AppText variant="title3" color={focusPalette.onGold} style={styles.ctaText}>
-                保存专注
+                {t('focus.saveAction')}
               </AppText>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={handleDiscard} style={styles.textBtn}>
               <AppText variant="callout" color={focusPalette.secondary}>
-                放弃本次
+                {t('focus.discardAction')}
               </AppText>
             </Pressable>
           </View>
@@ -555,13 +572,13 @@ export default function FocusScreen() {
             {!matching ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="调整时长"
+                accessibilityLabel={t('focus.adjustDuration')}
                 onPress={openDurationSheet}
                 style={({ pressed }) => [styles.durationBtn, pressed && styles.pressed]}
               >
                 <GlassSurface variant="darkPill" borderRadius={18} isInteractive style={styles.durationGlass}>
                   <AppText variant="callout" color={focusPalette.gold}>
-                    {mode === 'timer' ? '调整时长' : '切换为倒计时'}
+                    {mode === 'timer' ? t('focus.adjustDuration') : t('focus.switchToTimer')}
                   </AppText>
                   <JournalIcon name="down" size={16} color={focusPalette.gold} />
                 </GlassSurface>
@@ -569,7 +586,7 @@ export default function FocusScreen() {
             ) : (
               <Animated.View style={[styles.runningMeta, secondaryChromeStyle]}>
                 <AppText variant="caption" color={focusPalette.secondary}>
-                  {matching.status === 'paused' ? '先歇一会儿，随时继续' : '小猫在陪你专注'}
+                  {matching.status === 'paused' ? t('focus.pausedHint') : t('focus.runningHint')}
                 </AppText>
               </Animated.View>
             )}
@@ -582,7 +599,7 @@ export default function FocusScreen() {
               <Pressable accessibilityRole="button" onPress={handleStartOrToggle} style={styles.glassCtaWrap}>
                 <GlassSurface variant="darkPill" borderRadius={26} isInteractive style={styles.glassCta}>
                   <AppText variant="title3" color={focusPalette.text} style={styles.ctaText}>
-                    暂停
+                    {t('focus.pause')}
                   </AppText>
                 </GlassSurface>
               </Pressable>
@@ -593,7 +610,7 @@ export default function FocusScreen() {
                 style={({ pressed }) => [styles.goldCta, pressed && styles.pressed]}
               >
                 <AppText variant="title3" color={focusPalette.onGold} style={styles.ctaText}>
-                  {matching ? '继续专注' : '开始专注'}
+                  {matching ? t('focus.resume') : t('focus.start')}
                 </AppText>
               </Pressable>
             )}
@@ -604,7 +621,7 @@ export default function FocusScreen() {
                   {matching.mode === 'timer' ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="加 5 分钟"
+                      accessibilityLabel={t('focus.addFiveA11y')}
                       disabled={matching.target > 10500}
                       onPress={() => {
                         scheduleDim();
@@ -622,7 +639,7 @@ export default function FocusScreen() {
                         style={styles.secondaryGlassPill}
                       >
                         <AppText variant="callout" color={focusPalette.gold} style={styles.secondaryPillText}>
-                          ＋5 分钟
+                          {t('focus.addFiveLabel')}
                         </AppText>
                       </GlassSurface>
                     </Pressable>
@@ -637,7 +654,7 @@ export default function FocusScreen() {
                   >
                     <GlassSurface variant="darkPill" borderRadius={20} isInteractive style={styles.secondaryGlassPill}>
                       <AppText variant="callout" color={focusPalette.text} style={styles.secondaryPillText}>
-                        结束专注
+                        {t('focus.endFocus')}
                       </AppText>
                     </GlassSurface>
                   </Pressable>
@@ -649,7 +666,7 @@ export default function FocusScreen() {
                   style={({ pressed }) => [styles.textBtn, pressed && styles.pressed]}
                 >
                   <AppText variant="callout" color={focusPalette.secondary}>
-                    返回今日
+                    {t('focus.backToToday')}
                   </AppText>
                 </Pressable>
               )}

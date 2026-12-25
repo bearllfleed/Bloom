@@ -1,0 +1,29 @@
+<resources>
+  <string name="widget_window_label">Sunsprig · Today\'s Window</string>
+  <string name="widget_single_label">Sunsprig · Single Habit</string>
+  <string name="widget_tasks_label">Sunsprig · Today\'s Tasks</string>
+  <string name="widget_garden_label">Sunsprig · Monthly Garden</string>
+  <string name="widget_trail_label">Sunsprig · Habit Trail</string>
+  <string name="widget_choose_title">Choose a habit</string>
+  <string name="widget_choose_empty">Open Sunsprig to add a habit first</string>
+  <string name="widget_open_to_refresh">Open Sunsprig to refresh</string>
+  <string name="widget_reselect_short">Select a habit</string>
+  <string name="widget_today_header">Today</string>
+  <string name="widget_recent_12_weeks">Past 12 wks</string>
+  <string name="widget_action_checkin">Check in</string>
+  <string name="widget_action_focus">Focus</string>
+  <string name="widget_action_done">Done</string>
+  <string name="widget_action_log">Log</string>
+  <string name="widget_action_rest">Rest</string>
+  <string name="widget_unit_min_exact">{{m}}m</string>
+  <string name="widget_unit_min_sec">{{m}}m {{s}}s</string>
+  <string name="widget_fmt_completed_sub">{{weekday}} · {{completed}} done</string>
+  <string name="widget_fmt_perfect_days">{{count}} full</string>
+  <string name="widget_fmt_total_days">Total {{count}}d</string>
+  <string name="widget_fmt_streak_days">Streak {{count}}d</string>
+  <string name="widget_a11y_ring">{{completed}} of {{planned}} completed</string>
+  <string name="widget_a11y_garden">Monthly garden</string>
+  <string name="widget_a11y_heat">Past 12 weeks activity</string>
+  <string name="widget_weekdays_mon">M,T,W,T,F,S,S</string>
+  <string name="widget_weekdays_sun">S,M,T,W,T,F,S</string>
+</resources>

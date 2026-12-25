@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { noteCopy, toastCopy } from '@/copy/today';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { checkinService } from '@/services/checkinService';
 import { overlay } from '@/stores/overlayQueue';
@@ -27,6 +28,7 @@ interface NoteSheetProps {
 }
 
 function NoteContent({ checkinId, projectName, date, initial, onUndo, onClose }: NoteSheetProps) {
+  const { t } = useT('today');
   const [text, setText] = useState(initial);
   const title =
     date === clock.today() ? noteCopy.title(projectName) : noteCopy.titleOn(formatMonthDay(date), projectName);
@@ -44,10 +46,10 @@ function NoteContent({ checkinId, projectName, date, initial, onUndo, onClose }:
       />
       <View style={styles.actions}>
         <View style={styles.leftActions}>
-          <CandyButton label="稍后写" variant="text" size="md" onPress={onClose} />
+          <CandyButton label={t('note.later')} variant="text" size="md" onPress={onClose} />
           {onUndo ? (
             <CandyButton
-              label="撤销这笔"
+              label={t('note.undoThis')}
               variant="text"
               size="md"
               onPress={() => {

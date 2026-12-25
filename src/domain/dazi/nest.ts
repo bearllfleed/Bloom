@@ -1,4 +1,5 @@
 /** 搭子小窝协议。团队长期存在，每个项目只有自愿参加的成员。 */
+import { translateArray } from '../../i18n/core';
 import type { ProjectSlot } from '../project/options';
 import type { FrequencyRule } from '../types';
 import type { Alias, Choice, Pet } from './contract';
@@ -13,13 +14,21 @@ export const MEMBER_INBOX = 'member-inbox';
 export type Reaction = 'highFive' | 'flower' | 'remind' | 'petRemind' | 'encourage';
 export const MAX_CUSTOM_MESSAGE_LEN = 80;
 export const MAX_NICKNAME_LEN = 20;
-export const encouragements = [
-  '今天也很棒！',
-  '慢慢来，不着急。',
-  '一起加油呀！',
-  '偶尔偷懒也没关系。',
-  '今天辛苦啦。',
-] as const;
+export const encouragements: readonly string[] = new Proxy([] as string[], {
+  get(_target, prop, receiver) {
+    const list = translateArray('encouragements', { ns: 'dazi' });
+    const value = Reflect.get(list, prop, receiver);
+    return typeof value === 'function' ? value.bind(list) : value;
+  },
+  ownKeys() {
+    return Reflect.ownKeys(translateArray('encouragements', { ns: 'dazi' }));
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const list = translateArray('encouragements', { ns: 'dazi' });
+    const desc = Reflect.getOwnPropertyDescriptor(list, prop);
+    return desc ? { ...desc, configurable: true } : undefined;
+  },
+});
 
 /** 可复制的项目配置白名单，不含个人备注、提醒、健康关联或开始/截止日期。 */
 export type SharedProjectTemplate = {

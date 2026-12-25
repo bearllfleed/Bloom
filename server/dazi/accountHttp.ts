@@ -162,7 +162,9 @@ async function handleAccountHttpRequest(
 
     try {
       // 严禁记录请求头、Bearer 令牌、邮箱或验证码
-      const result = await params.accountService.execute(parsedBody, req.headers.authorization, 'http');
+      const acceptLang =
+        typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'] : undefined;
+      const result = await params.accountService.execute(parsedBody, req.headers.authorization, 'http', acceptLang);
       sendJson(res, result.status, result.body);
     } catch {
       sendJson(res, 500, { ok: false, code: 'INTERNAL_ERROR', error: '账号服务暂时不可用，请稍后重试' });

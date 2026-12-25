@@ -22,9 +22,11 @@ import {
   type RecoverySuccessEnvelope,
   type ServerEntitlementSnapshot,
 } from '@/domain/dazi/recoveryContract';
+import { getCurrentLocale } from '@/i18n/core';
 import { isValidDate } from '@/domain/dazi/rules';
 
 import type { AccountCommand, AccountSession, RequestCodeResult } from './accountTypes';
+import { daziErrorText, resolveDaziServerError } from './errorText';
 import type { FetchLike } from './transport';
 
 export const ACCOUNT_REQUEST_TIMEOUT_MS = 12_000;
@@ -117,23 +119,8 @@ function collectCommandSecrets(command: AccountCommand, extra: readonly string[]
   return secrets.filter((s) => s.length > 0);
 }
 
-function sanitizeServerMessage(raw: unknown, sensitive: readonly string[], status: number): string {
-  if (typeof raw === 'string') {
-    const msg = raw.trim();
-    const hasSensitive =
-      sensitive.some((secret) => msg.includes(secret)) ||
-      /bearer|authorization|https?:\/\/|<[^>]+>|stack|sql|select\s|insert\s|token|secret/i.test(msg);
-    if (msg.length > 0 && msg.length <= 120 && !hasSensitive && /[\u4e00-\u9fff]/.test(msg)) {
-      return msg;
-    }
-  }
-  if (status === 401) return '登录状态无效或已过期，请重新登录';
-  if (status === 403) return '当前没有执行该操作的权限';
-  if (status === 404) return '请求的目标不存在或已失效，请刷新后重试';
-  if (status === 409) return '操作状态冲突，请刷新后重试';
-  if (status === 429) return '请求太频繁了，请稍后再试';
-  if (status >= 500) return '账号服务暂时不可用，请稍后重试';
-  return '请求未通过校验，请检查输入后重试';
+function sanitizeServerMessage(code: unknown, raw: unknown, sensitive: readonly string[], status: number): string {
+  return resolveDaziServerError({ code, raw, sensitive, status, scope: 'account' });
 }
 
 function mapStatusToKind(status: number): AccountTransportErrorKind {
@@ -165,7 +152,7 @@ async function postJson(
 
   if (options.signal) {
     if (options.signal.aborted) {
-      throw new AccountTransportError('aborted', '请求已取消');
+      throw new AccountTransportError('aborted', daziErrorText('ABORTED'));
     }
     options.signal.addEventListener('abort', onExternalAbort, { once: true });
   }
@@ -179,6 +166,7 @@ async function postJson(
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'Accept-Language': getCurrentLocale(),
   };
   if (options.accessToken) {
     headers.Authorization = `Bearer ${options.accessToken}`;
@@ -194,12 +182,12 @@ async function postJson(
     });
   } catch {
     if (callerAborted || options.signal?.aborted) {
-      throw new AccountTransportError('aborted', '请求已取消');
+      throw new AccountTransportError('aborted', daziErrorText('ABORTED'));
     }
     if (timedOut) {
-      throw new AccountTransportError('timeout', '连接账号服务超时，请检查网络后重试');
+      throw new AccountTransportError('timeout', daziErrorText('TIMEOUT'));
     }
-    throw new AccountTransportError('network', '当前无法连接账号服务，请检查网络后重试');
+    throw new AccountTransportError('network', daziErrorText('NETWORK_ERROR'));
   } finally {
     if (timer) clearTimeout(timer);
     options.signal?.removeEventListener('abort', onExternalAbort);
@@ -225,7 +213,7 @@ function parseErrorPayload(
   const rawError = obj ? obj.error : undefined;
   return {
     code,
-    message: sanitizeServerMessage(rawError, sensitive, status),
+    message: sanitizeServerMessage(code, rawError, sensitive, status),
   };
 }
 
@@ -280,28 +268,28 @@ export async function postAccountCommand<TCommand extends AccountCommand>(
   }
 
   if (!isPlainObject(parsed) || parsed.ok !== true || !('data' in parsed)) {
-    throw new AccountTransportError('server', '账号服务返回格式异常，请稍后重试', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
 
   const data = parsed.data;
   switch (command.type) {
     case 'requestCode': {
       if (!isValidRequestCodeResult(data)) {
-        throw new AccountTransportError('server', '验证码响应格式异常，请稍后重试', status);
+        throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
       }
       return data as never;
     }
     case 'verifyCode':
     case 'refresh': {
       if (!isValidSession(data)) {
-        throw new AccountTransportError('server', '登录会话响应格式异常，请稍后重试', status);
+        throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
       }
       return data as never;
     }
     case 'logout':
     case 'revokeDevice': {
       if (!isValidDoneResult(data)) {
-        throw new AccountTransportError('server', '操作响应格式异常，请稍后重试', status);
+        throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
       }
       return data as never;
     }
@@ -474,53 +462,53 @@ export async function postRecoveryOverview(
   }
 
   if (!isPlainObject(parsed) || parsed.ok !== true) {
-    throw new AccountTransportError('server', '恢复概览响应格式异常，请稍后重试', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (parsed.protocolVersion !== RECOVERY_PROTOCOL_VERSION || parsed.commandType !== 'recoveryOverview') {
-    throw new AccountTransportError('invalid', '恢复概览协议版本不匹配', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
   if (!isValidDate(parsed.serverDate) || typeof parsed.serverTime !== 'number' || !Number.isFinite(parsed.serverTime)) {
-    throw new AccountTransportError('server', '恢复概览服务端时间异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (!isNonNegativeInt(parsed.epoch)) {
-    throw new AccountTransportError('invalid', '同步版本异常', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
 
   const data = parsed.data;
   if (!isPlainObject(data)) {
-    throw new AccountTransportError('server', '恢复概览数据格式异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (data.deviceRole === 'revoked') {
-    throw new AccountTransportError('auth', '当前设备登录已撤销，请重新登录', 401, 'SESSION_EXPIRED');
+    throw new AccountTransportError('auth', daziErrorText('DEVICE_REVOKED'), 401, 'SESSION_EXPIRED');
   }
   if (data.deviceRole !== 'read_only' && data.deviceRole !== 'sync_owner') {
-    throw new AccountTransportError('invalid', '设备角色异常', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
   if (data.currentDeviceId !== expectedDeviceId) {
-    throw new AccountTransportError('invalid', '恢复概览设备标识与当前登录会话不一致', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
   if (data.syncOwnerDevice !== null && !isValidDeviceSummary(data.syncOwnerDevice)) {
-    throw new AccountTransportError('server', '恢复概览同步设备信息异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (
     (data.deviceRole === 'sync_owner') !== (data.syncOwnerDevice?.deviceId === expectedDeviceId) ||
     (data.deviceRole === 'sync_owner' && !parsed.epoch)
   )
-    throw new AccountTransportError('invalid', '同步设备状态异常');
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'));
   if (!Array.isArray(data.devices) || !data.devices.every((d) => isValidDeviceSummary(d))) {
-    throw new AccountTransportError('server', '恢复概览设备列表格式异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (!isValidEntitlement(data.entitlement)) {
-    throw new AccountTransportError('server', '恢复概览权益信息异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
   if (!Array.isArray(data.nests) || !data.nests.every((n) => isValidRecoveryNest(n))) {
-    throw new AccountTransportError('invalid', '恢复概览小窝数据校验未通过', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
   if (!Array.isArray(data.grants) || !data.grants.every((g) => isValidRecoveryGrant(g))) {
-    throw new AccountTransportError('invalid', '恢复概览授权摘要校验未通过', status);
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'), status);
   }
   if (data.nextCursor !== undefined && !isNonEmptyString(data.nextCursor)) {
-    throw new AccountTransportError('server', '恢复概览分页游标异常', status);
+    throw new AccountTransportError('server', daziErrorText('BAD_RESPONSE'), status);
   }
 
   return parsed as RecoverySuccessEnvelope<'recoveryOverview', RecoveryOverviewData>;
@@ -547,7 +535,7 @@ export async function postRecoveryCommand(
     !isPlainObject(parsed.data) ||
     !isValidDate(parsed.serverDate)
   )
-    throw new AccountTransportError('invalid', '请重新核对同步状态');
+    throw new AccountTransportError('invalid', daziErrorText('RECHECK_SYNC'));
   if (request.command.type === 'matchCatalog') {
     const { keys, entries } = parsed.data;
     if (
@@ -572,7 +560,7 @@ export async function postRecoveryCommand(
           /^[a-f0-9]{64}$/.test(x.shapeHash),
       )
     )
-      throw new AccountTransportError('invalid', '暂时无法匹配，可手动选择');
+      throw new AccountTransportError('invalid', daziErrorText('MATCH_UNAVAILABLE'));
   }
   return parsed as import('@/domain/dazi/recoveryContract').RecoverySuccessResponse;
 }
@@ -591,7 +579,7 @@ export async function postAccountNest(
     throw new AccountTransportError(mapStatusToKind(status), err.message, status, err.code);
   }
   if (!isPlainObject(parsed) || parsed.ok !== true || !isPlainObject(parsed.data))
-    throw new AccountTransportError('invalid', '小窝响应格式异常');
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'));
   const data = parsed.data;
   if (
     (data.nestId !== undefined && !isNonEmptyString(data.nestId)) ||
@@ -605,6 +593,6 @@ export async function postAccountNest(
         typeof data.preview.ownerAlias !== 'string' ||
         (data.preview.memberCount !== undefined && !isNonNegativeInt(data.preview.memberCount))))
   )
-    throw new AccountTransportError('invalid', '小窝响应内容异常');
+    throw new AccountTransportError('invalid', daziErrorText('BAD_RESPONSE'));
   return data;
 }

@@ -1,22 +1,32 @@
+import { translate } from '../../i18n/core';
 import type { Pet } from './contract';
 import { isValidDate, mondayOf, shiftDay, stageOf } from './rules';
 
-export type StageName = '到家' | '认得你们' | '小跟班' | '好搭档' | '老朋友';
+export type StageName = string;
 
 export type StageDefinition = {
   index: number;
-  name: StageName;
+  readonly name: StageName;
   minFootprints: number;
   maxFootprints: number | null;
 };
 
-export const PET_STAGES: readonly StageDefinition[] = [
-  { index: 0, name: '到家', minFootprints: 0, maxFootprints: 2 },
-  { index: 1, name: '认得你们', minFootprints: 3, maxFootprints: 9 },
-  { index: 2, name: '小跟班', minFootprints: 10, maxFootprints: 29 },
-  { index: 3, name: '好搭档', minFootprints: 30, maxFootprints: 89 },
-  { index: 4, name: '老朋友', minFootprints: 90, maxFootprints: null },
-] as const;
+const STAGE_META: readonly { index: number; minFootprints: number; maxFootprints: number | null }[] = [
+  { index: 0, minFootprints: 0, maxFootprints: 2 },
+  { index: 1, minFootprints: 3, maxFootprints: 9 },
+  { index: 2, minFootprints: 10, maxFootprints: 29 },
+  { index: 3, minFootprints: 30, maxFootprints: 89 },
+  { index: 4, minFootprints: 90, maxFootprints: null },
+];
+
+export const PET_STAGES: readonly StageDefinition[] = STAGE_META.map(({ index, minFootprints, maxFootprints }) => ({
+  index,
+  minFootprints,
+  maxFootprints,
+  get name() {
+    return translate(`stages.${index}`, { ns: 'dazi' });
+  },
+}));
 
 export const OLD_FRIEND_SLICE_STEP = 30;
 export const FREE_KEEPSAKE_WEEKS = 1;
@@ -57,7 +67,10 @@ export function stageInfoOf(footprints: number): StageInfo {
   const remainingToNext = nextStageAt === null ? 0 : Math.max(0, nextStageAt - safe);
   const lifeSliceCount = safe >= 90 ? Math.floor((safe - 90) / OLD_FRIEND_SLICE_STEP) + 1 : 0;
   return {
-    ...def,
+    index: def.index,
+    name: def.name,
+    minFootprints: def.minFootprints,
+    maxFootprints: def.maxFootprints,
     footprints: safe,
     nextStageAt,
     remainingToNext,

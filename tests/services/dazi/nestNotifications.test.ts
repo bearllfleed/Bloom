@@ -40,7 +40,14 @@ it('M7 未开启时启动不取令牌，显式开启才请求权限，关闭不�
   await setNestPush(true);
   expect(nestPushToken).toHaveBeenCalledWith(true, undefined);
   expect(mockNest).toHaveBeenCalledWith(
-    expect.objectContaining({ command: { type: 'push', token: 'synthetic' } }),
+    expect.objectContaining({
+      command: expect.objectContaining({
+        type: 'push',
+        token: 'synthetic',
+        locale: 'zh-Hans',
+        timeZone: expect.any(String),
+      }),
+    }),
     expect.any(Function),
   );
   await setNestPush(false);

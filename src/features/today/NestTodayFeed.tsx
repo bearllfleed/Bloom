@@ -13,6 +13,7 @@ import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { formatMessageBody, memberAliasOf } from '@/features/dazi/nest/copy';
 import { NestPetAvatar } from '@/features/dazi/project/NestPetAvatar';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
+import { useT } from '@/i18n';
 import { events } from '@/services/events';
 import { getDayRecords } from '@/services/queries';
 import { overlay } from '@/stores/overlayQueue';
@@ -84,23 +85,29 @@ export function buildLinkedNestsMap(state: NestState): Map<string, LinkedNestBad
   return map;
 }
 
-export function openLinkedNestsSheet(
-  project: ProjectEntity,
-  linkedNests: readonly LinkedNestBadge[],
-  onOpenNest: (nestId: string) => void,
-): void {
-  if (linkedNests.length === 0) return;
-  overlay.openSheet((close) => (
+function LinkedNestsSheetContent({
+  project,
+  linkedNests,
+  onOpenNest,
+  close,
+}: {
+  project: ProjectEntity;
+  linkedNests: readonly LinkedNestBadge[];
+  onOpenNest: (nestId: string) => void;
+  close: () => void;
+}) {
+  const { t } = useT('today');
+  return (
     <View style={styles.sheet}>
       <AppText variant="title3" accessibilityRole="header">
-        {project.name} · 我的搭子
+        {t('nestFeed.sheetTitle', { name: project.name })}
       </AppText>
       <StickerCard padding={0}>
         {linkedNests.map((nest, index) => (
           <ListRow
             key={nest.id}
             label={nest.name}
-            value="查看彼此进度"
+            value={t('nestFeed.viewProgress')}
             valueTone="link"
             showDivider={index > 0}
             right={
@@ -116,7 +123,7 @@ export function openLinkedNestsSheet(
         ))}
       </StickerCard>
       <CandyButton
-        label="管理关联"
+        label={t('nestFeed.manageLinks')}
         variant="secondary"
         onPress={() => {
           close();
@@ -124,15 +131,27 @@ export function openLinkedNestsSheet(
         }}
       />
     </View>
+  );
+}
+
+export function openLinkedNestsSheet(
+  project: ProjectEntity,
+  linkedNests: readonly LinkedNestBadge[],
+  onOpenNest: (nestId: string) => void,
+): void {
+  if (linkedNests.length === 0) return;
+  overlay.openSheet((close) => (
+    <LinkedNestsSheetContent project={project} linkedNests={linkedNests} onOpenNest={onOpenNest} close={close} />
   ));
 }
 
 export function NestActivityBanner({ activity, onPress }: { activity: TodayActivityItem; onPress: () => void }) {
   const { colors } = useTheme();
+  const { t } = useT('today');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${activity.text}，查看搭子消息`}
+      accessibilityLabel={t('nestFeed.activityA11y', { text: activity.text })}
       onPress={onPress}
       style={({ pressed }) => [
         styles.activityBar,
@@ -282,6 +301,7 @@ export function useNestPawBump(today: LocalDate, state: NestState): PawBumpBanne
 
 export function NestPawBanner({ banner }: { banner: PawBumpBanner | null }) {
   const { colors, surfaces } = useTheme();
+  const { t } = useT('today');
   const reduced = useMotionReduced();
   if (!banner) return null;
 
@@ -294,7 +314,7 @@ export function NestPawBanner({ banner }: { banner: PawBumpBanner | null }) {
     >
       <View
         accessibilityRole="text"
-        accessibilityLabel={`${banner.petName} 和你们碰爪啦`}
+        accessibilityLabel={t('nestFeed.pawA11y', { petName: banner.petName })}
         style={[
           styles.pawPill,
           {
@@ -306,7 +326,7 @@ export function NestPawBanner({ banner }: { banner: PawBumpBanner | null }) {
       >
         <NestPetAvatar pet={banner.pet} size={26} />
         <AppText variant="callout" tone="link" numberOfLines={1}>
-          {banner.petName} 和你们碰爪啦！
+          {t('nestFeed.pawBanner', { petName: banner.petName })}
         </AppText>
       </View>
     </Animated.View>

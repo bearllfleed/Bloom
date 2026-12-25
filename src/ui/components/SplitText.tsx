@@ -1,6 +1,6 @@
 /**
- * 逐字入场标题（y-motion split-title，仅用于一次性欢迎页主标题）：
- * - 按字符拆分，克制缓出上浮（apple 物理手感，无果冻回弹）；
+ * 逐字/逐词入场标题（y-motion split-title，仅用于一次性欢迎页主标题）：
+ * - 中文按字符拆分、英文按单词包裹再错峰上浮，彻底避免英文单词在行尾被拆成两半；
  * - 读屏将整句作为单一标题朗读，不拆字打扰辅助功能；
  * - 减弱动态时直接呈现普通整句 AppText。
  */
@@ -12,6 +12,9 @@ import { curves, useMotionReduced } from '@/ui/motion';
 import { duration } from '@/ui/tokens';
 
 import { AppText, type AppTextProps } from './AppText';
+import { hasCjkText, splitCharacters, splitTextGroups } from './splitTextGroups';
+
+export { splitCharacters, splitTextGroups };
 
 export interface SplitTextProps {
   text: string;
@@ -24,10 +27,6 @@ export interface SplitTextProps {
   distance?: number;
   accessibilityRole?: 'header' | 'text';
   style?: StyleProp<ViewStyle>;
-}
-
-export function splitCharacters(text: string): string[] {
-  return Array.from(text);
 }
 
 const SplitChar = memo(function SplitChar({
@@ -87,7 +86,10 @@ export function SplitText({
   style,
 }: SplitTextProps) {
   const reduced = useMotionReduced();
-  const chars = useMemo(() => splitCharacters(text), [text]);
+  const groups = useMemo(() => splitTextGroups(text), [text]);
+  const isLatin = useMemo(() => !hasCjkText(text), [text]);
+  // 英文字符数通常多于中文，适度收紧单字符错峰时长，保持总入场节奏轻快
+  const effectiveStagger = isLatin ? Math.min(charStaggerMs, 24) : charStaggerMs;
 
   if (reduced) {
     return (
@@ -106,18 +108,22 @@ export function SplitText({
       accessibilityLabel={text}
       style={[styles.row, { justifyContent }, style]}
     >
-      {chars.map((char, index) => (
-        <SplitChar
-          key={`${index}-${char}`}
-          char={char}
-          index={index}
-          delayMs={delayMs}
-          charStaggerMs={charStaggerMs}
-          distance={distance}
-          variant={variant}
-          tone={tone}
-          color={color}
-        />
+      {groups.map((group) => (
+        <View key={`${group.startIndex}-${group.chars.join('')}`} style={styles.wordGroup}>
+          {group.chars.map((char, offset) => (
+            <SplitChar
+              key={`${group.startIndex + offset}-${char}`}
+              char={char}
+              index={group.startIndex + offset}
+              delayMs={delayMs}
+              charStaggerMs={effectiveStagger}
+              distance={distance}
+              variant={variant}
+              tone={tone}
+              color={color}
+            />
+          ))}
+        </View>
       ))}
     </View>
   );
@@ -128,6 +134,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'baseline',
+  },
+  wordGroup: {
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
   },
   charMask: {
     overflow: 'hidden',

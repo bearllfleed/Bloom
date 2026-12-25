@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/i18n';
 import { daziClient } from '@/services/dazi';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
@@ -26,24 +27,25 @@ export function DaziPrivacyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useDaziState();
   const [busy, setBusy] = useState(false);
 
   const handleDisconnect = async () => {
     const ok = await overlay.confirm({
-      title: '断开当前测试身份码？',
-      message: '将清除本机内存中的测试身份码并退出搭子会话，不删除线上小队，也不影响你的个人记录。',
-      confirmLabel: '断开连接',
-      cancelLabel: '取消',
+      title: t('v1.privacy.disconnectTitle'),
+      message: t('v1.privacy.disconnectMessage'),
+      confirmLabel: t('v1.privacy.disconnectConfirm'),
+      cancelLabel: t('common.cancel'),
     });
     if (!ok) return;
     setBusy(true);
     try {
       await daziClient.disconnect();
-      overlay.toast('已断开搭子连接');
+      overlay.toast(t('v1.privacy.disconnectedToast'));
       router.replace('/dazi');
     } catch (error) {
-      overlay.toast(error instanceof Error ? error.message : '断开失败，请稍后重试');
+      overlay.toast(error instanceof Error ? error.message : t('v1.privacy.disconnectFailed'));
     } finally {
       setBusy(false);
     }
@@ -51,11 +53,10 @@ export function DaziPrivacyScreen() {
 
   const handleDeleteAccount = async () => {
     const ok = await overlay.confirm({
-      title: '删除搭子内测账号？',
-      message:
-        '将立即退出你参与的所有搭子小队，并删除线上搭子身份与已分享进度。你的本机个人项目、打卡记录与备份完全保留，不受影响。',
-      confirmLabel: '确认删除',
-      cancelLabel: '取消',
+      title: t('v1.privacy.deleteTitle'),
+      message: t('v1.privacy.deleteMessage'),
+      confirmLabel: t('v1.privacy.deleteConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
@@ -63,14 +64,22 @@ export function DaziPrivacyScreen() {
     try {
       await daziClient.send({ type: 'deleteAccount' });
       await daziClient.disconnect();
-      overlay.toast(state.offline ? '已记为待联网删除，连网后将立即提交' : '已删除搭子内测账号，本机个人数据未受影响');
+      overlay.toast(state.offline ? t('v1.privacy.deleteOfflineToast') : t('v1.privacy.deleteOnlineToast'));
       router.replace('/dazi');
     } catch (error) {
-      overlay.toast(error instanceof Error ? error.message : '删除未成功，请稍后重试');
+      overlay.toast(error instanceof Error ? error.message : t('v1.privacy.deleteFailed'));
     } finally {
       setBusy(false);
     }
   };
+
+  const statusText = !state.configured
+    ? t('v1.privacy.statusUnconfigured')
+    : !state.connected
+      ? t('v1.privacy.statusDisconnected')
+      : state.offline
+        ? t('v1.privacy.statusOffline')
+        : t('v1.privacy.statusConnected');
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
@@ -79,36 +88,27 @@ export function DaziPrivacyScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <StickerCard>
             <View style={styles.section}>
-              <AppText variant="title3">数据边界说明</AppText>
+              <AppText variant="title3">{t('v1.privacy.boundaryTitle')}</AppText>
               <AppText variant="body" tone="secondary">
                 {daziTrustCopy.localWithDazi}
               </AppText>
               <AppText variant="caption" tone="muted">
-                搭子会话与待发数据与个人 `.bloom` 备份相互隔离；截图或对方此前已保存的副本无法远程收回。
+                {t('v1.privacy.boundaryExtra')}
               </AppText>
             </View>
           </StickerCard>
 
           <StickerCard>
             <View style={styles.section}>
-              <AppText variant="title3">连接与待联网撤回</AppText>
-              <AppText variant="body">
-                当前状态：
-                {!state.configured
-                  ? '未配置服务'
-                  : !state.connected
-                    ? '未连接'
-                    : state.offline
-                      ? '离线（已保留会话）'
-                      : '已连接'}
-              </AppText>
+              <AppText variant="title3">{t('v1.privacy.connectionTitle')}</AppText>
+              <AppText variant="body">{t('v1.privacy.statusPrefix', { status: statusText })}</AppText>
               {state.pendingRevocations > 0 ? (
                 <>
                   <AppText variant="callout" tone="warning">
                     {daziCopy.pendingRevocationsWarning(state.pendingRevocations)}
                   </AppText>
                   <CandyButton
-                    label="立即重试待撤回操作"
+                    label={t('v1.privacy.retryRevocations')}
                     variant="secondary"
                     size="sm"
                     loading={state.busy}
@@ -117,7 +117,7 @@ export function DaziPrivacyScreen() {
                 </>
               ) : (
                 <AppText variant="caption" tone="muted">
-                  当前没有待联网确认的撤回操作。
+                  {t('v1.privacy.noPendingRevocations')}
                 </AppText>
               )}
             </View>
@@ -126,15 +126,15 @@ export function DaziPrivacyScreen() {
           {state.connected ? (
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">会话与账号操作</AppText>
+                <AppText variant="title3">{t('v1.privacy.actionsTitle')}</AppText>
                 <CandyButton
-                  label="断开测试身份码"
+                  label={t('v1.privacy.disconnectButton')}
                   variant="secondary"
                   disabled={busy}
                   onPress={() => void handleDisconnect()}
                 />
                 <CandyButton
-                  label="删除搭子账号"
+                  label={t('v1.privacy.deleteButton')}
                   variant="danger"
                   disabled={busy}
                   loading={busy}

@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 
+import { translate, useT } from '@/i18n';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -23,7 +24,11 @@ export interface OpenAccountAuthSheetOptions {
 
 export function openAccountAuthSheet(options: OpenAccountAuthSheetOptions = {}): void {
   overlay.openSheet((close) => (
-    <AccountAuthSheetBody title={options.title ?? '邮箱登录'} onAuthenticated={options.onAuthenticated} close={close} />
+    <AccountAuthSheetBody
+      title={options.title ?? translate('account.authSheet.defaultTitle', { ns: 'dazi' })}
+      onAuthenticated={options.onAuthenticated}
+      close={close}
+    />
   ));
 }
 
@@ -37,6 +42,7 @@ function AccountAuthSheetBody({
   close: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [challengeId, setChallengeId] = useState<string | null>(null);
@@ -68,7 +74,7 @@ function AccountAuthSheetBody({
       setSecondsLeft(Math.max(0, Math.ceil(res.retryAfterSeconds)));
       setCode('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取验证码失败，请重试');
+      setError(err instanceof Error ? err.message : t('account.authSheet.requestCodeFailed'));
     } finally {
       setBusy(false);
     }
@@ -89,7 +95,7 @@ function AccountAuthSheetBody({
       close();
       onAuthenticated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '验证失败，请核对验证码');
+      setError(err instanceof Error ? err.message : t('account.authSheet.verifyFailed'));
     } finally {
       setBusy(false);
     }
@@ -102,7 +108,7 @@ function AccountAuthSheetBody({
         <AppText variant="title3" style={styles.headTitle} accessibilityRole="header">
           {title}
         </AppText>
-        <RoundIconButton icon="close" label="关闭" onPress={close} />
+        <RoundIconButton icon="close" label={t('common.close')} onPress={close} />
       </View>
 
       <TextInput
@@ -118,9 +124,9 @@ function AccountAuthSheetBody({
         autoCapitalize="none"
         autoCorrect={false}
         textContentType="emailAddress"
-        placeholder="输入邮箱地址"
+        placeholder={t('account.authSheet.emailPlaceholder')}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel="邮箱地址"
+        accessibilityLabel={t('account.authSheet.emailA11y')}
         returnKeyType="send"
         onSubmitEditing={() => void handleRequestCode()}
         style={[styles.input, { backgroundColor: colors.sunken, borderColor: colors.hairline, color: colors.text }]}
@@ -140,16 +146,16 @@ function AccountAuthSheetBody({
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="oneTimeCode"
-            placeholder="验证码"
+            placeholder={t('account.authSheet.codePlaceholder')}
             placeholderTextColor={colors.textMuted}
-            accessibilityLabel="邮箱验证码"
+            accessibilityLabel={t('account.authSheet.codeA11y')}
             returnKeyType="done"
             onSubmitEditing={() => void handleVerify()}
             style={[styles.input, { backgroundColor: colors.sunken, borderColor: colors.hairline, color: colors.text }]}
           />
         </View>
         <CandyButton
-          label={secondsLeft > 0 ? `${secondsLeft}s` : '获取'}
+          label={secondsLeft > 0 ? `${secondsLeft}s` : t('account.authSheet.getCodeShort')}
           variant="secondary"
           size="md"
           disabled={busy || secondsLeft > 0 || !email.trim()}
@@ -166,14 +172,14 @@ function AccountAuthSheetBody({
       ) : null}
 
       <CandyButton
-        label="继续"
+        label={t('account.authSheet.continue')}
         loading={busy}
         disabled={busy || !challengeId || !code.trim()}
         onPress={() => void handleVerify()}
       />
 
       <AppText variant="caption" tone="muted" align="center">
-        未注册邮箱将自动注册
+        {t('account.authSheet.autoRegisterHint')}
       </AppText>
     </View>
   );

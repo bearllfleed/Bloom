@@ -1,6 +1,7 @@
 import { purgeV2Account } from './nestService';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { matchLocaleTag, type AppLocale } from '../../src/i18n/locale';
 import type {
   AccountCodePurpose,
   AccountCommand,
@@ -104,7 +105,7 @@ function ensureAndVerifySecretMarker(db: DatabaseSync, secret: string, now: numb
 export type AccountServiceOptions = {
   clock?: () => number;
   secret: string;
-  deliverCode: (email: string, code: string, purpose: string) => Promise<void>;
+  deliverCode: (email: string, code: string, purpose: string, locale?: AppLocale) => Promise<void>;
 };
 
 export type AccountExecuteResult = {
@@ -201,7 +202,7 @@ export class AccountService {
   private readonly db: DatabaseSync;
   private readonly clock: () => number;
   private readonly secret: string;
-  private readonly deliverCode: (email: string, code: string, purpose: string) => Promise<void>;
+  private readonly deliverCode: (email: string, code: string, purpose: string, locale?: AppLocale) => Promise<void>;
 
   constructor(db: DatabaseSync, options: AccountServiceOptions) {
     if (!options || typeof options.secret !== 'string' || options.secret.trim().length === 0) {
@@ -342,7 +343,12 @@ export class AccountService {
     });
   }
 
-  async execute(body: unknown, authHeader: string | undefined, source: string): Promise<AccountExecuteResult> {
+  async execute(
+    body: unknown,
+    authHeader: string | undefined,
+    source: string,
+    acceptLanguage?: string,
+  ): Promise<AccountExecuteResult> {
     const validated = validateAccountRequestBody(body);
     if (!validated.ok) {
       return errorResult(validated.status, validated.code, validated.error);
@@ -351,7 +357,12 @@ export class AccountService {
     const command: AccountCommand = validated.value;
     switch (command.type) {
       case 'requestCode':
-        return this.handleRequestCode(command, authHeader, source);
+        return this.handleRequestCode(
+          command,
+          authHeader,
+          source,
+          matchLocaleTag(acceptLanguage?.split(',')[0]) ?? undefined,
+        );
       case 'verifyCode':
         return this.handleVerifyCode(command);
       case 'refresh':
@@ -367,6 +378,7 @@ export class AccountService {
     cmd: RequestCodeCommand,
     authHeader: string | undefined,
     source: string,
+    locale?: AppLocale,
   ): Promise<AccountExecuteResult> {
     let authenticatedAccountId: string | null = null;
     const emailHmac = computeEmailHmac(this.secret, cmd.email);
@@ -531,7 +543,7 @@ export class AccountService {
 
     if (!prep.isDecoy && prep.plainCode !== null) {
       try {
-        await this.deliverCode(cmd.email, prep.plainCode, cmd.purpose);
+        await this.deliverCode(cmd.email, prep.plainCode, cmd.purpose, locale);
       } catch {
         withTransaction(this.db, () => {
           const failNow = this.clock();

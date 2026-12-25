@@ -1,84 +1,227 @@
 /**
- * 第三期界面文案：成就、心情与照片。业务规则仍留在 domain。
+ * 第三期界面文案：成就、心情与照片（由 achievement / mood / stats 语言包动态驱动）。
  */
+import { TIER_LABEL } from '@/domain/achievement/catalog';
+import { translate } from '@/i18n/core';
+
+const ta = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'achievement', ...opts });
+const tm = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'mood', ...opts });
+const tstat = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'stats', ...opts });
+
 export const achievementCopy = {
-  title: '成就',
-  collected: (owned: number, total: number) => `已收集 ${owned} / ${total}`,
-  recent: '最近获得',
-  all: '全部',
-  owned: '已获得',
-  locked: '未获得',
-  mystery: '神秘徽章',
-  newBadge: '新徽章',
-  accept: '收下',
-  acceptAll: (count: number) => `全部收下（${count} 枚）`,
-  visit: '查看成就',
-  reissueTitle: '你此前的每一次坚持，都已为你记录',
-  reissueCount: (count: number) => `补发了 ${count} 枚徽章`,
-  sameSeries: '同系列',
-  mysteryHint: '完成某个特别条件即可解锁',
-  remaining: (count: number, unit: string) => `还差 ${count} ${unit}`.trim(),
-  annualBadges: '获得徽章',
-  earnedFrom: (date: string, project: string) => `${date} 因「${project}」获得`,
-  seriesTitle: (name: string, owned: number, total: number) => `${name} · ${owned}/${total}`,
-  emptyGallery: '完成第一次打卡，即可解锁第一枚徽章',
-  tierLabel: { bud: '启程', floret: '进阶', bloom: '精通', rainbow: '典藏' } as Record<string, string>,
-  replay: '重放动画',
-} as const;
+  get title() {
+    return ta('title');
+  },
+  collected: (owned: number, total: number) => ta('collected', { owned, total }),
+  get recent() {
+    return ta('recent');
+  },
+  get all() {
+    return ta('all');
+  },
+  get owned() {
+    return ta('owned');
+  },
+  get locked() {
+    return ta('locked');
+  },
+  get mystery() {
+    return ta('mystery');
+  },
+  get newBadge() {
+    return ta('newBadge');
+  },
+  get accept() {
+    return ta('accept');
+  },
+  acceptAll: (count: number) => ta('acceptAll', { count }),
+  get visit() {
+    return ta('visit');
+  },
+  get reissueTitle() {
+    return ta('reissueTitle');
+  },
+  reissueCount: (count: number) => ta('reissueCount', { count }),
+  get sameSeries() {
+    return ta('sameSeries');
+  },
+  get mysteryHint() {
+    return ta('mysteryHint');
+  },
+  remaining: (count: number, unit: string) => ta('remaining', { count, unit }).trim(),
+  get annualBadges() {
+    return ta('annualBadges');
+  },
+  earnedFrom: (date: string, project: string) => ta('earnedFrom', { date, project }),
+  seriesTitle: (name: string, owned: number, total: number) => ta('seriesTitle', { name, owned, total }),
+  get emptyGallery() {
+    return ta('emptyGallery');
+  },
+  tierLabel: TIER_LABEL as Record<string, string>,
+  get replay() {
+    return ta('replay');
+  },
+};
 
 export const moodCopy = {
-  title: '心情记录',
-  dayTitle: '这一天',
-  question: '此刻心情如何',
-  placeholder: '记下此刻的想法或感受',
-  save: '保存',
-  cancel: '取消',
-  saved: '已保存',
-  all: '全部',
-  withPhotos: '只看有照片',
-  empty: '今天过得怎么样？',
-  firstEntry: '记下此刻',
-  emptyPhotos: '还没有带照片的心情记录',
-  write: '写心情',
-  writeShort: '记心情',
-  read: '看心情',
-  remember: '记下心情',
-  editDay: '编辑心情',
-  saveConflict: '这一天的心情已变更，请返回后重新打开',
-  linkProjects: '关联项目（可选）',
-  draft: '继续上次草稿',
-  discardTitle: '放弃这篇心情？',
-  keepWriting: '继续写',
-  discard: '放弃',
-  more: '更多',
-  edit: '编辑',
-  delete: '删除',
-  deleteTitle: '删除这篇心情？',
-  deleteMessage: '关联的照片也会一并删除',
-  deletedProject: '（已删除的项目）',
-  pickPhoto: '添加照片',
-  library: '从相册选',
-  camera: '拍一张',
-  retry: '重试',
-  remove: '移除照片',
-  maxLength: '最多 500 字',
-  faces: { ecstatic: '超开心', happy: '开心', calm: '平静', tired: '有点累', sad: '低落' },
-  processing: '正在处理',
-  close: '关闭',
-  deleted: '已删除',
-  photoAlt: (index: number) => `第 ${index} 张照片`,
-  morePhotos: (count: number) => `+${count}`,
-  cameraDenied: '未开启相机权限，可在系统设置中开启',
-  journalEmptyTitle: '心情记录',
-  dayWrite: '记下这一天的心情',
-  dayRead: '查看这一天的心情',
-} as const;
+  get title() {
+    return tm('title');
+  },
+  get dayTitle() {
+    return tm('dayTitle');
+  },
+  get question() {
+    return tm('question');
+  },
+  get placeholder() {
+    return tm('placeholder');
+  },
+  get save() {
+    return tm('save');
+  },
+  get cancel() {
+    return tm('cancel');
+  },
+  get saved() {
+    return tm('saved');
+  },
+  get all() {
+    return tm('all');
+  },
+  get withPhotos() {
+    return tm('withPhotos');
+  },
+  get empty() {
+    return tm('empty');
+  },
+  get firstEntry() {
+    return tm('firstEntry');
+  },
+  get emptyPhotos() {
+    return tm('emptyPhotos');
+  },
+  get write() {
+    return tm('write');
+  },
+  get writeShort() {
+    return tm('writeShort');
+  },
+  get read() {
+    return tm('read');
+  },
+  get remember() {
+    return tm('remember');
+  },
+  get editDay() {
+    return tm('editDay');
+  },
+  get saveConflict() {
+    return tm('saveConflict');
+  },
+  get linkProjects() {
+    return tm('linkProjects');
+  },
+  get draft() {
+    return tm('draft');
+  },
+  get discardTitle() {
+    return tm('discardTitle');
+  },
+  get keepWriting() {
+    return tm('keepWriting');
+  },
+  get discard() {
+    return tm('discard');
+  },
+  get more() {
+    return tm('more');
+  },
+  get edit() {
+    return tm('edit');
+  },
+  get delete() {
+    return tm('delete');
+  },
+  get deleteTitle() {
+    return tm('deleteTitle');
+  },
+  get deleteMessage() {
+    return tm('deleteMessage');
+  },
+  get deletedProject() {
+    return tm('deletedProject');
+  },
+  get pickPhoto() {
+    return tm('pickPhoto');
+  },
+  get library() {
+    return tm('library');
+  },
+  get camera() {
+    return tm('camera');
+  },
+  get retry() {
+    return tm('retry');
+  },
+  get remove() {
+    return tm('remove');
+  },
+  get maxLength() {
+    return tm('maxLength');
+  },
+  faces: {
+    get ecstatic() {
+      return tm('faces.ecstatic');
+    },
+    get happy() {
+      return tm('faces.happy');
+    },
+    get calm() {
+      return tm('faces.calm');
+    },
+    get tired() {
+      return tm('faces.tired');
+    },
+    get sad() {
+      return tm('faces.sad');
+    },
+  },
+  get processing() {
+    return tm('processing');
+  },
+  get close() {
+    return tm('close');
+  },
+  get deleted() {
+    return tm('deleted');
+  },
+  photoAlt: (index: number) => tm('photoAlt', { index }),
+  morePhotos: (count: number) => tm('morePhotos', { count }),
+  get cameraDenied() {
+    return tm('cameraDenied');
+  },
+  get journalEmptyTitle() {
+    return tm('journalEmptyTitle');
+  },
+  get dayWrite() {
+    return tm('dayWrite');
+  },
+  get dayRead() {
+    return tm('dayRead');
+  },
+};
 
 /** 毕业回顾里的徽章与心情节点 */
 export const reviewCopy = {
-  badges: '获得徽章',
-  badgeCount: (count: number) => `${count} 枚`,
-  mood: '心情片段',
-  moodCount: (count: number) => `${count} 篇心情`,
-  openMood: '查看心情',
-} as const;
+  get badges() {
+    return tstat('graduation.badges');
+  },
+  badgeCount: (count: number) => tstat('graduation.badgeCount', { count }),
+  get mood() {
+    return tstat('graduation.mood');
+  },
+  moodCount: (count: number) => tstat('graduation.moodCount', { count }),
+  get openMood() {
+    return tstat('graduation.openMood');
+  },
+};

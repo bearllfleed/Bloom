@@ -1,6 +1,7 @@
 import { defaultNestStorage } from '@/data/dazi/nestDb';
 import { NestAccountRepo } from '@/data/dazi/nestRepo';
 import { daziRestoreGate } from '@/data/dazi/restoreGate';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { events } from '@/services/events';
 import { projectService } from '@/services/projectService';
@@ -14,7 +15,7 @@ export function recoveryScope() {
   const { identity, overview } = accountClient.getState();
   const origin = resolveAccountConfig().baseUrl;
   if (!identity || !origin || overview?.currentDeviceId !== identity.deviceId || daziRestoreGate.isBlocked())
-    throw Error('请等待账号和个人数据恢复完成');
+    throw Error(translate('service.recoveryRuntime.waitRestore', { ns: 'dazi' }));
   return JSON.stringify(['recovery', origin, identity.subject, identity.deviceId, defaultEnsureDatasetKey()]);
 }
 let wake: (() => void) | undefined;

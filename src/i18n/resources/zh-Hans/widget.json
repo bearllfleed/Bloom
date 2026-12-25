@@ -1,0 +1,35 @@
+{
+  "openToRefresh": "打开日芽刷新",
+  "emptyRest": "今天休息",
+  "emptyAdd": "去添加项目",
+  "reselectProject": "长按重新选择项目",
+  "reselectShort": "请重新选择项目",
+  "chooseTitle": "选择日芽项目",
+  "chooseEmpty": "请先打开日芽，添加项目",
+  "todayHeader": "今天的事",
+  "recent12Weeks": "近 12 周",
+  "periodWeekPrefix": "本周 ",
+  "periodMonthPrefix": "本月 ",
+  "actions": {
+    "checkIn": "打卡",
+    "focus": "专注",
+    "done": "达标",
+    "log": "记录",
+    "rest": "休息"
+  },
+  "units": {
+    "minExact": "{{m}} 分",
+    "minSec": "{{m}}分{{s}}秒"
+  },
+  "formats": {
+    "inlineSummary": "日芽 · {{completed}}/{{planned}} 项",
+    "completedSub": "{{weekday}} · 完成 {{completed}} 项",
+    "plannedSuffix": "/ {{planned}} 项",
+    "perfectDays": "全勤 {{count}} 天",
+    "totalDays": "累计  {{count}} 天",
+    "streakDays": "连续  {{count}} 天",
+    "a11yRing": "已完成 {{completed}} 项，共 {{planned}} 项",
+    "a11yGarden": "本月花园",
+    "a11yHeat": "近 12 周打卡分布"
+  }
+}

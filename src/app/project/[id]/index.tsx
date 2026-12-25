@@ -18,7 +18,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatMonthDay } from '@/domain/date';
+import { formatMonthDay, monthShortName } from '@/domain/date';
+import { formatUnit } from '@/domain/project';
 import { formatValue } from '@/domain/quantity';
 import { graduationCopy } from '@/copy/phase2';
 import { detailCopy, projectsCopy } from '@/copy/project';
@@ -35,6 +36,7 @@ import { recordTimeLabel } from '@/features/history/recordActions';
 import { deleteProject, graduateEarly, pauseProject, resumeProject } from '@/features/projects/projectActions';
 import { openAmount } from '@/features/today/AmountSheet';
 import { checkInWithFeedback } from '@/features/today/checkInFlow';
+import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { useFocusSession } from '@/services/focusService';
 import { healthWaterService } from '@/services/healthWaterService';
@@ -61,11 +63,11 @@ import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 
 type FootprintTab = 'trend' | 'month' | 'year';
 
-function unitOf(unit: string, projectUnit: string): string {
-  if (unit === 'week') return '周';
-  if (unit === 'month') return '月';
-  if (unit === 'times') return projectUnit;
-  return '天';
+function unitOf(unit: string, projectUnit: string, count: number): string {
+  if (unit === 'week') return translate('detail.unitWeek', { ns: 'project', count });
+  if (unit === 'month') return translate('detail.unitMonth', { ns: 'project', count });
+  if (unit === 'times') return formatUnit(projectUnit, count);
+  return translate('detail.unitDay', { ns: 'project', count });
 }
 
 function formatWithCommas(raw: string): string {
@@ -84,6 +86,7 @@ function ProjectYear({
   doneColor: string;
 }) {
   const { colors } = useTheme();
+  const { t, locale } = useT('project');
   const { width } = useWindowDimensions();
   const available = Math.max(200, width - inset.page * 2);
   const cellSize = 9;
@@ -104,19 +107,19 @@ function ProjectYear({
     <View style={styles.yearBlock}>
       <View style={styles.yearHead}>
         <AppText variant="callout" color={colors.text} style={styles.bold}>
-          {year} 年 · 达标 {doneCount} 天
+          {t('detail.yearSummary', { year, count: doneCount })}
         </AppText>
         <View style={styles.yearLegend}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: colors.sunken }]} />
             <AppText variant="micro" tone="muted">
-              未记
+              {t('detail.yearLegendMissed')}
             </AppText>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: doneColor }]} />
             <AppText variant="micro" tone="muted">
-              达标
+              {t('detail.yearLegendDone')}
             </AppText>
           </View>
         </View>
@@ -131,21 +134,11 @@ function ProjectYear({
         />
       </View>
       <View style={styles.yearAxis}>
-        <AppText variant="micro" tone="muted">
-          1月
-        </AppText>
-        <AppText variant="micro" tone="muted">
-          4月
-        </AppText>
-        <AppText variant="micro" tone="muted">
-          7月
-        </AppText>
-        <AppText variant="micro" tone="muted">
-          10月
-        </AppText>
-        <AppText variant="micro" tone="muted">
-          12月
-        </AppText>
+        {[1, 4, 7, 10, 12].map((m) => (
+          <AppText key={m} variant="micro" tone="muted">
+            {monthShortName(m, locale)}
+          </AppText>
+        ))}
       </View>
     </View>
   );
@@ -155,6 +148,7 @@ export default function ProjectDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('project');
   const { id } = useLocalSearchParams<{ id: string }>();
   const weekStart = usePrefs((s) => s.weekStart);
   const summary = useLiveQuery(() => getProjectSummary(id), [id, weekStart], ['projects', 'checkins', 'clock']);
@@ -227,7 +221,7 @@ export default function ProjectDetailScreen() {
     return (
       <View style={[styles.root, { backgroundColor: colors.background }]}>
         <TopBar onBack={() => router.back()} />
-        <EmptyState message="这个项目找不到了" mood="puzzled" />
+        <EmptyState message={t('detail.notFound')} mood="puzzled" />
       </View>
     );
   }
@@ -239,9 +233,16 @@ export default function ProjectDetailScreen() {
   const duration = measure?.mode === 'duration';
   const value = state?.period?.achieved ?? state?.count ?? 0;
   const target = state?.period?.target ?? state?.target ?? 0;
-  const unit = state?.period?.unit === 'days' ? '天' : project.unit;
+  const unit =
+    state?.period?.unit === 'days'
+      ? t('detail.unitDay', { count: target || value })
+      : formatUnit(project.unit, target || value);
   const format = (n: number) => formatWithCommas(measure ? formatValue(n, measure) : String(n));
-  const period = state?.period ? (state.period.period.type === 'week' ? '本周' : '本月') : '今天';
+  const period = state?.period
+    ? state.period.period.type === 'week'
+      ? t('detail.periodWeek')
+      : t('detail.periodMonth')
+    : t('detail.periodToday');
   const record = () => openDayRecords(id, today);
   const inspect = Boolean(state?.dayCompleted || state?.bloomed || state?.tapAction === 'menu');
   const custom =
@@ -250,20 +251,20 @@ export default function ProjectDetailScreen() {
 
   const footprintOptions: readonly { value: FootprintTab; label: string }[] = latestMeasure
     ? [
-        { value: 'trend', label: '趋势' },
-        { value: 'month', label: '月历' },
-        { value: 'year', label: '年度' },
+        { value: 'trend', label: t('detail.tabTrend') },
+        { value: 'month', label: t('detail.tabMonth') },
+        { value: 'year', label: t('detail.tabYear') },
       ]
     : [
-        { value: 'month', label: '月历' },
-        { value: 'year', label: '年度' },
+        { value: 'month', label: t('detail.tabMonth') },
+        { value: 'year', label: t('detail.tabYear') },
       ];
 
   const openMore = () => {
     const items: MenuItem[] = [];
     if (isDaziEnabled() && status === 'active') {
       items.push({
-        label: '和搭子一起',
+        label: t('detail.shareWithDazi'),
         icon: 'share',
         onPress: () => openNestProjects({ mode: 'share', projectId: project.id }),
       });
@@ -319,7 +320,7 @@ export default function ProjectDetailScreen() {
           />
           <View style={styles.floatingBarInner}>
             <View style={styles.floatingSide}>
-              <RoundIconButton icon="back" onPress={() => router.back()} label="返回" />
+              <RoundIconButton icon="back" onPress={() => router.back()} label={t('actions.back', { ns: 'common' })} />
             </View>
             <View style={styles.floatingTitleBox} pointerEvents="none">
               <Animated.View style={[styles.floatingTitleLayer, defaultTitleStyle]}>
@@ -384,7 +385,7 @@ export default function ProjectDetailScreen() {
                         <View style={styles.doneBadge}>
                           <PoppyMark size={15} color={colors.petal} />
                           <AppText variant="caption" color={colors.emphasis} style={styles.bold}>
-                            已达标
+                            {t('detail.goalMet')}
                           </AppText>
                         </View>
                       ) : null}
@@ -417,7 +418,13 @@ export default function ProjectDetailScreen() {
 
             {duration ? (
               <CandyButton
-                label={live ? '继续专注' : status === 'active' ? '开始专注' : '专注与日志'}
+                label={
+                  live
+                    ? t('detail.resumeFocus')
+                    : status === 'active'
+                      ? t('detail.startFocus')
+                      : t('detail.focusAndLog')
+                }
                 onPress={() => router.push(focusLink(id))}
               />
             ) : status === 'active' && state && state.tapAction !== 'blocked' ? (
@@ -425,12 +432,12 @@ export default function ProjectDetailScreen() {
                 variant={inspect ? 'secondary' : 'primary'}
                 label={
                   inspect
-                    ? '查看今天的记录'
+                    ? t('detail.viewTodayRecords')
                     : custom
-                      ? '输入数量'
+                      ? t('detail.enterAmount')
                       : measure?.quick
-                        ? `＋ ${format(measure.quick)} ${project.unit}`
-                        : '记一笔'
+                        ? `+ ${format(measure.quick)} ${project.unit}`
+                        : t('detail.logOnce')
                 }
                 onPress={() => {
                   if (inspect) return record();
@@ -439,10 +446,12 @@ export default function ProjectDetailScreen() {
                 }}
               />
             ) : null}
-            {status === 'paused' ? <CandyButton label="恢复项目" onPress={() => resumeProject(project)} /> : null}
+            {status === 'paused' ? (
+              <CandyButton label={t('detail.resumeProject')} onPress={() => resumeProject(project)} />
+            ) : null}
             {project.motto ? (
               <AppText variant="caption" tone="secondary" style={styles.motto}>
-                「{project.motto}」
+                {t('detail.mottoQuote', { motto: project.motto })}
               </AppText>
             ) : null}
           </View>
@@ -452,14 +461,14 @@ export default function ProjectDetailScreen() {
             <StatTile
               label={projectsCopy.streak}
               value={summary.streak.current}
-              unit={unitOf(summary.streak.unit, project.unit)}
+              unit={unitOf(summary.streak.unit, project.unit, summary.streak.current)}
               size="M"
               countUpKey={`detail-streak:${project.id}`}
             />
             <StatTile
               label={projectsCopy.bestStreak}
               value={summary.streak.best}
-              unit={unitOf(summary.streak.unit, project.unit)}
+              unit={unitOf(summary.streak.unit, project.unit, summary.streak.best)}
               size="M"
               countUpKey={`detail-best:${project.id}`}
             />
@@ -473,7 +482,7 @@ export default function ProjectDetailScreen() {
             <StatTile
               label={projectsCopy.total}
               value={summary.total.value}
-              unit={unitOf(summary.total.unit, project.unit)}
+              unit={unitOf(summary.total.unit, project.unit, summary.total.value)}
               size="M"
               countUpKey={`detail-total:${project.id}`}
             />
@@ -508,7 +517,7 @@ export default function ProjectDetailScreen() {
 
           {/* 第二层：统一「记录足迹」双弹簧下划线 Tab（趋势 / 月历 / 年度） */}
           <View style={styles.footprintSection}>
-            <AppText variant="title2">记录足迹</AppText>
+            <AppText variant="title2">{t('detail.footprintTitle')}</AppText>
             <SegmentedControl underline options={footprintOptions} value={activeTab} onChange={setView} />
             <ContentTransition value={activeTab} style={styles.footprintBody}>
               {activeTab === 'trend' && latestMeasure ? (
@@ -579,21 +588,21 @@ export default function ProjectDetailScreen() {
                         </AppText>
                         <AppText variant="caption" tone="muted">
                           {item.sessionId
-                            ? '专注'
+                            ? t('source.focus')
                             : item.source === 'app'
-                              ? '手动'
+                              ? t('source.manual')
                               : item.source === 'widget'
-                                ? '组件'
-                                : '提醒'}
+                                ? t('source.widgetShort')
+                                : t('source.reminderShort')}
                         </AppText>
                       </View>
                       <AppText variant="numberS" color={colors.text} style={styles.bold}>
-                        {format(item.valueMinor ?? 1)} {project.unit}
+                        {format(item.valueMinor ?? 1)} {formatUnit(project.unit, item.valueMinor ?? 1)}
                       </AppText>
                     </View>
                     {item.note ? (
                       <AppText variant="caption" tone="secondary" numberOfLines={2} style={styles.recentNote}>
-                        「{item.note}」
+                        {t('detail.noteQuote', { note: item.note })}
                       </AppText>
                     ) : null}
                   </Pressable>

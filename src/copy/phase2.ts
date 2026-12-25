@@ -1,188 +1,483 @@
 /**
- * 第 2 期文案：提醒、统计、毕业、备份、偏好。
+ * 第 2 期文案：提醒、统计、毕业、备份、偏好（由 settings / stats 语言包动态驱动）。
  */
+import { formatUnit } from '@/domain/project';
+import { translate } from '@/i18n/core';
+
+const ts = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'settings', ...opts });
+const tstat = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'stats', ...opts });
 
 export const reminderCopy = {
-  row: '提醒',
-  unset: '未设置',
-  off: '已关闭',
-  permissionOff: '通知未开启',
-  title: '提醒',
-  add: '添加提醒时间',
-  duplicate: '这个时间已经添加过',
-  skipDone: '当天完成后不再提醒',
-  skipPeriod: '本周达标后不再提醒',
-  skipPeriodMonth: '本月达标后不再提醒',
-  hour: '点',
-  minute: '分',
-  addThis: '添加这个时间',
-  done: '确定',
-  primerTitle: '按时轻声提醒你',
-  primerMessage: '仅用于习惯打卡提醒，不会发送无关消息',
-  primerYes: '开启',
-  primerNo: '暂不',
-  weekdays: (days: string) => `只在每周${days}提醒`,
-  monthDates: (dates: string) => `只在每月${dates}提醒`,
-  checkTitle: '提醒检查',
-  ready: '已准备就绪',
-  readyDetail: '提醒会按设定时间准时送达',
-  problem: (n: number) => `还有 ${n} 项需要设置`,
-  permission: '通知权限',
-  permissionOn: '已开启',
-  permissionGo: '去开启',
-  exact: '精确闹钟',
-  exactOn: '已开启',
-  background: (brand: string) => `后台运行（${brand}）`,
-  focusNote: '专注模式开启时提醒可能会被静音',
-  evening: '晚间汇总提醒',
-  test: '发送测试提醒（5 秒后）',
-  testToast: '5 秒后会收到测试提醒，可先返回桌面查看',
-  upcoming: '接下来的提醒',
-  noneUpcoming: '暂无已排程的提醒',
-  crowded: '提醒数量较多，建议每两天打开一次日芽',
-  today: '今天',
-  tomorrow: '明天',
-} as const;
+  get row() {
+    return ts('reminder.row');
+  },
+  get unset() {
+    return ts('reminder.unset');
+  },
+  get off() {
+    return ts('reminder.off');
+  },
+  get permissionOff() {
+    return ts('reminder.permissionOff');
+  },
+  get title() {
+    return ts('reminder.title');
+  },
+  get add() {
+    return ts('reminder.add');
+  },
+  get duplicate() {
+    return ts('reminder.duplicate');
+  },
+  get skipDone() {
+    return ts('reminder.skipDone');
+  },
+  get skipPeriod() {
+    return ts('reminder.skipPeriod');
+  },
+  get skipPeriodMonth() {
+    return ts('reminder.skipPeriodMonth');
+  },
+  get hour() {
+    return ts('reminder.hour');
+  },
+  get minute() {
+    return ts('reminder.minute');
+  },
+  get addThis() {
+    return ts('reminder.addThis');
+  },
+  get done() {
+    return ts('reminder.done');
+  },
+  get primerTitle() {
+    return ts('reminder.primerTitle');
+  },
+  get primerMessage() {
+    return ts('reminder.primerMessage');
+  },
+  get primerYes() {
+    return ts('reminder.primerYes');
+  },
+  get primerNo() {
+    return ts('reminder.primerNo');
+  },
+  weekdays: (days: string) => ts('reminder.weekdays', { days }),
+  monthDates: (dates: string) => ts('reminder.monthDates', { dates }),
+  get checkTitle() {
+    return ts('reminder.checkTitle');
+  },
+  get ready() {
+    return ts('reminder.ready');
+  },
+  get readyDetail() {
+    return ts('reminder.readyDetail');
+  },
+  problem: (n: number) => ts('reminder.problem', { count: n }),
+  get permission() {
+    return ts('reminder.permission');
+  },
+  get permissionOn() {
+    return ts('reminder.permissionOn');
+  },
+  get permissionGo() {
+    return ts('reminder.permissionGo');
+  },
+  get exact() {
+    return ts('reminder.exact');
+  },
+  get exactOn() {
+    return ts('reminder.exactOn');
+  },
+  background: (brand: string) => ts('reminder.background', { brand }),
+  get focusNote() {
+    return ts('reminder.focusNote');
+  },
+  get evening() {
+    return ts('reminder.evening');
+  },
+  get test() {
+    return ts('reminder.test');
+  },
+  get testToast() {
+    return ts('reminder.testToast');
+  },
+  get upcoming() {
+    return ts('reminder.upcoming');
+  },
+  get noneUpcoming() {
+    return ts('reminder.noneUpcoming');
+  },
+  get crowded() {
+    return ts('reminder.crowded');
+  },
+  get today() {
+    return ts('reminder.today');
+  },
+  get tomorrow() {
+    return ts('reminder.tomorrow');
+  },
+};
 
 export const statsCopy = {
-  title: '统计',
-  records: '记录',
-  overview: '总览',
-  month: '月',
-  year: '年',
-  active: '进行中',
-  recordDays: '记录天数',
-  total: '累计打卡',
-  best: '最长连续',
-  unitCount: '个',
-  unitDay: '天',
-  unitTimes: '次',
-  garden: '年度热力',
-  weeks: '最近 12 周',
-  habit: '打卡规律',
-  habitEmpty: '多记录几次后，这里会显示你的打卡规律',
-  busiestDay: (weekday: string) => `${weekday}完成最多`,
-  monthCheckins: '打卡天数',
-  perfect: '全勤日',
-  rate: '完成率',
-  vsLast: (n: number) => `较上月${n > 0 ? '+' : ''}${n}%`,
-  ranking: '项目排行',
-  highlight: '本月亮点',
-  graduated: '已毕业项目',
-  empty: '开始打卡后，这里会生成你的习惯统计',
-  emptyAction: '去打卡',
-  weekPoint: (week: number, count: number) => `第 ${week} 周 · ${count} 次`,
-  heatCaption: (date: string, done: number, planned: number) => `${date} · 完成 ${done}/${planned}`,
-} as const;
+  get title() {
+    return tstat('title');
+  },
+  get records() {
+    return tstat('records');
+  },
+  get overview() {
+    return tstat('overview');
+  },
+  get month() {
+    return tstat('month');
+  },
+  get year() {
+    return tstat('year');
+  },
+  get active() {
+    return tstat('active');
+  },
+  get recordDays() {
+    return tstat('recordDays');
+  },
+  get total() {
+    return tstat('total');
+  },
+  get best() {
+    return tstat('best');
+  },
+  get unitCount() {
+    return tstat('unitCount');
+  },
+  get unitDay() {
+    return tstat('unitDay');
+  },
+  get unitTimes() {
+    return tstat('unitTimes');
+  },
+  get garden() {
+    return tstat('garden');
+  },
+  get weeks() {
+    return tstat('weeks');
+  },
+  get habit() {
+    return tstat('habit');
+  },
+  get habitEmpty() {
+    return tstat('habitEmpty');
+  },
+  busiestDay: (weekday: string) => tstat('busiestDay', { weekday }),
+  get monthCheckins() {
+    return tstat('monthCheckins');
+  },
+  get perfect() {
+    return tstat('perfect');
+  },
+  get rate() {
+    return tstat('rate');
+  },
+  vsLast: (n: number) => tstat('vsLast', { signed: `${n > 0 ? '+' : ''}${n}` }),
+  get ranking() {
+    return tstat('ranking');
+  },
+  get highlight() {
+    return tstat('highlight');
+  },
+  get graduated() {
+    return tstat('graduated');
+  },
+  get empty() {
+    return tstat('empty');
+  },
+  get emptyAction() {
+    return tstat('emptyAction');
+  },
+  weekPoint: (week: number, count: number) => tstat('weekPoint', { week, count }),
+  heatCaption: (date: string, done: number, planned: number) => tstat('heatCaption', { date, done, planned }),
+};
 
 export const graduationCopy = {
-  early: '提前毕业',
-  earlyTitle: (name: string) => `确认让「${name}」提前毕业？`,
-  earlyMessage: '毕业后不再出现在今日列表，历史记录会完整保留',
-  earlyConfirm: '确认毕业',
-  earlyCancel: '取消',
-  review: '查看回顾',
-  again: '再来一轮',
-  againTitle: (name: string) => `再来一轮「${name}」`,
-  certificate: '结业纪念',
-  awardedTo: (name: string) => `授予 ${name || '你'}`,
-  days: (n: number) => `共 ${n} 天`,
-  doneDays: '完成',
-  rate: '完成率',
-  best: '最长连续',
-  full: '全勤完成，每一天都算数',
-  solid: '这段时间，你很认真',
-  gentle: '走过的每一步，都算数',
-  lookBack: '回顾这段旅程',
-  keep: '收下纪念',
-  more: (n: number) => `还有 ${n} 个项目毕业`,
-  journey: (name: string) => `${name}的旅程`,
-  planted: '开启这项计划',
-  firstFlower: '首次完成打卡',
-  bestRun: (n: number) => `最长连续 ${n} 天`,
-  monthGarden: '本月完成记录',
-  graduated: '顺利毕业',
-  seeRecords: (n: number) => `查看全部 ${n} 条打卡记录`,
-  monthDone: (n: number, unit: string) => `本月完成 ${n} ${unit}`,
-  notes: '成绩记录',
-  allNotes: '全部成绩',
-  vineLeft: (done: number, total: number, left: number) => `第 ${done} 天 / 共 ${total} 天 · 还有 ${left} 天完成`,
-  vineDone: (total: number) => `共 ${total} 天，已顺利毕业`,
-} as const;
+  get early() {
+    return tstat('graduation.early');
+  },
+  earlyTitle: (name: string) => tstat('graduation.earlyTitle', { name }),
+  get earlyMessage() {
+    return tstat('graduation.earlyMessage');
+  },
+  get earlyConfirm() {
+    return tstat('graduation.earlyConfirm');
+  },
+  get earlyCancel() {
+    return tstat('graduation.earlyCancel');
+  },
+  get review() {
+    return tstat('graduation.review');
+  },
+  get again() {
+    return tstat('graduation.again');
+  },
+  againTitle: (name: string) => tstat('graduation.againTitle', { name }),
+  get certificate() {
+    return tstat('graduation.certificate');
+  },
+  awardedTo: (name: string) => tstat('graduation.awardedTo', { name: name || tstat('graduation.awardedYou') }),
+  days: (n: number) => tstat('graduation.days', { count: n }),
+  get doneDays() {
+    return tstat('graduation.doneDays');
+  },
+  get rate() {
+    return tstat('graduation.rate');
+  },
+  get best() {
+    return tstat('graduation.best');
+  },
+  get full() {
+    return tstat('graduation.full');
+  },
+  get solid() {
+    return tstat('graduation.solid');
+  },
+  get gentle() {
+    return tstat('graduation.gentle');
+  },
+  get lookBack() {
+    return tstat('graduation.lookBack');
+  },
+  get keep() {
+    return tstat('graduation.keep');
+  },
+  more: (n: number) => tstat('graduation.more', { count: n }),
+  journey: (name: string) => tstat('graduation.journey', { name }),
+  get planted() {
+    return tstat('graduation.planted');
+  },
+  get firstFlower() {
+    return tstat('graduation.firstFlower');
+  },
+  bestRun: (n: number) => tstat('graduation.bestRun', { count: n }),
+  get monthGarden() {
+    return tstat('graduation.monthGarden');
+  },
+  get graduated() {
+    return tstat('graduation.graduated');
+  },
+  seeRecords: (n: number) => tstat('graduation.seeRecords', { count: n }),
+  monthDone: (n: number, unit: string) => tstat('graduation.monthDone', { count: n, unit: formatUnit(unit, n) }),
+  get notes() {
+    return tstat('graduation.notes');
+  },
+  get allNotes() {
+    return tstat('graduation.allNotes');
+  },
+  vineLeft: (done: number, total: number, left: number) => tstat('graduation.vineLeft', { done, total, left }),
+  vineDone: (total: number) => tstat('graduation.vineDone', { total }),
+};
 
 export const backupCopy = {
-  title: '备份与恢复',
-  headline: '你的数据只保存在这台手机里',
-  detail: '换手机或重装前，记得先导出备份',
-  never: '还没有备份',
-  last: (label: string) => `上次备份：${label}`,
-  due: '建议备份',
-  export: '导出备份文件',
-  restore: '从备份恢复',
-  csv: '导出表格',
-  snapshots: '自动快照',
-  reminder: '备份提醒',
-  packing: '正在打包',
-  save: '存储到文件',
-  share: '发送到……',
-  saved: '已完成备份',
-  counts: (projects: number, records: number) => `${projects} 个项目 · ${records} 条记录`,
-  every7: '每 7 天',
-  every14: '每 14 天',
-  every30: '每 30 天',
-  neverRemind: '从不',
-  snapshotEmpty: '还没有自动快照。每周会自动保留一份，卸载 App 会同步清除',
-  preimport: '导入前自动备份',
-  weekly: '每周快照',
-  importTitle: '恢复备份',
+  get title() {
+    return ts('backup.title');
+  },
+  get headline() {
+    return ts('backup.headline');
+  },
+  get detail() {
+    return ts('backup.detail');
+  },
+  get never() {
+    return ts('backup.never');
+  },
+  last: (label: string) => ts('backup.last', { label }),
+  get due() {
+    return ts('backup.due');
+  },
+  get export() {
+    return ts('backup.export');
+  },
+  get restore() {
+    return ts('backup.restore');
+  },
+  get csv() {
+    return ts('backup.csv');
+  },
+  get snapshots() {
+    return ts('backup.snapshots');
+  },
+  get reminder() {
+    return ts('backup.reminder');
+  },
+  get packing() {
+    return ts('backup.packing');
+  },
+  get save() {
+    return ts('backup.save');
+  },
+  get share() {
+    return ts('backup.share');
+  },
+  get saved() {
+    return ts('backup.saved');
+  },
+  counts: (projects: number, records: number) => ts('backup.counts', { projects, records }),
+  get every7() {
+    return ts('backup.every7');
+  },
+  get every14() {
+    return ts('backup.every14');
+  },
+  get every30() {
+    return ts('backup.every30');
+  },
+  get neverRemind() {
+    return ts('backup.neverRemind');
+  },
+  get snapshotEmpty() {
+    return ts('backup.snapshotEmpty');
+  },
+  get preimport() {
+    return ts('backup.preimport');
+  },
+  get weekly() {
+    return ts('backup.weekly');
+  },
+  get importTitle() {
+    return ts('backup.importTitle');
+  },
   from: (platform: string) =>
-    platform === 'ios' ? '来自 iPhone' : platform === 'android' ? '来自 Android' : '来自这台设备',
-  replaceHint: '恢复后，这台手机上当前的数据会被替换',
-  autoHint: '恢复前会先自动备份当前数据',
-  replace: '替换并恢复',
-  cancel: '取消',
-  restoring: '正在恢复',
-  welcome: '数据已恢复完成',
-  goSee: '去看看',
-  failed: '恢复未成功，当前数据保持不变',
-  cleanupFailedTitle: '新数据已恢复，但旧临时文件清理未完成',
-  uncertainFailedTitle: '恢复中断，当前数据状态尚未确认',
-  recoveryPendingTitle: '存在未完成的恢复操作，已阻止覆盖',
-  retryRecover: '重试修复',
-  rolledBackDetail: '已安全回退到恢复前的数据',
-  pendingRecoveryBanner: '上次恢复尚未收尾，已暂停搭子同步与新的恢复覆盖操作',
-  logs: '导出诊断日志',
-  ok: '知道了',
-  moods: (moods: number, photos: number) => `${moods} 篇心情 · ${photos} 张照片`,
-} as const;
+    platform === 'ios'
+      ? ts('backup.fromIos')
+      : platform === 'android'
+        ? ts('backup.fromAndroid')
+        : ts('backup.fromLocal'),
+  get replaceHint() {
+    return ts('backup.replaceHint');
+  },
+  get autoHint() {
+    return ts('backup.autoHint');
+  },
+  get replace() {
+    return ts('backup.replace');
+  },
+  get cancel() {
+    return ts('backup.cancel');
+  },
+  get restoring() {
+    return ts('backup.restoring');
+  },
+  get welcome() {
+    return ts('backup.welcome');
+  },
+  get goSee() {
+    return ts('backup.goSee');
+  },
+  get failed() {
+    return ts('backup.failed');
+  },
+  get cleanupFailedTitle() {
+    return ts('backup.cleanupFailedTitle');
+  },
+  get uncertainFailedTitle() {
+    return ts('backup.uncertainFailedTitle');
+  },
+  get recoveryPendingTitle() {
+    return ts('backup.recoveryPendingTitle');
+  },
+  get retryRecover() {
+    return ts('backup.retryRecover');
+  },
+  get rolledBackDetail() {
+    return ts('backup.rolledBackDetail');
+  },
+  get pendingRecoveryBanner() {
+    return ts('backup.pendingRecoveryBanner');
+  },
+  get logs() {
+    return ts('backup.logs');
+  },
+  get ok() {
+    return ts('backup.ok');
+  },
+  moods: (moods: number, photos: number) => ts('backup.moods', { moods, photos }),
+};
 
 export const prefsCopy = {
-  title: '偏好设置',
-  appearance: '外观',
-  appearanceSystem: '跟随系统',
-  appearanceLight: '浅色',
-  appearanceDark: '深色',
-  appearanceHint: '日间暖纸松绿、夜间深青夜窗，默认跟随系统切换',
-  weekStart: '每周起始日',
-  monday: '周一',
-  sunday: '周日',
-  weekHint: '按周计算的项目会按新的起点重新统计',
-  dayEnd: '每日结算时间',
-  dayEndHint: '凌晨这个时间点之前的打卡，计入前一天',
-  calendar: '首页日历',
-  remember: '记住上次',
-  month: '月',
-  week: '周',
-  haptics: '触感反馈',
-  hapticsHint: '切换选项、记下一笔或完成目标时，轻轻振动。',
-  sound: '应用内音效',
-  soundHint: '达标、专注结束或送花时，播放短音。不影响系统提醒。',
-  silentHint: '静音模式下不播放。',
-} as const;
+  get title() {
+    return ts('prefs.title');
+  },
+  get appearance() {
+    return ts('prefs.appearance');
+  },
+  get appearanceSystem() {
+    return ts('prefs.appearanceSystem');
+  },
+  get appearanceLight() {
+    return ts('prefs.appearanceLight');
+  },
+  get appearanceDark() {
+    return ts('prefs.appearanceDark');
+  },
+  get appearanceHint() {
+    return ts('prefs.appearanceHint');
+  },
+  get weekStart() {
+    return ts('prefs.weekStart');
+  },
+  get monday() {
+    return ts('prefs.monday');
+  },
+  get sunday() {
+    return ts('prefs.sunday');
+  },
+  get weekHint() {
+    return ts('prefs.weekHint');
+  },
+  get dayEnd() {
+    return ts('prefs.dayEnd');
+  },
+  get dayEndHint() {
+    return ts('prefs.dayEndHint');
+  },
+  get calendar() {
+    return ts('prefs.calendar');
+  },
+  get remember() {
+    return ts('prefs.remember');
+  },
+  get month() {
+    return ts('prefs.month');
+  },
+  get week() {
+    return ts('prefs.week');
+  },
+  get haptics() {
+    return ts('prefs.haptics');
+  },
+  get hapticsHint() {
+    return ts('prefs.hapticsHint');
+  },
+  get sound() {
+    return ts('prefs.sound');
+  },
+  get soundHint() {
+    return ts('prefs.soundHint');
+  },
+  get silentHint() {
+    return ts('prefs.silentHint');
+  },
+};
 
 export const mePhaseCopy = {
-  moods: '心情手账',
-  reminders: '提醒检查',
-  backup: '备份与恢复',
-  preferences: '偏好设置',
-} as const;
+  get moods() {
+    return ts('me.moods');
+  },
+  get reminders() {
+    return ts('me.reminders');
+  },
+  get backup() {
+    return ts('me.backup');
+  },
+  get preferences() {
+    return ts('me.preferences');
+  },
+};

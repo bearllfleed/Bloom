@@ -2,14 +2,16 @@
 import { type ComponentRef, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
+import { weekdayChar, weekdayShortLabel } from '@/domain/date';
 import { describeWeekdays } from '@/domain/project';
 import { formatValue, parseValue } from '@/domain/quantity';
 import type { Weekday } from '@/domain/types';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import type { ProjectDraft } from '@/services/projectService';
 import { UnderlineTabs } from '@/ui/components/UnderlineTabs';
-import { AppText } from '@/ui/components/AppText';
+import { AppText, useFormFontStyle } from '@/ui/components/AppText';
 import { Collapsible } from '@/ui/components/Collapsible';
 import { DisclosureIcon } from '@/ui/components/DisclosureIcon';
 import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
@@ -23,12 +25,20 @@ import { FormAction, FormTabs } from './FormGlass';
 import { groupTargetDigits } from './groupTargetDigits';
 import { FormArtwork, presentationForUnit } from './FormArtwork';
 
-const QUICK_UNIT_PRESETS: readonly { unit: string; target: string; quick: string; presets: readonly string[] }[] = [
-  { unit: '毫升', target: '2000', quick: '250', presets: ['250', '500'] },
-  { unit: '杯', target: '8', quick: '1', presets: ['1', '2'] },
-  { unit: '页', target: '20', quick: '5', presets: ['5', '10', '20'] },
-  { unit: '公里', target: '3', quick: '1', presets: ['1', '3', '5'] },
-  { unit: '步', target: '8000', quick: '1000', presets: ['2000', '5000'] },
+const emptyFormFont = () => undefined;
+const useFormFont = (useFormFontStyle as typeof useFormFontStyle | undefined) ?? emptyFormFont;
+
+const QUICK_UNIT_PRESET_SPECS: readonly {
+  unitKey: 'ml' | 'cup' | 'page' | 'km' | 'step';
+  target: string;
+  quick: string;
+  presets: readonly string[];
+}[] = [
+  { unitKey: 'ml', target: '2000', quick: '250', presets: ['250', '500'] },
+  { unitKey: 'cup', target: '8', quick: '1', presets: ['1', '2'] },
+  { unitKey: 'page', target: '20', quick: '5', presets: ['5', '10', '20'] },
+  { unitKey: 'km', target: '3', quick: '1', presets: ['1', '3', '5'] },
+  { unitKey: 'step', target: '8000', quick: '1000', presets: ['2000', '5000'] },
 ];
 
 const QUICK_DURATION_TARGETS = {
@@ -43,7 +53,17 @@ function arraysMatch(a: readonly Weekday[], b: readonly Weekday[]): boolean {
   return a.length === b.length && a.every((v) => b.includes(v));
 }
 
-function PresetChoice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function PresetChoice({
+  label,
+  active,
+  pill = false,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  pill?: boolean;
+  onPress: () => void;
+}) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -52,7 +72,7 @@ function PresetChoice({ label, active, onPress }: { label: string; active: boole
       accessibilityState={{ selected: active }}
       onPress={onPress}
       hitSlop={{ top: 5, bottom: 5 }}
-      style={[styles.dayPreset, active && label.endsWith('分') && { backgroundColor: colors.weak }]}
+      style={[styles.dayPreset, active && pill && { backgroundColor: colors.weak }]}
     >
       <AppText
         variant="caption"
@@ -75,12 +95,21 @@ export function MeasurementSheet({
   save: (patch: Partial<ProjectDraft>) => void;
 }) {
   const { colors } = useTheme();
+  const { t, locale } = useT('project');
+  const formFont = useFormFont();
   const sketch = useSketchPalette();
   const { rule } = draft;
   const measure = rule.measure;
   const duration = measure?.mode === 'duration';
 
-  const [unit, setUnit] = useState(measure ? draft.unit : duration ? '分钟' : '毫升');
+  const quickUnitPresets = QUICK_UNIT_PRESET_SPECS.map((spec) => ({
+    ...spec,
+    unit: t(`units.${spec.unitKey}`),
+  }));
+
+  const [unit, setUnit] = useState(() =>
+    measure ? draft.unit : duration ? t('units.minute', { count: 30 }) : t('units.ml'),
+  );
   const [precision, setPrecision] = useState<0 | 1 | 2>(measure?.precision ?? 0);
   const [target, setTarget] = useState(
     measure
@@ -110,7 +139,6 @@ export function MeasurementSheet({
   const goal = duration ? (parseValue(target, 0) ?? 0) * 60 : parseValue(target, precision);
   const step = parseValue(quick, precision);
 
-  const periodLabel = period === 'day' ? '每天' : period === 'week' ? '每周' : '每月';
   const [showUnits, setShowUnits] = useState(false);
   const quickInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { width, height } = useWindowDimensions();
@@ -123,17 +151,17 @@ export function MeasurementSheet({
     const cleaned = presetDraft.trim();
     if (!cleaned) return;
     if (presetChips.length >= 4) {
-      setPresetError('最多添加 4 个常用量');
+      setPresetError(t('measurement.presetLimit'));
       return;
     }
     const parsed = parseValue(cleaned, precision);
     if (!parsed) {
-      setPresetError(`请输入有效正数（最多 ${precision} 位小数）`);
+      setPresetError(t('measurement.presetInvalid', { count: precision }));
       return;
     }
     const normalized = formatValue(parsed, { mode: 'amount', precision });
     if (presetChips.includes(normalized)) {
-      setPresetError('这个常用量已经添加过了');
+      setPresetError(t('measurement.presetDuplicate'));
       return;
     }
     haptics.selection();
@@ -145,23 +173,32 @@ export function MeasurementSheet({
   const isEveryDay = arraysMatch(days, ALL_WEEKDAYS);
   const isWorkdays = arraysMatch(days, WORKDAYS);
   const presentation = presentationForUnit(unit);
-  const subject = draft.name.trim() || (duration ? '专注' : presentation.subject);
+  const subject = draft.name.trim() || (duration ? t('measurement.subjectFocus') : presentation.subject);
   const fixedDays = period === 'day' && !isEveryDay;
   const heading = fixedDays
     ? days.length
-      ? '每周' + describeWeekdays(days)
-      : '请选择任务日'
+      ? t('frequency.heroWeekdays', { weekdays: describeWeekdays(days) })
+      : t('frequency.pickDays')
     : period === 'day'
-      ? '每天达成'
-      : periodLabel + '累计达成';
+      ? t('measurement.dailyAchieve')
+      : period === 'week'
+        ? t('measurement.weeklyAchieve')
+        : t('measurement.monthlyAchieve');
+  const goalInputA11y = fixedDays
+    ? t('measurement.taskDayGoalA11y')
+    : period === 'day'
+      ? t('measurement.dailyGoalA11y')
+      : period === 'week'
+        ? t('measurement.weeklyGoalA11y')
+        : t('measurement.monthlyGoalA11y');
   const divider = { borderBottomColor: colors.hairline, borderBottomWidth: StyleSheet.hairlineWidth };
 
   return (
     <KeyboardScrollView contentContainerStyle={styles.body}>
       <View style={styles.heroRow}>
         <View style={styles.heroText}>
-          <AppText variant="title2" style={styles.heading} accessibilityRole="header">
-            {duration ? '时长目标' : '数值目标'}
+          <AppText variant="title2" style={[styles.heading, formFont]} accessibilityRole="header">
+            {duration ? t('measurement.durationTitle') : t('measurement.amountTitle')}
           </AppText>
           <AppText variant="caption" tone="secondary" numberOfLines={2}>
             {subject} · {heading}
@@ -177,9 +214,9 @@ export function MeasurementSheet({
       </View>
       <FormTabs
         options={[
-          { value: 'day', label: '日目标' },
-          { value: 'week', label: '周累计' },
-          { value: 'month', label: '月累计' },
+          { value: 'day', label: t('measurement.tabDay') },
+          { value: 'week', label: t('measurement.tabWeek') },
+          { value: 'month', label: t('measurement.tabMonth') },
         ]}
         value={period}
         onChange={setPeriod}
@@ -188,7 +225,7 @@ export function MeasurementSheet({
       <View style={[styles.numberRow, divider]}>
         <TextInput
           ref={targetInput}
-          accessibilityLabel={fixedDays ? '任务日目标' : periodLabel + '目标'}
+          accessibilityLabel={goalInputA11y}
           value={shownTarget}
           onFocus={() => setEditingTarget(true)}
           onBlur={() => setEditingTarget(false)}
@@ -200,14 +237,14 @@ export function MeasurementSheet({
           maxFontSizeMultiplier={1.1}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}
-          style={[styles.number, { fontSize: numberSize, color: colors.primary }]}
+          style={[styles.number, formFont, { fontSize: numberSize, color: colors.primary }]}
         />
-        <AppText style={styles.unitSuffix} numberOfLines={1}>
-          {unit.trim() || '单位'}
+        <AppText style={[styles.unitSuffix, formFont]} numberOfLines={1}>
+          {unit.trim() || t('measurement.unitPlaceholder')}
         </AppText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="编辑目标"
+          accessibilityLabel={t('measurement.editGoalA11y')}
           style={styles.edit}
           onPress={() => targetInput.current?.focus()}
         >
@@ -216,7 +253,7 @@ export function MeasurementSheet({
       </View>
       {locked || period !== 'day' ? (
         <AppText variant="caption" tone="secondary">
-          {[locked ? '已有记录，单位和精度不可修改' : '', period !== 'day' ? '首尾周期不折算目标' : '']
+          {[locked ? t('measurement.lockedHint') : '', period !== 'day' ? t('measurement.periodProrateHint') : '']
             .filter(Boolean)
             .join(' · ')}
         </AppText>
@@ -230,24 +267,24 @@ export function MeasurementSheet({
             onPress={() => setShowUnits((v) => !v)}
             style={styles.setting}
           >
-            <AppText style={styles.flex}>计量单位</AppText>
-            <AppText tone="secondary">{unit.trim() || '选择单位'}</AppText>
+            <AppText style={styles.flex}>{t('measurement.unitLabel')}</AppText>
+            <AppText tone="secondary">{unit.trim() || t('measurement.chooseUnit')}</AppText>
             {!locked ? <DisclosureIcon name="chevron-right" degrees={90} open={showUnits} /> : null}
           </Pressable>
           <Collapsible open={showUnits && !locked} contentStyle={styles.unitSection}>
             <View style={styles.quickUnits}>
-              {QUICK_UNIT_PRESETS.map((preset) => (
+              {quickUnitPresets.map((preset) => (
                 <SketchChip
-                  key={preset.unit}
+                  key={preset.unitKey}
                   label={preset.unit}
                   active={unit.trim() === preset.unit}
                   onPress={() => {
                     feedback.select();
                     setUnit(preset.unit);
-                    if (!target || QUICK_UNIT_PRESETS.some((p) => p.target === target)) {
+                    if (!target || quickUnitPresets.some((p) => p.target === target)) {
                       setTarget(preset.target);
                     }
-                    if (!quick || QUICK_UNIT_PRESETS.some((p) => p.quick === quick)) {
+                    if (!quick || quickUnitPresets.some((p) => p.quick === quick)) {
                       setQuick(preset.quick);
                     }
                     if (presetChips.length === 0) {
@@ -259,12 +296,12 @@ export function MeasurementSheet({
             </View>
             <SketchInputBox focused={focusedField === 'unit'} disabled={locked} seed={31}>
               <TextInput
-                accessibilityLabel="自定义计量单位"
+                accessibilityLabel={t('measurement.customUnitA11y')}
                 editable={!locked}
                 value={unit}
                 onChangeText={setUnit}
                 maxLength={8}
-                placeholder="例如：毫升、页"
+                placeholder={t('measurement.customUnitPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accent}
                 onFocus={() => setFocusedField('unit')}
@@ -275,18 +312,18 @@ export function MeasurementSheet({
           </Collapsible>
           <View style={[styles.setting, divider]}>
             <Pressable style={styles.flex} onPress={() => quickInput.current?.focus()}>
-              <AppText>轻点打卡增加</AppText>
+              <AppText>{t('measurement.quickStepLabel')}</AppText>
             </Pressable>
             {quick ? <AppText>+</AppText> : null}
             <TextInput
-              accessibilityLabel="轻点打卡增加"
-              accessibilityHint="留空则每次手动输入"
+              accessibilityLabel={t('measurement.quickStepLabel')}
+              accessibilityHint={t('measurement.quickStepHint')}
               ref={quickInput}
               value={quick}
               onChangeText={setQuick}
               maxLength={12}
               keyboardType="decimal-pad"
-              placeholder="手动输入"
+              placeholder={t('measurement.manualInputPlaceholder')}
               placeholderTextColor={colors.textMuted}
               selectTextOnFocus
               selectionColor={colors.accent}
@@ -299,24 +336,29 @@ export function MeasurementSheet({
                 {unit.trim()}
               </AppText>
             ) : null}
-            <Pressable hitSlop={10} accessibilityLabel="编辑每次记录量" onPress={() => quickInput.current?.focus()}>
+            <Pressable
+              hitSlop={10}
+              accessibilityLabel={t('measurement.editQuickStepA11y')}
+              onPress={() => quickInput.current?.focus()}
+            >
               <JournalIcon name="right" size={16} color={colors.textSecondary} />
             </Pressable>
           </View>
           {focusedField === 'quick' ? (
             <AppText variant="caption" tone="secondary">
-              留空则每次手动输入
+              {t('measurement.quickStepHint')}
             </AppText>
           ) : null}
         </View>
       ) : (
         <View style={[styles.durationRow, divider]}>
-          <AppText>常用时长</AppText>
+          <AppText>{t('measurement.quickDurations')}</AppText>
           <View style={[styles.quickUnits, { justifyContent: 'space-between' }]}>
             {QUICK_DURATION_TARGETS[period].map((mins) => (
               <PresetChoice
                 key={mins}
-                label={`${mins}分`}
+                pill
+                label={t('measurement.minShort', { count: Number(mins) })}
                 active={target.trim() === mins}
                 onPress={() => {
                   feedback.select();
@@ -329,11 +371,11 @@ export function MeasurementSheet({
       )}
       <View style={[styles.days, !duration && divider]}>
         <View style={styles.labelRow}>
-          <AppText>任务日</AppText>
+          <AppText>{t('measurement.taskDays')}</AppText>
           <View style={styles.quickUnits}>
             {[
-              { label: '每天', active: isEveryDay, value: ALL_WEEKDAYS },
-              { label: '工作日', active: isWorkdays, value: WORKDAYS },
+              { label: t('measurement.everyDay'), active: isEveryDay, value: ALL_WEEKDAYS },
+              { label: t('measurement.workdays'), active: isWorkdays, value: WORKDAYS },
             ].map((option) => (
               <PresetChoice
                 key={option.label}
@@ -348,17 +390,16 @@ export function MeasurementSheet({
           </View>
         </View>
         <View style={styles.weekdayRow}>
-          {Array.from('一二三四五六日').map((label, index) => {
-            const day = (index + 1) as Weekday;
+          {ALL_WEEKDAYS.map((day) => {
             const active = days.includes(day);
             return (
               <SketchDayCircle
                 wash
                 key={day}
-                label={label}
+                label={weekdayChar(day, locale)}
                 active={active}
                 seed={day + 40}
-                accessibilityLabel={`周${label}`}
+                accessibilityLabel={weekdayShortLabel(day, locale)}
                 onPress={() => {
                   haptics.selection();
                   setDays(active ? days.filter((entry) => entry !== day) : [...days, day].sort((a, b) => a - b));
@@ -381,23 +422,23 @@ export function MeasurementSheet({
             }}
             style={styles.advancedToggle}
           >
-            <AppText>更多计量设置</AppText>
+            <AppText>{t('measurement.moreSettings')}</AppText>
             <DisclosureIcon open={showAdvanced} degrees={180} size={15} color={colors.textSecondary} />
           </Pressable>
           <Collapsible open={showAdvanced} contentStyle={styles.advancedBody}>
             {!locked ? (
               <View style={styles.fieldBlock}>
                 <AppText variant="caption" tone="secondary">
-                  小数精度
+                  {t('measurement.precisionLabel')}
                 </AppText>
                 <UnderlineTabs
                   layout="equal"
                   pencil
                   haptic
                   options={[
-                    { value: '0', label: '整数' },
-                    { value: '1', label: '一位小数' },
-                    { value: '2', label: '两位小数' },
+                    { value: '0', label: t('measurement.precision0') },
+                    { value: '1', label: t('measurement.precision1') },
+                    { value: '2', label: t('measurement.precision2') },
                   ]}
                   value={String(precision)}
                   onChange={(value) => setPrecision(Number(value) as 0 | 1 | 2)}
@@ -407,7 +448,7 @@ export function MeasurementSheet({
 
             <View style={styles.fieldBlock}>
               <AppText variant="caption" tone="secondary">
-                打卡快捷常用量（最多 4 个）
+                {t('measurement.quickPresetsLabel')}
               </AppText>
               {presetChips.length > 0 ? (
                 <View style={styles.presetChipRow}>
@@ -415,7 +456,7 @@ export function MeasurementSheet({
                     <Pressable
                       key={val}
                       accessibilityRole="button"
-                      accessibilityLabel={`移除常用量 ${val}`}
+                      accessibilityLabel={t('measurement.removePresetA11y', { value: val })}
                       onPress={() => {
                         haptics.selection();
                         setPresetChips((prev) => prev.filter((item) => item !== val));
@@ -442,7 +483,7 @@ export function MeasurementSheet({
                       }}
                       maxLength={10}
                       keyboardType="decimal-pad"
-                      placeholder="输入常用量，如 500"
+                      placeholder={t('measurement.presetInputPlaceholder')}
                       placeholderTextColor={colors.textMuted}
                       onFocus={() => setFocusedField('preset')}
                       onBlur={() => setFocusedField((f) => (f === 'preset' ? null : f))}
@@ -452,7 +493,7 @@ export function MeasurementSheet({
                   </SketchInputBox>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="添加常用量"
+                    accessibilityLabel={t('measurement.addPresetA11y')}
                     onPress={handleAddPreset}
                     style={({ pressed }) => [
                       styles.addBtn,
@@ -461,7 +502,7 @@ export function MeasurementSheet({
                     ]}
                   >
                     <AppText variant="caption" color={colors.text} style={styles.bold}>
-                      添加
+                      {t('measurement.addPreset')}
                     </AppText>
                   </Pressable>
                 </View>
@@ -473,7 +514,7 @@ export function MeasurementSheet({
               ) : null}
               {invalidPresets ? (
                 <AppText variant="caption" tone="danger">
-                  请输入 1 至 4 个不重复的有效数值
+                  {t('measurement.invalidPresets')}
                 </AppText>
               ) : null}
             </View>
@@ -483,12 +524,12 @@ export function MeasurementSheet({
 
       {(target && !goal) || (quick && !step) ? (
         <AppText variant="caption" tone="danger">
-          请输入正数，整数部分最多六位，小数不超过 {precision} 位
+          {t('measurement.invalidNumber', { count: precision })}
         </AppText>
       ) : null}
 
       <FormAction
-        label="完成"
+        label={t('measurement.done')}
         disabled={
           invalidPresets || !goal || (duration && goal > 99999999) || !unit.trim() || !days.length || (!!quick && !step)
         }

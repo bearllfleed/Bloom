@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecoveryNest } from '@/domain/dazi/recoveryContract';
 import { companionDaysOf, stageSummaryOf } from '@/features/dazi/nest/copy';
 import { MemberAvatar, PetAvatarBadge, ReactionGlyph } from '@/features/dazi/nest/PetScene';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
@@ -30,16 +31,22 @@ export interface AccountHomeScreenProps {
 
 function NestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const days = companionDaysOf(nest.createdAt, clock.now());
   const stage = stageSummaryOf(nest.footprints);
   const meMember = nest.members.find((m) => m.id === nest.me);
-  const myRoleLabel = meMember?.owner ? '窝主' : '成员';
+  const myRoleLabel = meMember?.owner ? t('common.owner') : t('common.member');
 
   return (
     <StickerCard
       onPress={onPress}
-      accessibilityLabel={`进入小窝 ${nest.name}，${nest.members.length} 名成员，${nest.footprints} 枚脚印`}
-      accessibilityHint="进入小窝查看成员、宠物、脚印、互动和进度"
+      accessibilityLabel={t('account.home.nestCardA11y', {
+        name: nest.name,
+        members: nest.members.length,
+        footprints: nest.footprints,
+        count: nest.members.length,
+      })}
+      accessibilityHint={t('account.home.nestCardHint')}
     >
       <View style={styles.nestCard}>
         <View style={styles.nestTopRow}>
@@ -51,7 +58,7 @@ function NestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }
               </AppText>
             </View>
             <AppText variant="caption" tone="secondary" numberOfLines={2}>
-              宠物 {nest.petName} · 陪伴第 {days} 天 · {stage.name}
+              {t('account.home.nestPetSummary', { petName: nest.petName, days, stage: stage.name })}
             </AppText>
           </View>
           <Icon name="chevron-right" size={18} color={colors.textMuted} />
@@ -65,7 +72,10 @@ function NestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }
               </View>
             ))}
             <AppText variant="caption" tone="secondary" style={styles.memberCountText}>
-              {nest.members.length} 人 · 我是{myRoleLabel}
+              {t('account.home.nestMembersRole', {
+                count: nest.members.length,
+                role: myRoleLabel,
+              })}
             </AppText>
           </View>
 
@@ -73,11 +83,11 @@ function NestCard({ nest, onPress }: { nest: RecoveryNest; onPress: () => void }
             <View style={styles.counterItem}>
               <ReactionGlyph reaction="paw" size={15} />
               <AppText variant="caption" tone="secondary">
-                {nest.footprints} 脚印
+                {t('common.footprintsCount', { count: nest.footprints })}
               </AppText>
             </View>
             <AppText variant="caption" tone="muted">
-              {nest.rows.length} 项分享 · {nest.messages.length} 条互动
+              {t('account.home.nestCounts', { rows: nest.rows.length, messages: nest.messages.length })}
             </AppText>
           </View>
         </View>
@@ -90,6 +100,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { width: windowWidth } = useWindowDimensions();
   const state = useAccountState();
   const [refreshing, setRefreshing] = useState(false);
@@ -110,32 +121,32 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
     try {
       await accountClient.refreshOverview();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '刷新失败，请检查网络后重试');
+      setActionError(err instanceof Error ? err.message : t('account.home.refreshFailed'));
     } finally {
       setRefreshing(false);
     }
-  }, [state.identity]);
+  }, [state.identity, t]);
 
   const handleLogout = useCallback(async () => {
     if (loggingOut || state.busy) return;
     const confirmed = await overlay.confirm({
       title: accountCopy.logoutConfirmTitle,
       message: accountCopy.logoutConfirmMessage,
-      confirmLabel: '退出登录',
-      cancelLabel: '取消',
+      confirmLabel: t('account.home.logoutConfirmLabel'),
+      cancelLabel: t('common.cancel'),
     });
     if (!confirmed) return;
     setActionError(null);
     setLoggingOut(true);
     try {
       await accountClient.logout();
-      overlay.toast('已退出搭子账号，可随时切换其他邮箱');
+      overlay.toast(t('account.home.loggedOutToast'));
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '退出失败，请重试');
+      setActionError(err instanceof Error ? err.message : t('account.home.logoutFailed'));
     } finally {
       setLoggingOut(false);
     }
-  }, [loggingOut, state.busy]);
+  }, [loggingOut, state.busy, t]);
 
   const shownError = actionError ?? state.error;
   const compactButtons = windowWidth < 360;
@@ -165,7 +176,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                     {accountCopy.restoringLabel}
                   </AppText>
                   <AppText variant="caption" tone="secondary" align="center">
-                    正在检查登录状态，本地记录保持不变。
+                    {t('account.home.restoringSub')}
                   </AppText>
                 </View>
               </StickerCard>
@@ -189,11 +200,15 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                   {from === 'welcome' ? (
                     <View style={styles.actionStack}>
                       <CandyButton
-                        label="导入个人备份（.bloom）"
+                        label={t('account.home.importBackup')}
                         variant="secondary"
                         onPress={() => router.push('/settings/backup')}
                       />
-                      <CandyButton label="继续单机使用" variant="text" onPress={() => router.back()} />
+                      <CandyButton
+                        label={t('account.home.continueOffline')}
+                        variant="text"
+                        onPress={() => router.back()}
+                      />
                     </View>
                   ) : null}
                 </View>
@@ -213,7 +228,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                     </AppText>
                   </View>
                   <CandyButton
-                    label="重试"
+                    label={t('common.retry')}
                     size="sm"
                     variant="secondary"
                     disabled={refreshing || state.busy || state.restoring}
@@ -234,13 +249,18 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                 {from === 'welcome' ? (
                   <View style={compactButtons ? styles.actionStack : styles.actionRow}>
                     <CandyButton
-                      label="导入个人备份（.bloom）"
+                      label={t('account.home.importBackup')}
                       variant="secondary"
                       size="md"
                       style={compactButtons ? undefined : styles.flexButton}
                       onPress={() => router.push('/settings/backup')}
                     />
-                    <CandyButton label="继续单机使用" variant="text" size="md" onPress={() => router.back()} />
+                    <CandyButton
+                      label={t('account.home.continueOffline')}
+                      variant="text"
+                      size="md"
+                      onPress={() => router.back()}
+                    />
                   </View>
                 ) : null}
               </>
@@ -253,7 +273,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                     <View style={styles.identityHeader}>
                       <View style={styles.identityCol}>
                         <AppText variant="caption" tone="muted">
-                          当前邮箱账号
+                          {t('account.home.currentEmail')}
                         </AppText>
                         <AppText variant="title3" numberOfLines={1}>
                           {state.identity.maskedEmail}
@@ -261,31 +281,31 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                       </View>
                       <View style={[styles.pill, { backgroundColor: colors.accentSofter }]}>
                         <AppText variant="caption" tone="link">
-                          已登录
+                          {t('account.home.loggedIn')}
                         </AppText>
                       </View>
                     </View>
 
                     <AppText variant="caption" tone="secondary">
-                      登录后，小窝与分享项目会自动在当前手机继续同步。
+                      {t('account.home.autoSyncNote')}
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {accountCopy.separationNote}
                     </AppText>
 
                     {state.overview?.epoch !== undefined ? (
-                      <CandyButton label="进入搭子小窝" onPress={() => router.navigate('/dazi')} />
+                      <CandyButton label={t('account.home.enterNest')} onPress={() => router.navigate('/dazi')} />
                     ) : null}
                     <View style={compactButtons ? styles.actionStack : styles.actionRow}>
                       <CandyButton
-                        label={`设备列表 (${state.overview?.devices.length ?? 0})`}
+                        label={t('account.home.devicesButton', { count: state.overview?.devices.length ?? 0 })}
                         variant="secondary"
                         size="md"
                         style={compactButtons ? undefined : styles.flexButton}
                         onPress={() => router.push('/dazi/devices')}
                       />
                       <CandyButton
-                        label="退出 / 切换账号"
+                        label={t('account.home.switchOrLogout')}
                         variant="text"
                         size="md"
                         loading={loggingOut}
@@ -307,7 +327,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                         {accountCopy.overviewMissingBody}
                       </AppText>
                       <CandyButton
-                        label="重新加载小窝"
+                        label={t('account.home.reloadNests')}
                         size="md"
                         loading={refreshing || state.busy}
                         onPress={() => void handleRetry()}
@@ -325,7 +345,7 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                         {accountCopy.emptyNestsBody}
                       </AppText>
                       <CandyButton
-                        label="刷新小窝"
+                        label={t('account.home.refreshNests')}
                         variant="secondary"
                         size="md"
                         loading={refreshing || state.busy}
@@ -337,10 +357,10 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                   <View style={styles.nestsSection}>
                     <View style={styles.sectionHeader}>
                       <AppText variant="title3" accessibilityRole="header">
-                        我的小窝（{state.overview.nests.length}）
+                        {t('account.home.myNestsTitle', { count: state.overview.nests.length })}
                       </AppText>
                       <CandyButton
-                        label="刷新"
+                        label={t('common.refresh')}
                         variant="text"
                         size="sm"
                         disabled={refreshing || state.busy}
@@ -365,11 +385,11 @@ export function AccountHomeScreen({ from }: AccountHomeScreenProps) {
                 {from === 'welcome' ? (
                   <View style={styles.actionStack}>
                     <CandyButton
-                      label="导入个人备份（.bloom）"
+                      label={t('account.home.importBackup')}
                       variant="secondary"
                       onPress={() => router.push('/settings/backup')}
                     />
-                    <CandyButton label="返回首页" variant="text" onPress={() => router.back()} />
+                    <CandyButton label={t('account.home.backHome')} variant="text" onPress={() => router.back()} />
                   </View>
                 ) : null}
               </>

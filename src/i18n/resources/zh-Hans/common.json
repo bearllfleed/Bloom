@@ -1,0 +1,127 @@
+{
+  "appName": "日芽",
+  "appNameDev": "日芽 开发",
+  "appNamePreview": "日芽 内测",
+  "tabs": {
+    "today": "今日",
+    "nest": "搭子",
+    "stats": "回顾",
+    "achievements": "图鉴"
+  },
+  "placeholder": {
+    "comingSoon": "即将上线"
+  },
+  "trust": {
+    "localOnly": "数据只保存在这台手机上"
+  },
+  "boot": {
+    "upgradeFailedTitle": "数据升级没有成功",
+    "upgradeFailedMessage": "你的数据没有变化。导出诊断日志发给开发同学，修复后再装新版本就好",
+    "startFailedTitle": "日芽没有成功启动",
+    "startFailedMessage": "启动过程中遇到了问题。请导出诊断日志发给开发同学，修复后再重新打开",
+    "exportLogs": "导出诊断日志"
+  },
+  "actions": {
+    "ok": "知道了",
+    "done": "确定",
+    "confirm": "确认",
+    "cancel": "取消",
+    "save": "保存",
+    "saved": "已保存",
+    "delete": "删除",
+    "edit": "编辑",
+    "close": "关闭",
+    "back": "返回",
+    "retry": "重试",
+    "skip": "跳过",
+    "more": "更多",
+    "undo": "撤销",
+    "restore": "恢复",
+    "all": "全部",
+    "share": "分享",
+    "copy": "复制",
+    "copied": "已复制",
+    "loading": "加载中…"
+  },
+  "language": {
+    "sectionTitle": "语言",
+    "system": "跟随系统",
+    "hint": "切换后立即生效，通知与桌面小组件也会同步更新",
+    "zhHans": "简体中文",
+    "zhHant": "繁體中文",
+    "en": "English"
+  },
+  "notifications": {
+    "reminderChannel": "打卡提醒",
+    "daziChannel": "搭子通知",
+    "focusEndTitle": "专注完成",
+    "focusEndBody": "打开日芽查看这次专注。",
+    "testTitle": "测试提醒",
+    "testBody": "通知服务工作正常",
+    "eveningTitle": "晚间汇总",
+    "eveningFallback": "还有小目标在等你",
+    "eveningBody_one": "还有 {{count}} 个小目标在等你：{{names}}{{tail}}",
+    "eveningBody_other": "还有 {{count}} 个小目标在等你：{{names}}{{tail}}",
+    "eveningTail": "等",
+    "projectReminder": "该去完成「{{name}}」啦",
+    "repeatReminder": "还有一项未完成：{{name}}",
+    "reminderBody": "该打卡啦",
+    "listSeparator": "、"
+  },
+  "calendar": {
+    "prevMonth": "上个月",
+    "nextMonth": "下个月"
+  },
+  "a11y": {
+    "back": "返回",
+    "close": "关闭",
+    "closeMenu": "关闭菜单",
+    "dismissKeyboard": "收起键盘",
+    "decrease": "减少",
+    "increase": "增加",
+    "search": "搜索",
+    "clearSearch": "清空搜索",
+    "cancelSearch": "取消搜索",
+    "newBadges": "有新图鉴",
+    "tabItem": "{{label}}，第 {{index}} 项，共 {{total}} 项",
+    "appIcon": "日芽图标",
+    "nickname": "昵称",
+    "timeTravel": "时间旅行中，当前模拟 {{label}}，点击打开面板"
+  },
+  "timeTravel": {
+    "simulated": "模拟：{{label}}"
+  },
+  "colors": {
+    "strawberry": "莓红",
+    "cherry": "陶土",
+    "peach": "杏桃",
+    "lemon": "琥珀",
+    "matcha": "苔绿",
+    "mint": "鼠尾草",
+    "soda": "晴空",
+    "blueberry": "靛蓝",
+    "grape": "紫藤",
+    "taro": "丁香",
+    "milktea": "亚麻",
+    "cloud": "雾灰"
+  },
+  "avatars": {
+    "plain": "窗台橙花",
+    "strawHat": "小花猫",
+    "headband": "运动鞋",
+    "headphones": "耳机",
+    "glasses": "红皮书",
+    "flower": "微光星",
+    "scarf": "小牧犬",
+    "gradCap": "学士帽"
+  },
+  "date": {
+    "weekdaysShort": ["一", "二", "三", "四", "五", "六", "日"],
+    "weekdaysLabel": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    "monthsShort": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+    "monthDay": "{{monthName}}{{day}}日",
+    "monthDayWeekday": "{{monthDay}} {{weekday}}",
+    "yearMonth": "{{year}}年{{monthName}}",
+    "widgetMonthTitle": "{{monthName}} · {{year}}"
+  }
+}

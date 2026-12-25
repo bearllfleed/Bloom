@@ -12,21 +12,48 @@ import type {
   Snapshot,
   Visibility,
 } from '@/domain/dazi/nest';
+import { translate } from '@/i18n/core';
 
-export const VISIBILITY_OPTIONS: readonly { value: Visibility; label: string; hint: string }[] = [
-  { value: 'percent', label: '名称与完成比例', hint: '显示项目名、类型和今日完成比例' },
-  { value: 'detail', label: '名称与具体数值', hint: '额外显示今日已完成与目标数值' },
-  { value: 'private', label: '仅完成比例', hint: '隐藏名称与类型，他人无法通过此项加入' },
+const t = (key: string) => translate(`project.helpers.${key}`, { ns: 'dazi' });
+
+export const VISIBILITY_OPTIONS: readonly { value: Visibility; readonly label: string; readonly hint: string }[] = [
+  {
+    value: 'percent',
+    get label() {
+      return t('visibility.percent.label');
+    },
+    get hint() {
+      return t('visibility.percent.hint');
+    },
+  },
+  {
+    value: 'detail',
+    get label() {
+      return t('visibility.detail.label');
+    },
+    get hint() {
+      return t('visibility.detail.hint');
+    },
+  },
+  {
+    value: 'private',
+    get label() {
+      return t('visibility.private.label');
+    },
+    get hint() {
+      return t('visibility.private.hint');
+    },
+  },
 ];
 
 export function visibilityLabel(visibility: Visibility): string {
-  return VISIBILITY_OPTIONS.find((item) => item.value === visibility)?.label ?? '名称与完成比例';
+  return VISIBILITY_OPTIONS.find((item) => item.value === visibility)?.label ?? t('visibility.percent.label');
 }
 
 export function kindLabel(kind: ProjectKind): string {
-  if (kind === 'seconds') return '时长';
-  if (kind === 'amount') return '数值';
-  return '次数';
+  if (kind === 'seconds') return t('kind.seconds');
+  if (kind === 'amount') return t('kind.amount');
+  return t('kind.count');
 }
 
 export function formatSnapshotProgress(snapshot: Snapshot | undefined, visibility: Visibility): string {
@@ -41,8 +68,8 @@ export function buildSharePreviewText(
   choice: Pick<NestChoice, 'name' | 'progress'> | undefined,
   visibility: Visibility,
 ): string {
-  if (!choice) return '只分享你明确勾选并确认的当前进度汇总';
-  const name = visibility === 'private' ? '私人项目' : choice.name;
+  if (!choice) return t('previewFallback');
+  const name = visibility === 'private' ? t('privateTitle') : choice.name;
   return `${name} · ${formatSnapshotProgress(choice.progress, visibility)}`;
 }
 
@@ -60,7 +87,7 @@ export function rowPublicMeta(row: NestRow, me: string): RowPublicMeta {
       participant.visibility !== 'private',
   );
   if (!publicParticipant) {
-    return { canJoin: false, title: '私人项目', joined };
+    return { canJoin: false, title: t('privateTitle'), joined };
   }
   return {
     canJoin: !joined,
@@ -99,12 +126,12 @@ export function hasCrossNestConflict(
 export function validateShareProjectLimits(name: string, unit?: string): string | null {
   const nameLength = [...name.trim()].length;
   if (nameLength < 1 || nameLength > 60) {
-    return '项目名称需为 1 到 60 个字符';
+    return t('nameLengthRange');
   }
   if (unit !== undefined) {
     const unitLength = [...unit.trim()].length;
     if (unitLength < 1 || unitLength > 20) {
-      return '项目单位需为 1 到 20 个字符';
+      return t('unitLengthRange');
     }
   }
   return null;

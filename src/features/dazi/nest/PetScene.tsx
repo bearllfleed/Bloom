@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { View, StyleSheet } from 'react-native';
 import type { Pet, Reaction } from '@/domain/dazi/nest';
+import { translate, useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -36,6 +37,25 @@ function hashString(input: string): number {
   return hash;
 }
 
+function extractMemberNumber(trimmed: string): string | null {
+  const prefixes = [
+    translate('common.member', { ns: 'dazi', lng: 'zh-Hans' }),
+    translate('common.member', { ns: 'dazi', lng: 'zh-Hant' }),
+    translate('common.defaultBuddy', { ns: 'dazi', lng: 'zh-Hans' }),
+    translate('common.defaultBuddy', { ns: 'dazi', lng: 'zh-Hant' }),
+    translate('common.member', { ns: 'dazi', lng: 'en' }),
+    translate('common.defaultBuddy', { ns: 'dazi', lng: 'en' }),
+  ];
+  const lower = trimmed.toLowerCase();
+  for (const prefix of prefixes) {
+    if (lower.startsWith(prefix.toLowerCase())) {
+      const rest = trimmed.slice(prefix.length).trim();
+      if (/^\d+$/.test(rest)) return rest;
+    }
+  }
+  return null;
+}
+
 /** 成员圆形头像（按成员标识稳定配色，含清晰代称首字） */
 export const MemberAvatar = memo(function MemberAvatar({
   memberId,
@@ -57,8 +77,8 @@ export const MemberAvatar = memo(function MemberAvatar({
       ? toneIndex % palette.length
       : hashString(`${memberId}:${alias}`) % palette.length;
   const trimmed = alias.trim();
-  const memberMatch = /^成员\s*(\d+)$/.exec(trimmed);
-  const char = memberMatch ? memberMatch[1]! : ([...trimmed][0] ?? '·');
+  const num = extractMemberNumber(trimmed);
+  const char = num ?? [...trimmed][0] ?? '·';
 
   return (
     <View
@@ -117,6 +137,7 @@ export function PetSceneStage({
   renderPetVisual,
 }: PetSceneStageProps) {
   const reducedMotion = useMotionReduced();
+  const { t } = useT('dazi');
   return (
     <View>
       {renderPetVisual ? (
@@ -127,7 +148,7 @@ export function PetSceneStage({
           welcomeTrigger={welcomeKey}
           petalTrigger={flowerKey}
           onPressPet={onPetPress}
-          accessibilityLabel={'摸摸' + petName}
+          accessibilityLabel={t('nest.petScene.petA11y', { petName })}
         />
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>

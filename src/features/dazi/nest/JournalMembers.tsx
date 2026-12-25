@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { useMotionReduced } from '@/ui/motion';
 import { MEMBER_INBOX, type Nest } from '@/domain/dazi/nest';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { kv } from '@/platform/kv';
@@ -17,12 +18,8 @@ import { MOOD_ART } from '@/ui/windowJournal/assets';
 import { memberAliasOf } from './copy';
 import { ReactionGlyph } from './PetScene';
 
-const actions = [
-  { reaction: 'flower', label: '送花' },
-  { reaction: 'highFive', label: '击掌' },
-  { reaction: 'encourage', label: '鼓励' },
-] as const;
-type DirectReaction = (typeof actions)[number]['reaction'];
+const ACTION_REACTIONS = ['flower', 'highFive', 'encourage'] as const;
+type DirectReaction = (typeof ACTION_REACTIONS)[number];
 const hintKey = 'nest.memberInteractionHint.v1';
 
 export function JournalMembers({
@@ -39,6 +36,11 @@ export function JournalMembers({
   onSent: (reaction: DirectReaction) => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
+  const actions = ACTION_REACTIONS.map((reaction) => ({
+    reaction,
+    label: t(`nest.reactions.${reaction}.label`),
+  }));
   const reduced = useMotionReduced();
   const reveal = useSharedValue(0);
   const menuStyle = useAnimatedStyle(() => ({
@@ -62,7 +64,7 @@ export function JournalMembers({
 
   async function send(reaction: DirectReaction) {
     if (sending.current) return;
-    if (offline) return overlay.toast('联网后再发送互动');
+    if (offline) return overlay.toast(t('nest.members.offlineSendToast'));
     sending.current = true;
     setBusy(true);
     const request = (pending.current[reaction] ??= `member_${clock.now()}_${Math.random().toString(36).slice(2)}`);
@@ -74,7 +76,7 @@ export function JournalMembers({
           rowId: MEMBER_INBOX,
           memberId: partnerId,
           reaction,
-          ...(reaction === 'encourage' ? { text: '一起加油呀！' } : {}),
+          ...(reaction === 'encourage' ? { text: t('nest.reactions.encourage.quickText') } : {}),
         },
         request,
       );
@@ -87,14 +89,14 @@ export function JournalMembers({
       onSent(reaction);
       overlay.toast(
         reaction === 'flower'
-          ? `已给${alias}送花`
+          ? t('nest.members.sentFlower', { alias })
           : reaction === 'highFive'
-            ? `已向${alias}发出击掌`
-            : `已给${alias}加油`,
+            ? t('nest.members.sentHighFive', { alias })
+            : t('nest.members.sentEncourage', { alias }),
       );
     } catch (err) {
       feedback.error(request);
-      overlay.toast(err instanceof Error ? err.message : '发送失败，请重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.members.sendFailed'));
     } finally {
       sending.current = false;
       setBusy(false);
@@ -108,12 +110,12 @@ export function JournalMembers({
           {multiple ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="切换搭子"
+              accessibilityLabel={t('nest.members.switchBuddy')}
               onPress={onSwitch}
               style={styles.identity}
             >
               <AppText variant="caption" color={colors.primary}>
-                切换搭子
+                {t('nest.members.switchBuddy')}
               </AppText>
               <JournalIcon name="down" size={14} color={colors.primary} />
             </Pressable>
@@ -121,13 +123,13 @@ export function JournalMembers({
         </View>
         <View style={styles.identity}>
           <Image source={MOOD_ART.calm} style={styles.avatar} resizeMode="contain" />
-          <AppText variant="callout">我</AppText>
+          <AppText variant="callout">{t('common.me')}</AppText>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`和${alias}互动，成员头像`}
+          accessibilityLabel={t('nest.members.avatarA11y', { alias })}
           accessibilityState={{ expanded: open }}
-          accessibilityHint={multiple ? '轻点互动，长按切换搭子' : '轻点送花、击掌或鼓励'}
+          accessibilityHint={multiple ? t('nest.members.avatarHintMulti') : t('nest.members.avatarHintSingle')}
           onLongPress={
             multiple
               ? () => {
@@ -158,15 +160,15 @@ export function JournalMembers({
       {hint ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="知道了，关闭互动提示"
+          accessibilityLabel={t('nest.members.dismissHintA11y')}
           style={styles.hint}
           onPress={dismissHint}
         >
           <AppText variant="caption" tone="secondary">
-            {multiple ? '点头像互动，长按切换搭子' : '点头像互动，点进度查看项目'}
+            {multiple ? t('nest.members.hintMulti') : t('nest.members.hintSingle')}
           </AppText>
           <AppText variant="caption" color={colors.primary}>
-            知道了
+            {t('common.ok')}
           </AppText>
         </Pressable>
       ) : null}
@@ -176,7 +178,7 @@ export function JournalMembers({
             <Pressable
               key={reaction}
               accessibilityRole="button"
-              accessibilityLabel={`给${alias}${label}`}
+              accessibilityLabel={t('nest.members.actionA11y', { alias, label })}
               disabled={busy}
               onPress={() => void send(reaction)}
               style={({ pressed }) => [

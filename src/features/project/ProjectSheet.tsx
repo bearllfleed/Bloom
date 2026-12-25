@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
+import { useFormFontStyle } from '@/ui/components/formFont';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -26,15 +28,17 @@ export function ProjectSheet({
   onDone: () => void;
 }) {
   const { height } = useWindowDimensions();
+  const { t } = useT('common');
+  const formFont = useFormFontStyle();
   return (
     <View style={{ flexShrink: 1, maxHeight: height * 0.82 }}>
-      <AppText accessibilityRole="header" align="center" style={styles.title}>
+      <AppText accessibilityRole="header" align="center" style={[styles.title, formFont]}>
         {title}
       </AppText>
       <KeyboardScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {children}
       </KeyboardScrollView>
-      <CandyButton serif label="确定" onPress={onDone} disabled={disabled} style={styles.button} />
+      <CandyButton serif label={t('actions.done')} onPress={onDone} disabled={disabled} style={styles.button} />
     </View>
   );
 }
@@ -53,6 +57,7 @@ export function SheetHero({
   hint?: string;
 }) {
   const { colors } = useTheme();
+  const formFont = useFormFontStyle();
   const { width, height } = useWindowDimensions();
   const size = Math.min(picture === 'date' ? 134 : 172, width * 0.41, height * 0.21);
   const fontSize = Math.min(
@@ -63,7 +68,7 @@ export function SheetHero({
   return (
     <View style={[styles.hero, { borderBottomColor: colors.hairline }]}>
       <View style={styles.copy}>
-        <AppText style={styles.label}>{label}</AppText>
+        <AppText style={[styles.label, formFont]}>{label}</AppText>
         <View style={styles.valueRow}>
           <View style={styles.value}>
             <AppText
@@ -71,13 +76,13 @@ export function SheetHero({
               adjustsFontSizeToFit
               maxFontSizeMultiplier={1.05}
               color={colors.primary}
-              style={{ fontFamily: fontFamily.form, fontSize, lineHeight: fontSize * 1.22 }}
+              style={[{ fontFamily: fontFamily.form, fontSize, lineHeight: fontSize * 1.22 }, formFont]}
             >
               {value}
             </AppText>
             <PencilLine color={colors.primary} />
           </View>
-          {unit ? <AppText style={styles.unit}>{unit}</AppText> : null}
+          {unit ? <AppText style={[styles.unit, formFont]}>{unit}</AppText> : null}
         </View>
         {hint ? (
           <AppText variant="caption" tone="secondary">
@@ -102,6 +107,7 @@ export function SheetChoice({
   onPress: () => void;
 }) {
   const { colors } = useTheme();
+  const formFont = useFormFontStyle();
   return (
     <Pressable
       accessibilityRole="button"
@@ -112,7 +118,7 @@ export function SheetChoice({
       <View>
         <AppText
           align="center"
-          style={styles.choiceLabel}
+          style={[styles.choiceLabel, formFont]}
           color={disabled ? colors.textMuted : selected ? colors.primary : colors.textSecondary}
         >
           {label}

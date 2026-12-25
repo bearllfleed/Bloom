@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
@@ -35,6 +36,7 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useNestState();
   const nickname = usePrefs((s) => s.nickname).trim();
 
@@ -46,19 +48,19 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
     if (!currentState.connected) {
       if (currentState.accountMode) {
         openAccountAuthSheet({
-          title: '登录后创建小窝',
+          title: t('nest.create.authTitle'),
           onAuthenticated: () => {
             void executeCreate(value);
           },
         });
         return;
       }
-      setError('请先登录搭子账号');
+      setError(t('nest.create.loginFirst'));
       return;
     }
 
     if (currentState.offline) {
-      setError('当前离线，联网后才能创建小窝');
+      setError(t('nest.create.offlineCannotCreate'));
       return;
     }
 
@@ -88,18 +90,19 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
             const current = nestClient.getState();
             const nest = current.nests.find((item) => item.id === createdId);
             if (nest) openNestInviteSheet(nest, current.offline);
-            else overlay.toast('请在小窝的更多菜单中重新邀请');
+            else overlay.toast(t('nest.create.reinviteInMenu'));
           };
           try {
             const inviteReply = await nestClient.send({ type: 'invite', nestId: createdId });
-            if (!inviteReply.token) throw new Error('邀请暂时不可用');
+            if (!inviteReply.token) throw new Error(t('nest.create.inviteUnavailable'));
             const result = await Share.share({
               ...inviteShareContent({ name: value.name, petName: value.petName }, inviteReply.token, Platform.OS),
             });
-            if (result?.action === Share.dismissedAction) overlay.toast('小窝「' + value.name + '」已建好');
+            if (result?.action === Share.dismissedAction)
+              overlay.toast(t('nest.create.createdToast', { name: value.name }));
           } catch {
-            overlay.toast('小窝已建好，邀请未发出', {
-              actionLabel: '重新邀请',
+            overlay.toast(t('nest.create.createdInviteNotSent'), {
+              actionLabel: t('nest.create.reinviteAction'),
               onAction: retryInvite,
               durationMs: 6000,
             });
@@ -109,7 +112,7 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
         router.replace('/dazi');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '创建小窝失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('nest.create.createFailed'));
     } finally {
       setBusy(false);
     }
@@ -117,7 +120,7 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="创建小窝" onBack={() => router.back()} />
+      <TopBar title={t('nest.create.title')} onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.scrollContent}>
@@ -132,7 +135,7 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
 
               <NestProfileForm
                 fullPage
-                submitLabel={initialProjectId ? '创建并分享项目' : '创建并邀请'}
+                submitLabel={initialProjectId ? t('nest.create.submitWithProject') : t('nest.create.submitAndInvite')}
                 busy={busy}
                 disabled={state.connected && state.offline}
                 onSubmit={executeCreate}

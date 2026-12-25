@@ -14,6 +14,8 @@ const variant: Variant = (process.env.EXPO_PUBLIC_APP_VARIANT as Variant | undef
 const BASE_ID = 'com.bloom.habit';
 const suffix = variant === 'production' ? '' : `.${variant === 'development' ? 'dev' : 'preview'}`;
 const displayName = variant === 'production' ? '日芽' : variant === 'preview' ? '日芽 内测' : '日芽 开发';
+const displayNameHant = variant === 'production' ? '日芽' : variant === 'preview' ? '日芽 測試' : '日芽 開發';
+const displayNameEn = variant === 'production' ? 'Sunsprig' : variant === 'preview' ? 'Sunsprig Beta' : 'Sunsprig Dev';
 
 const PAPER = '#FFFAF0';
 const NIGHT = '#1C1C1E';
@@ -54,6 +56,49 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'automatic',
   icon: './assets/images/icon.png',
   backgroundColor: PAPER,
+  locales: {
+    'zh-Hans': {
+      ios: {
+        CFBundleDisplayName: displayName,
+        CFBundleName: displayName,
+        NSPhotoLibraryUsageDescription: '允许日芽访问相册，给心情配上照片。',
+        NSPhotoLibraryAddUsageDescription: '允许日芽将年度回顾保存到相册。',
+        NSCameraUsageDescription: '允许日芽使用相机，拍一张照片记下此刻的心情。',
+        ...(enableHealthKit ? { NSHealthShareUsageDescription: '日芽仅读取饮水量，用于你选择的饮水项目。' } : {}),
+      },
+      android: {
+        app_name: displayName,
+      },
+    },
+    'zh-Hant': {
+      ios: {
+        CFBundleDisplayName: displayNameHant,
+        CFBundleName: displayNameHant,
+        NSPhotoLibraryUsageDescription: '允許日芽存取相簿，為心情配上照片。',
+        NSPhotoLibraryAddUsageDescription: '允許日芽將年度回顧儲存到相簿。',
+        NSCameraUsageDescription: '允許日芽使用相機，拍一張照片記下此刻的心情。',
+        ...(enableHealthKit ? { NSHealthShareUsageDescription: '日芽僅讀取飲水量，用於你選擇的飲水項目。' } : {}),
+      },
+      android: {
+        app_name: displayNameHant,
+      },
+    },
+    en: {
+      ios: {
+        CFBundleDisplayName: displayNameEn,
+        CFBundleName: displayNameEn,
+        NSPhotoLibraryUsageDescription: 'Allow Sunsprig to access your Photos to attach pictures to mood entries.',
+        NSPhotoLibraryAddUsageDescription: 'Allow Sunsprig to save your Year in Review poster to Photos.',
+        NSCameraUsageDescription: 'Allow Sunsprig to use the camera to capture a photo for your mood journal.',
+        ...(enableHealthKit
+          ? { NSHealthShareUsageDescription: 'Sunsprig only reads water intake for your linked hydration habit.' }
+          : {}),
+      },
+      android: {
+        app_name: displayNameEn,
+      },
+    },
+  },
   ios: {
     supportsTablet: false,
     bundleIdentifier: BASE_ID + suffix,
@@ -62,6 +107,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(inviteLink ? { associatedDomains: [`applinks:${inviteLink.host}`] } : {}),
     ...(enableHealthKit ? { entitlements: { 'com.apple.developer.healthkit': true } } : {}),
     infoPlist: {
+      CFBundleAllowMixedLocalizations: true,
       ITSAppUsesNonExemptEncryption: false,
       ...(enableHealthKit ? { NSHealthShareUsageDescription: '日芽仅读取饮水量，用于你选择的饮水项目。' } : {}),
       CFBundleDocumentTypes: [
@@ -158,7 +204,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableRemoteNotifications,
       },
     ],
-    'expo-localization',
+    [
+      'expo-localization',
+      {
+        supportedLocales: ['zh-Hans', 'zh-Hant', 'en'],
+        allowDynamicLocaleChangesAndroid: true,
+        supportsRTL: false,
+      },
+    ],
     [
       'expo-media-library',
       {

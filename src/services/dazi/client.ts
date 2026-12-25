@@ -33,6 +33,7 @@ import {
 } from '@/domain/dazi/contract';
 import { validatePlan } from '@/domain/dazi/rules';
 import type { CheckinRecord, LocalDate, ProjectEntity } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { events, type DataEvent } from '@/services/events';
 import { reminderService } from '@/services/reminderService';
@@ -48,6 +49,8 @@ import {
 import { createDaziNoticeTransformer } from './reminders';
 import { daziReminderTransform } from './reminderTransform';
 import { DaziTransportError, postDaziCommand, type FetchLike } from './transport';
+
+const t = (key: string) => translate(`service.client.${key}`, { ns: 'dazi' });
 
 const REVOCATION_TYPES = new Set<Command['type']>(['clear', 'leave', 'disband', 'block', 'deleteAccount']);
 const RETRY_DELAYS_MS = [2000, 5000, 15_000, 30_000, 60_000] as const;
@@ -590,7 +593,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         if (isNet) scheduleRetry();
         rebuildState({
           offline: isNet ? true : state.offline,
-          error: '本机已停止发送，仍有「待联网撤回」等待确认，联网后可重试',
+          error: t('stoppedPendingRevocation'),
         });
         return { ok: false, hadNetworkSuccess };
       }
@@ -658,7 +661,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         checkins = readOpenCheckins(binding.projectId, team.rule, binding.roundStart, binding.baselineAt!, now);
       } catch {
         // 数据库异常时保持既有待发箱不动，绝不把异常当空记录清零
-        stoppedReason = stoppedReason ?? '读取本机记录失败，已保留待发队列，请稍后重试';
+        stoppedReason = stoppedReason ?? t('readLocalRecordsFailed');
         continue;
       }
       const existingOutbox = currentRepo.getOutbox(team.id);
@@ -818,7 +821,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           scheduleRetry();
           rebuildState({
             offline: true,
-            error: '当前离线，已记在本机，联网后将自动更新到搭子',
+            error: t('offlineSavedLocally'),
           });
           return { ok: false, hadNetworkSuccess, rejectedError };
         }
@@ -850,7 +853,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         hadNetworkSuccess = true;
         repo.deleteOutbox(item.teamId);
         repo.clearAttemptedDays(item.teamId);
-        rejectedError = err instanceof Error ? err.message : '本轮贡献未能同步，请刷新查看最新状态';
+        rejectedError = err instanceof Error ? err.message : t('syncRejected');
         rebuildState({ offline: false, error: rejectedError });
       }
     }
@@ -892,7 +895,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           rebuildState({ offline: true, error: err.message });
           return;
         }
-        listError = err instanceof Error ? err.message : '刷新搭子状态失败，请稍后重试';
+        listError = err instanceof Error ? err.message : t('refreshFailed');
       }
     }
 
@@ -984,7 +987,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           for (const prefs of repo.listPrefs()) {
             if (prefs.reminder) repo.savePrefs({ ...prefs, reminder: false });
           }
-          rebuildState({ error: '个人备份已恢复，原搭子项目关联已失效，如需继续请重新确认' });
+          rebuildState({ error: t('backupRestoredInvalidated') });
           kickReminders();
         } else {
           ensureDatasetConsistency(repo);
@@ -1161,11 +1164,11 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
     async connect(code: string): Promise<void> {
       const cfg = getConfig();
       if (!cfg.configured || !cfg.endpoint) {
-        throw new Error('当前环境未配置搭子验证服务');
+        throw new Error(t('notConfigured'));
       }
       const trimmedCode = typeof code === 'string' ? code.trim() : '';
       if (!trimmedCode) {
-        throw new Error('请输入身份码');
+        throw new Error(t('enterIdentityCode'));
       }
 
       return enqueue(async () => {
@@ -1179,7 +1182,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         try {
           initialReply = await postDaziCommand(targetEndpoint, trimmedCode, makeId(), { type: 'list' }, fetchImpl);
         } catch (err) {
-          const message = err instanceof Error ? err.message : '连接搭子服务失败，请稍后重试';
+          const message = err instanceof Error ? err.message : t('connectFailed');
           rebuildState({ connected: false, busy: false, error: message });
           throw new Error(message);
         }
@@ -1208,7 +1211,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           const revRes = await flushPendingRevocations(activeGen);
           if (activeGen !== sessionGen || !repo) {
             // 挂起的 deleteAccount 已完成并清理会话
-            throw new Error('此前提交的账号注销已完成，该搭子账号已删除');
+            throw new Error(t('accountAlreadyDeleted'));
           }
           let preservedError: string | undefined;
           if (revRes.ok) {
@@ -1235,7 +1238,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
               // 忽略关闭失败
             }
           }
-          const msg = err instanceof Error ? err.message : '初始化搭子本机存储失败';
+          const msg = err instanceof Error ? err.message : t('initStorageFailed');
           if (state.connected) {
             cleanupSession(msg);
           } else {
@@ -1254,7 +1257,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
 
     async refresh(): Promise<void> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       return enqueue(async () => {
         const gen = sessionGen;
@@ -1304,7 +1307,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           }
           const isNet = err instanceof DaziTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const message = err instanceof Error ? err.message : '刷新搭子状态失败，请稍后重试';
+          const message = err instanceof Error ? err.message : t('refreshFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: message });
         }
       });
@@ -1316,16 +1319,16 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
 
     async send(command: Exclude<Command, { type: 'sync' | 'confirm' }>): Promise<Reply> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       const cmdType = (command as Command).type;
       if (cmdType === 'sync' || cmdType === 'confirm') {
-        throw new Error('请使用专用接口提交确认或进度');
+        throw new Error(t('useDedicatedApi'));
       }
 
       if (command.type === 'create') {
         if (!aliases.includes(command.alias)) {
-          throw new Error('请选择预设搭子代称');
+          throw new Error(t('selectPresetAlias'));
         }
         const planError = validatePlan(command.plan);
         if (planError) {
@@ -1333,18 +1336,18 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         }
       } else if (command.type === 'apply') {
         if (!aliases.includes(command.alias)) {
-          throw new Error('请选择预设搭子代称');
+          throw new Error(t('selectPresetAlias'));
         }
         if (!command.token || !command.token.trim()) {
-          throw new Error('邀请码无效，请让朋友重新发送');
+          throw new Error(t('inviteInvalidResend'));
         }
       } else if (command.type === 'preview') {
         if (!command.token || !command.token.trim()) {
-          throw new Error('邀请码无效，请检查链接');
+          throw new Error(t('inviteInvalidLink'));
         }
       } else if (command.type === 'voteOwner') {
         if (!command.teamId || !command.memberId || !Number.isSafeInteger(command.version) || command.version < 1) {
-          throw new Error('接任投票参数无效，请刷新后重试');
+          throw new Error(t('invalidVoteOwnerParams'));
         }
       }
 
@@ -1375,20 +1378,20 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           }
         }
         if (!repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         const existingRevocations = repo.listRevocations();
 
         if (!isRevocation) {
           if (urgentDeleteAccount || existingRevocations.some((r) => r.command.type === 'deleteAccount')) {
-            throw new Error('账号注销正在待联网撤回中，不能继续操作');
+            throw new Error(t('deleteAccountPending'));
           }
           if (
             'teamId' in command &&
             typeof command.teamId === 'string' &&
             existingRevocations.some((r) => r.teamId === command.teamId)
           ) {
-            throw new Error('该小队有待联网撤回操作，请先联网完成撤回');
+            throw new Error(t('teamPendingRevocation'));
           }
         }
 
@@ -1402,11 +1405,11 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           const earlier = repo.listRevocations().filter((r) => r.id !== revocationId);
           for (const prev of earlier) {
             if (gen !== sessionGen || !repo || !endpoint || !token) {
-              throw new Error('连接已断开，撤回已保留在待联网队列');
+              throw new Error(t('disconnectedRevocationQueued'));
             }
             try {
               const prevReply = await postDaziCommand(endpoint, token, prev.id, prev.command, fetchImpl);
-              if (gen !== sessionGen || !repo) throw new Error('会话状态已变化，请重新操作');
+              if (gen !== sessionGen || !repo) throw new Error(t('sessionChangedRetry'));
               repo.deleteRevocation(prev.id);
               if (prev.command.type === 'deleteAccount') {
                 const currentSubject = subject;
@@ -1423,7 +1426,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
               }
               const isNet = err instanceof DaziTransportError && err.kind === 'network';
               if (isNet) scheduleRetry();
-              const msg = '本机已停止发送，已加入「待联网撤回」，联网后将优先撤回；确认前服务器仍可能展示上次进度';
+              const msg = t('revocationQueuedWithWarning');
               rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
               throw new Error(msg);
             }
@@ -1432,7 +1435,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           try {
             const reply = await postDaziCommand(endpoint, token, revocationId, command, fetchImpl);
             if (gen !== sessionGen || !repo) {
-              throw new Error('连接已变更，撤回已记录');
+              throw new Error(t('connectionChangedRevocationRecorded'));
             }
             repo.deleteRevocation(revocationId);
             if (command.type === 'deleteAccount') {
@@ -1459,7 +1462,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
             }
             const isNet = err instanceof DaziTransportError && err.kind === 'network';
             if (isNet) scheduleRetry();
-            const msg = '本机已停止发送，已加入「待联网撤回」，联网后将优先撤回；确认前服务器仍可能展示上次进度';
+            const msg = t('revocationQueuedWithWarning');
             rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
             throw new Error(msg);
           }
@@ -1469,7 +1472,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         if (existingRevocations.length > 0) {
           const revRes = await flushPendingRevocations(gen);
           if (!revRes.ok || gen !== sessionGen || !repo) {
-            const msg = '存在待联网撤回操作，请先联网完成撤回后再试';
+            const msg = t('pendingRevocationRetryLater');
             rebuildState({ busy: false, error: msg });
             throw new Error(msg);
           }
@@ -1478,7 +1481,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         try {
           const reply = await postDaziCommand(endpoint, token, makeId(), command, fetchImpl);
           if (gen !== sessionGen || !repo) {
-            throw new Error('搭子连接已断开，请重新连接');
+            throw new Error(t('disconnectedReconnect'));
           }
           applyReplyTeams(repo, reply);
           rebuildState({ offline: false, busy: false, error: undefined });
@@ -1486,7 +1489,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           return reply;
         } catch (err) {
           if (gen !== sessionGen) {
-            throw new Error(err instanceof Error ? err.message : '操作已取消');
+            throw new Error(err instanceof Error ? err.message : t('operationCancelled'));
           }
           if (err instanceof DaziTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
@@ -1494,7 +1497,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
           }
           const isNet = err instanceof DaziTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const msg = err instanceof Error ? err.message : '操作失败，请稍后重试';
+          const msg = err instanceof Error ? err.message : t('operationFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
@@ -1503,34 +1506,34 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
 
     async confirm(teamId: string, version: number, binding: Binding): Promise<void> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       if (!binding || typeof binding.projectId !== 'string') {
-        throw new Error('请选择要关联的个人项目');
+        throw new Error(t('selectProject'));
       }
 
       return enqueue(async () => {
         const gen = sessionGen;
         if (!repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         const revocations = repo.listRevocations();
         if (revocations.some((r) => r.command.type === 'deleteAccount' || r.teamId === teamId)) {
-          throw new Error('当前存在待联网撤回操作，无法确认或开启同步');
+          throw new Error(t('pendingRevocationCannotConfirm'));
         }
         if (daziRestoreGate.isBlocked()) {
-          throw new Error('正在恢复个人备份，请稍后再试');
+          throw new Error(t('restoringBackup'));
         }
 
         const team = rawTeams.find((t) => t.id === teamId);
         if (!team) {
-          throw new Error('未找到对应的搭子小队，请刷新后重试');
+          throw new Error(t('teamNotFoundRefresh'));
         }
         if (team.version !== version) {
-          throw new Error('小队名单或约定已更新，请先核对最新页面后再确认');
+          throw new Error(t('teamUpdatedRecheck'));
         }
         if (team.phase === 'ended') {
-          throw new Error('本轮约定已结束，无法确认');
+          throw new Error(t('roundEndedCannotConfirm'));
         }
 
         const validation = validateProjectBinding({
@@ -1548,7 +1551,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         if (revocations.length > 0) {
           const revRes = await flushPendingRevocations(gen);
           if (!revRes.ok || gen !== sessionGen || !repo) {
-            throw new Error('请先联网完成待撤回操作后再确认');
+            throw new Error(t('completeRevocationBeforeConfirm'));
           }
         }
 
@@ -1557,20 +1560,20 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         try {
           reply = await postDaziCommand(endpoint, token, makeId(), { type: 'confirm', teamId, version }, fetchImpl);
         } catch (err) {
-          if (gen !== sessionGen) throw new Error('搭子连接已断开');
+          if (gen !== sessionGen) throw new Error(t('disconnected'));
           if (err instanceof DaziTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
             throw new Error(err.message);
           }
           const isNet = err instanceof DaziTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const msg = isNet ? '当前处于离线状态，无法完成入队确认' : err instanceof Error ? err.message : '确认失败';
+          const msg = isNet ? t('offlineCannotConfirm') : err instanceof Error ? err.message : t('confirmFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
 
         if (gen !== sessionGen || !repo || daziRestoreGate.isBlocked()) {
-          throw new Error('连接状态已变更，请重新检查');
+          throw new Error(t('connectionChangedRecheck'));
         }
 
         const datasetId = ensureDatasetConsistency(repo);
@@ -1641,7 +1644,7 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
 
     async stop(teamId: string): Promise<void> {
       if (!state.connected || !repo) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       const existing = repo.getBinding(teamId);
       const team = rawTeams.find((t) => t.id === teamId);
@@ -1655,11 +1658,11 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         kickReminders();
       }
       return enqueue(async () => {
-        if (!repo) throw new Error('请先输入身份码连接搭子');
+        if (!repo) throw new Error(t('connectFirst'));
         const currentTeam = rawTeams.find((t) => t.id === teamId);
         const currentExisting = repo.getBinding(teamId);
         if (!currentTeam && !currentExisting) {
-          throw new Error('未找到对应的搭子小队');
+          throw new Error(t('teamNotFound'));
         }
         repo.stopTeam(teamId);
         const prefs = repo.getPrefs(teamId);
@@ -1674,29 +1677,29 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
       changes: Partial<Pick<LocalTeam, 'resting' | 'collapsed' | 'reminder'>>,
     ): Promise<void> {
       if (!state.connected || !repo) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       if (!changes || typeof changes !== 'object') {
-        throw new Error('偏好设置参数无效');
+        throw new Error(t('invalidPrefsParams'));
       }
       const allowedKeys = new Set(['resting', 'collapsed', 'reminder']);
       const keys = Object.keys(changes);
       if (keys.length === 0 || keys.some((k) => !allowedKeys.has(k))) {
-        throw new Error('包含暂不支持的搭子偏好设置项');
+        throw new Error(t('unsupportedPrefs'));
       }
       for (const k of keys) {
         const val = changes[k as keyof typeof changes];
         if (val !== undefined && typeof val !== 'boolean') {
-          throw new Error('偏好设置取值无效');
+          throw new Error(t('invalidPrefValue'));
         }
       }
 
       return enqueue(async () => {
-        if (!repo) throw new Error('请先输入身份码连接搭子');
+        if (!repo) throw new Error(t('connectFirst'));
         const team = rawTeams.find((t) => t.id === teamId);
         const hiddenReason = repo.listHiddenTeams().get(teamId);
         if (!team || hiddenReason === 'leave' || hiddenReason === 'disband' || hiddenReason === 'block') {
-          throw new Error('未找到对应的搭子小队');
+          throw new Error(t('teamNotFound'));
         }
 
         const prefs = repo.getPrefs(teamId);
@@ -1711,23 +1714,23 @@ export function createDaziClient(deps: DaziClientDeps = {}): DaziClient {
         if (changes.reminder !== undefined) {
           if (changes.reminder) {
             if (team.phase === 'ended') {
-              throw new Error('本轮约定已结束，无法开启宠物提醒');
+              throw new Error(t('endedCannotEnableReminder'));
             }
             const binding = repo.getBinding(teamId);
             if (!binding || binding.stopped) {
-              throw new Error('请先关联一个个人项目后再开启宠物提醒');
+              throw new Error(t('bindProjectBeforeReminder'));
             }
             const getEntity = deps.getProjectEntity ?? ((pid) => projectRepo.getEntity(pid));
             const project = getEntity(binding.projectId);
             if (!project || project.status !== 'active') {
-              throw new Error('当前关联的个人项目未处于进行中状态，暂不支持宠物提醒');
+              throw new Error(t('projectNotActiveReminder'));
             }
             const validity = isBoundProjectStillValid(binding, team.rule, getToday());
             if (!validity.valid) {
               throw new Error(validity.reason);
             }
             if (!project.reminders.some((slot) => slot.enabled)) {
-              throw new Error('该个人项目尚未开启任何提醒时间，请先在项目设置中添加提醒');
+              throw new Error(t('projectNoReminderTime'));
             }
           }
           nextPrefs.reminder = changes.reminder;

@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/core';
 import {
   aliases,
   themes,
@@ -11,6 +12,9 @@ import {
   type Rule,
   type Theme,
 } from './contract';
+
+const tRule = (key: string, opts?: Record<string, unknown>) =>
+  translate(`domain.rules.${key}`, { ns: 'dazi', ...opts });
 
 const HOUR_MS = 3_600_000;
 const BEIJING_OFFSET_MS = 8 * HOUR_MS;
@@ -92,7 +96,7 @@ function parseDateParts(date: string): { year: number; month: number; day: numbe
 function beijingHourMs(date: string, hour: number): number {
   const parts = parseDateParts(date);
   if (!parts) {
-    throw new RangeError(`无效日期: ${String(date)}`);
+    throw new RangeError(tRule('invalidDate', { date: String(date) }));
   }
   return Date.UTC(parts.year, parts.month - 1, parts.day, hour - 8, 0, 0, 0);
 }
@@ -120,7 +124,7 @@ export function isValidPet(pet: unknown): pet is Pet {
 /** 毫秒时间戳转北京自然日 YYYY-MM-DD（不依赖运行环境本地时区）。 */
 export function beijingDate(now: number): string {
   if (typeof now !== 'number' || !Number.isFinite(now)) {
-    throw new RangeError('时间戳必须是有限数字');
+    throw new RangeError(tRule('invalidTimestamp'));
   }
   const shifted = new Date(now + BEIJING_OFFSET_MS);
   return `${pad4(shifted.getUTCFullYear())}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
@@ -130,10 +134,10 @@ export function beijingDate(now: number): string {
 export function shiftDay(date: string, offset: number): string {
   const parts = parseDateParts(date);
   if (!parts) {
-    throw new RangeError(`无效日期: ${String(date)}`);
+    throw new RangeError(tRule('invalidDate', { date: String(date) }));
   }
   if (typeof offset !== 'number' || !Number.isInteger(offset)) {
-    throw new RangeError('天数偏移必须是整数');
+    throw new RangeError(tRule('invalidDayOffset'));
   }
   const shifted = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + offset));
   return `${pad4(shifted.getUTCFullYear())}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
@@ -143,7 +147,7 @@ export function shiftDay(date: string, offset: number): string {
 export function mondayOf(date: string): string {
   const parts = parseDateParts(date);
   if (!parts) {
-    throw new RangeError(`无效日期: ${String(date)}`);
+    throw new RangeError(tRule('invalidDate', { date: String(date) }));
   }
   const weekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
   const offset = weekday === 0 ? -6 : 1 - weekday;
@@ -153,7 +157,7 @@ export function mondayOf(date: string): string {
 /** 全员确认开局后的首日（北京自然日）：挑战为次日，周约定为当日。 */
 export function startDate(rule: Rule, now: number): string {
   if (!isPlainObject(rule) || typeof rule.mode !== 'string') {
-    throw new RangeError('规则无效');
+    throw new RangeError(tRule('invalidRule'));
   }
   const today = beijingDate(now);
   if (rule.mode === 'challenge') {
@@ -162,7 +166,7 @@ export function startDate(rule: Rule, now: number): string {
   if (rule.mode === 'private' || rule.mode === 'common') {
     return today;
   }
-  throw new RangeError('约定模式无效');
+  throw new RangeError(tRule('invalidMode'));
 }
 
 /** 挑战末日（含首尾共 length 天）；非挑战返回 undefined。 */
@@ -249,79 +253,79 @@ export function canSubmit(rule: Rule, start: string, date: string, now: number):
 /** 校验规则对象本身（防异常运行时输入与额外字段）。 */
 export function validateRule(rule: Rule): string | null {
   if (!isPlainObject(rule)) {
-    return '约定规则格式无效';
+    return tRule('invalidRuleFormat');
   }
   const mode = rule.mode;
   if (mode === 'private') {
     if (!hasOnlyAllowedKeys(rule, PRIVATE_RULE_KEYS)) {
-      return '各自坚持模式不能包含额外字段';
+      return tRule('privateExtraFields');
     }
     return null;
   }
   if (mode === 'common') {
     if (!hasOnlyAllowedKeys(rule, COMMON_RULE_KEYS)) {
-      return '共同目标包含不支持的字段';
+      return tRule('commonExtraFields');
     }
     if (!isValidTheme(rule.theme)) {
-      return '共同主题不在预设白名单内';
+      return tRule('invalidTheme');
     }
     if (typeof rule.target !== 'number' || !Number.isInteger(rule.target) || rule.target < 1 || rule.target > 7) {
-      return '每周目标天数需在 1 至 7 天之间';
+      return tRule('commonTargetRange');
     }
     return null;
   }
   if (mode === 'challenge') {
     if (!hasOnlyAllowedKeys(rule, CHALLENGE_RULE_KEYS)) {
-      return '共同挑战包含不支持的字段';
+      return tRule('challengeExtraFields');
     }
     if (!isValidTheme(rule.theme)) {
-      return '共同主题不在预设白名单内';
+      return tRule('invalidTheme');
     }
     if (typeof rule.length !== 'number' || !CHALLENGE_LENGTH_SET.has(rule.length)) {
-      return '挑战天数仅支持 7、14、21 或 30 天';
+      return tRule('challengeLengthInvalid');
     }
     if (typeof rule.unit !== 'string' || !CHALLENGE_UNIT_SET.has(rule.unit)) {
-      return '挑战计量单位无效';
+      return tRule('challengeUnitInvalid');
     }
     if (typeof rule.target !== 'number' || !Number.isInteger(rule.target)) {
-      return '挑战目标必须是整数';
+      return tRule('challengeTargetInteger');
     }
     if (rule.unit === 'days') {
       if (rule.target < 1 || rule.target > rule.length) {
-        return `人人达标天数需在 1 至 ${rule.length} 天之间`;
+        return tRule('challengeDaysRange', { length: rule.length });
       }
       return null;
     }
     if (rule.unit === 'seconds') {
       if (rule.target < MIN_CHALLENGE_SECONDS || rule.target > MAX_CHALLENGE_SECONDS) {
-        return `时长挑战目标需在 ${MIN_CHALLENGE_MINUTES} 至 ${MAX_CHALLENGE_MINUTES} 分钟之间`;
+        return tRule('challengeMinutesRange', { min: MIN_CHALLENGE_MINUTES, max: MAX_CHALLENGE_MINUTES });
       }
       return null;
     }
     if (rule.target < MIN_CHALLENGE_COUNT || rule.target > MAX_CHALLENGE_COUNT) {
-      return `计次挑战目标需在 ${MIN_CHALLENGE_COUNT} 至 ${MAX_CHALLENGE_COUNT} 次之间`;
+      return tRule('challengeCountRange', { min: MIN_CHALLENGE_COUNT, max: MAX_CHALLENGE_COUNT });
     }
     return null;
   }
-  return '约定模式无效';
+  return tRule('invalidMode');
 }
 
 /**
  * 校验建队方案（防异常运行时输入和额外字段，预设白名单）。
- * 合法返回 null，非法返回可展示中文错误。
+ * 合法返回 null，非法返回可展示错误。
  */
 export function validatePlan(plan: Plan, maxCapacity: number = DEFAULT_MAX_CAPACITY): string | null {
   if (typeof maxCapacity !== 'number' || !Number.isInteger(maxCapacity) || maxCapacity < MIN_CAPACITY) {
-    return '小队人数上限配置无效';
+    return tRule('maxCapacityInvalid');
   }
   if (!isPlainObject(plan)) {
-    return '约定方案格式无效';
+    return tRule('invalidPlanFormat');
   }
   if (!hasOnlyAllowedKeys(plan, PLAN_KEYS)) {
-    return '约定方案包含不支持的额外字段';
+    return tRule('planExtraFields');
   }
   if (!isValidPet(plan.pet)) {
-    return '宠物类型无效，仅支持预设猫或狗';
+    return tRule('invalidPet');
   }
   if (
     typeof plan.capacity !== 'number' ||
@@ -329,7 +333,7 @@ export function validatePlan(plan: Plan, maxCapacity: number = DEFAULT_MAX_CAPAC
     plan.capacity < MIN_CAPACITY ||
     plan.capacity > maxCapacity
   ) {
-    return `小队人数需在 ${MIN_CAPACITY} 至 ${maxCapacity} 人之间`;
+    return tRule('capacityRange', { min: MIN_CAPACITY, max: maxCapacity });
   }
   return validateRule(plan.rule as Rule);
 }
@@ -339,18 +343,18 @@ export function stageOf(footprints: number): string {
   const safe =
     typeof footprints === 'number' && Number.isFinite(footprints) && footprints > 0 ? Math.floor(footprints) : 0;
   if (safe >= 90) {
-    return '老朋友';
+    return translate('stages.4', { ns: 'dazi' });
   }
   if (safe >= 30) {
-    return '好搭档';
+    return translate('stages.3', { ns: 'dazi' });
   }
   if (safe >= 10) {
-    return '小跟班';
+    return translate('stages.2', { ns: 'dazi' });
   }
   if (safe >= 3) {
-    return '认得你们';
+    return translate('stages.1', { ns: 'dazi' });
   }
-  return '到家';
+  return translate('stages.0', { ns: 'dazi' });
 }
 
 /** 各自坚持百分比：四舍五入取整数，限制在 0..100。 */
@@ -400,13 +404,13 @@ export function compatible(rule: Rule, kind: Choice['kind']): boolean {
 /** 校验待绑定的本机项目（拦截空项目、健康关联/不可用项目与单位不兼容）。 */
 export function validateChoice(rule: Rule, choice: Choice | null | undefined): string | null {
   if (!isPlainObject(choice) || typeof choice.id !== 'string' || choice.id.trim().length === 0) {
-    return '请先选择一个个人项目';
+    return tRule('selectProjectFirst');
   }
   if (typeof choice.unavailable === 'string' && choice.unavailable.trim().length > 0) {
     return choice.unavailable;
   }
   if (!compatible(rule, choice.kind)) {
-    return '当前项目计量方式与本轮约定不匹配，请更换项目';
+    return tRule('choiceIncompatible');
   }
   return null;
 }
@@ -437,72 +441,72 @@ export function validateProgress(rule: Rule, start: string, progress: Progress, 
     return ruleError;
   }
   if (!isValidDate(start)) {
-    return '开局日期无效';
+    return tRule('invalidStartDate');
   }
   if (typeof now !== 'number' || !Number.isFinite(now)) {
-    return '当前时间无效';
+    return tRule('invalidNow');
   }
   if (!isPlainObject(progress) || !hasOnlyAllowedKeys(progress, PROGRESS_KEYS)) {
-    return '进度数据格式无效';
+    return tRule('invalidProgressFormat');
   }
   if (typeof progress.revision !== 'number' || !Number.isSafeInteger(progress.revision) || progress.revision < 1) {
-    return '进度版本号无效';
+    return tRule('invalidRevision');
   }
   if (!Array.isArray(progress.days) || progress.days.length === 0) {
-    return '每日进度列表不能为空';
+    return tRule('emptyDays');
   }
   const seenDates = new Set<string>();
   const dayMondays = new Set<string>();
   for (const item of progress.days) {
     if (!isValidDayValueForRule(rule, item)) {
-      return '存在无效的每日进度值';
+      return tRule('invalidDayValue');
     }
     if (seenDates.has(item.date)) {
-      return '同一批次包含重复日期';
+      return tRule('duplicateDate');
     }
     seenDates.add(item.date);
     if (!canSubmit(rule, start, item.date, now)) {
-      return '包含超出可提交时间窗的日期';
+      return tRule('dateOutOfWindow');
     }
     dayMondays.add(mondayOf(item.date));
   }
   if (rule.mode === 'private') {
     if (!Array.isArray(progress.percentages) || progress.percentages.length === 0) {
-      return '各自坚持模式必须提供周百分比';
+      return tRule('privatePercentagesRequired');
     }
     const currentWeekMonday = mondayOf(beijingDate(now));
     const seenMondays = new Set<string>();
     for (const entry of progress.percentages) {
       if (!isPlainObject(entry) || !hasOnlyAllowedKeys(entry, PERCENTAGE_KEYS)) {
-        return '周百分比项格式无效';
+        return tRule('invalidPercentageEntry');
       }
       if (!isValidDate(entry.monday) || mondayOf(entry.monday) !== entry.monday) {
-        return '周百分比必须使用合法周一日期';
+        return tRule('invalidPercentageMonday');
       }
       if (seenMondays.has(entry.monday)) {
-        return '同一批次包含重复周百分比';
+        return tRule('duplicatePercentageMonday');
       }
       if (typeof entry.value !== 'number' || !Number.isInteger(entry.value) || entry.value < 0 || entry.value > 100) {
-        return '周百分比需为 0 至 100 的整数';
+        return tRule('percentageRange');
       }
       if (entry.monday > currentWeekMonday) {
-        return '周百分比不能包含未来周';
+        return tRule('futurePercentageWeek');
       }
       const nextMonday = shiftDay(entry.monday, 7);
       const sealMs = beijingHourMs(nextMonday, 4) + GRACE_HOURS_MS;
       if (now >= sealMs) {
-        return '周百分比包含已封存的周';
+        return tRule('sealedPercentageWeek');
       }
       if (!dayMondays.has(entry.monday)) {
-        return '周百分比包含与每日进度无关的多余周';
+        return tRule('extraPercentageWeek');
       }
       seenMondays.add(entry.monday);
     }
     if (seenMondays.size !== dayMondays.size) {
-      return '周百分比缺少每日进度涉及的周';
+      return tRule('missingPercentageWeek');
     }
   } else if (progress.percentages !== undefined) {
-    return '仅各自坚持模式允许提交周百分比';
+    return tRule('percentagesNotAllowed');
   }
   return null;
 }

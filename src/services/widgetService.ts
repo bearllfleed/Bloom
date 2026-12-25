@@ -1,6 +1,7 @@
 import { checkinRepo } from '@/data/repositories/checkinRepo';
 import { metaRepo } from '@/data/repositories/metaRepo';
 import { ruleOn } from '@/domain/rule';
+import { getCurrentLocale } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { createLogger } from '@/platform/logger';
 import { widgetBridge, type WidgetTap } from '@/platform/widgetBridge';
@@ -12,7 +13,7 @@ import { checkinService } from './checkinService';
 import { events } from './events';
 import { healthWaterService, waterBinding } from './healthWaterService';
 import { progressData, projectEntities } from './projectData';
-import { buildWidgetDays } from './widgetSnapshot';
+import { buildWidgetDays, buildWidgetStrings } from './widgetSnapshot';
 
 const log = createLogger('widgets');
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,6 +49,7 @@ export function syncWidgets() {
     const now = clock.now();
     const offset = now - clock.toSystemTime(now);
     const weekStart = usePrefs.getState().weekStart;
+    const locale = getCurrentLocale();
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const revision = [
       dataset,
@@ -55,6 +57,7 @@ export function syncWidgets() {
       clock.today(),
       clock.dayEndHour,
       weekStart,
+      locale,
       zone,
     ].join('|');
     // Foreground/background transitions without edits don't need a new timeline.
@@ -70,9 +73,12 @@ export function syncWidgets() {
       clock.dayEndHour,
       weekStart,
       offset,
+      locale,
     );
     const json = JSON.stringify({
       dataset,
+      locale,
+      strings: buildWidgetStrings(locale),
       days,
       pending: [],
       offset,
@@ -104,7 +110,7 @@ export function startWidgets() {
     timer = setTimeout(syncWidgets, 150);
   };
   const unsub = events.subscribe((e) => {
-    if (e.type === 'dataReplaced') syncWidgets();
+    if (e.type === 'dataReplaced' || e.type === 'localeChanged') syncWidgets();
     if (['projectChanged', 'projectsChanged', 'checkinChanged', 'waterChanged'].includes(e.type)) schedule();
   });
   const prefs = usePrefs.subscribe((current, previous) => {

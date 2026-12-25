@@ -17,14 +17,15 @@ import { describeRule, durationLabel, isSameRule, type DurationPreset } from '@/
 import type { LocalDate, WeekStart } from '@/domain/types';
 import { randomEncouragement } from '@/copy/encouragement';
 import { reminderCopy } from '@/copy/phase2';
-import { confirmCopy, formCopy } from '@/copy/project';
+import { confirmCopy, formCopy, scheduleCopy } from '@/copy/project';
 import { templates, type ProjectTemplate } from '@/copy/templates';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import { notifications, type PermissionState } from '@/platform/notifications';
 import type { ProjectDraft, SaveError } from '@/services/projectService';
 import { overlay } from '@/stores/overlayQueue';
-import { AppText } from '@/ui/components/AppText';
+import { AppText, useFormFontStyle } from '@/ui/components/AppText';
 import { FadingHorizontalScroll } from '@/ui/components/FadingHorizontalScroll';
 import { dismissOnBlank, KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { ListRow } from '@/ui/components/ListRow';
@@ -63,6 +64,9 @@ export interface ProjectFormProps {
   onClose: () => void;
 }
 
+const emptyFormFont = () => undefined;
+const useFormFont = (useFormFontStyle as typeof useFormFontStyle | undefined) ?? emptyFormFont;
+
 export function ProjectForm({
   mode,
   initial,
@@ -79,6 +83,8 @@ export function ProjectForm({
 }: ProjectFormProps) {
   const router = useRouter();
   const { colors, scheme } = useTheme();
+  const { t, locale } = useT('project');
+  const formFont = useFormFont();
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width <= 360;
   const paddingHorizontal = compact ? inset.compactPage : inset.page;
@@ -218,7 +224,7 @@ export function ProjectForm({
   const enabledTimes = draft.reminders.filter((item) => item.enabled).map((item) => item.time);
   const reminderLabel =
     enabledTimes.length > 0
-      ? enabledTimes.join('、')
+      ? enabledTimes.join(t('rule.listSeparator'))
       : draft.reminders.length > 0
         ? reminderCopy.off
         : reminderCopy.unset;
@@ -313,7 +319,7 @@ export function ProjectForm({
         >
           <Icon name="close" size={22} />
         </Pressable>
-        <AppText variant="title2" numberOfLines={1} accessibilityRole="header" style={styles.title}>
+        <AppText variant="title2" numberOfLines={1} accessibilityRole="header" style={[styles.title, formFont]}>
           {title}
         </AppText>
         <View style={styles.topSide} />
@@ -329,19 +335,25 @@ export function ProjectForm({
                     pointerEvents="none"
                     style={[
                       styles.namePrompt,
-                      {
-                        fontSize: Math.min(29, (pageWidth - artSize - 10) / 4.4),
-                        lineHeight: Math.min(39, (pageWidth - artSize - 10) / 3.55),
-                      },
+                      formFont,
+                      locale === 'en'
+                        ? {
+                            fontSize: Math.min(24, (pageWidth - artSize - 10) / 7.8),
+                            lineHeight: Math.min(32, (pageWidth - artSize - 10) / 5.9),
+                          }
+                        : {
+                            fontSize: Math.min(29, (pageWidth - artSize - 10) / 4.4),
+                            lineHeight: Math.min(39, (pageWidth - artSize - 10) / 3.55),
+                          },
                     ]}
                     maxFontSizeMultiplier={1}
                   >
-                    {'想坚持\n做点什么'}
+                    {t('form.namePromptMultiline')}
                   </AppText>
                 ) : null}
                 <TextInput
                   ref={nameInput}
-                  accessibilityLabel="项目名称"
+                  accessibilityLabel={t('form.nameA11y')}
                   maxFontSizeMultiplier={1.3}
                   value={draft.name}
                   onChangeText={(name) => {
@@ -349,7 +361,7 @@ export function ProjectForm({
                     if (nameError && name.trim()) setNameError(null);
                   }}
                   maxLength={formCopy.nameMax}
-                  placeholder={nameFocused ? '输入项目名称' : undefined}
+                  placeholder={nameFocused ? t('form.nameInputPlaceholder') : undefined}
                   multiline
                   submitBehavior="blurAndSubmit"
                   scrollEnabled={false}
@@ -363,6 +375,7 @@ export function ProjectForm({
                       fontSize: nameLen > 10 || fontScale > 1.1 ? 20 : small ? 25 : 29,
                       fontFamily: fontFamily.display,
                     },
+                    formFont,
                     !draft.name && !nameFocused && StyleSheet.absoluteFill,
                     styles.nameInput,
                     { color: colors.text },
@@ -404,32 +417,32 @@ export function ProjectForm({
 
           {mode === 'create' && availableTemplates.length > 0 ? (
             <View>
-              <AppText variant="title3" style={styles.sectionTitle}>
-                常用模板
+              <AppText variant="title3" style={[styles.sectionTitle, formFont]}>
+                {t('form.templatesTitle')}
               </AppText>
               <FadingHorizontalScroll
                 fadeWidth={10}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.templates}
               >
-                {availableTemplates.map((t) => {
-                  const active = draft.name.trim() === t.name && draft.iconId === t.iconId;
+                {availableTemplates.map((tmpl) => {
+                  const active = draft.name.trim() === tmpl.name && draft.iconId === tmpl.iconId;
                   return (
                     <Pressable
-                      key={t.id}
+                      key={tmpl.id}
                       accessibilityRole="button"
-                      accessibilityLabel={`使用模板 ${t.name}`}
+                      accessibilityLabel={t('form.useTemplateA11y', { name: tmpl.name })}
                       accessibilityState={{ selected: active }}
-                      onPress={() => pickTemplate(t)}
+                      onPress={() => pickTemplate(tmpl)}
                       style={({ pressed }) => [styles.template, { width: pageWidth / 4 }, pressed && styles.pressed]}
                     >
-                      <SpotIllustration iconId={t.iconId} name={t.name} size={small ? 46 : 54} />
+                      <SpotIllustration iconId={tmpl.iconId} name={tmpl.name} size={small ? 46 : 54} />
                       <AppText
                         variant="caption"
                         style={[styles.templateLabel, active && { backgroundColor: colors.weak }]}
                         color={active ? colors.primary : colors.text}
                       >
-                        {t.name}
+                        {tmpl.name}
                       </AppText>
                     </Pressable>
                   );
@@ -439,32 +452,44 @@ export function ProjectForm({
           ) : null}
 
           <View>
-            <AppText variant="title3" style={styles.sectionTitle} accessibilityRole="header">
-              记录方式
+            <AppText variant="title3" style={[styles.sectionTitle, formFont]} accessibilityRole="header">
+              {t('form.recordModeTitle')}
             </AppText>
             <FormTabs
               disabled={graduated || !!lockedRecordMode || mode === 'edit'}
               optimistic={false}
               value={recordMode}
               options={[
-                { value: 'count', label: '次数' },
-                { value: 'amount', label: '按量' },
-                { value: 'duration', label: '时长' },
+                { value: 'count', label: t('form.modeCount') },
+                { value: 'amount', label: t('form.modeAmount') },
+                { value: 'duration', label: t('form.modeDuration') },
               ]}
               onChange={handleModeChange}
             />
             {lockedRecordMode ? (
               <AppText variant="caption" tone="secondary" style={styles.modeHint}>
-                记录方式与搭子一致，目标可调整
+                {t('form.lockedModeHint')}
               </AppText>
             ) : null}
             <ListRow
               compact
-              label={recordMode === 'count' ? formCopy.frequency : recordMode === 'amount' ? '数值目标' : '时长目标'}
+              label={
+                recordMode === 'count'
+                  ? formCopy.frequency
+                  : recordMode === 'amount'
+                    ? t('measurement.amountTitle')
+                    : t('measurement.durationTitle')
+              }
               value={describeRule(draft.rule, draft.unit).replace(/\d{4,}/, groupTargetDigits)}
               onPress={draft.rule.measure ? openMeasurement : openFrequency}
               disabled={graduated}
-              hint={ruleChanged ? (draft.rule.measure ? '明日起生效' : formCopy.ruleChangeHint) : undefined}
+              hint={
+                ruleChanged
+                  ? draft.rule.measure
+                    ? t('form.measureRuleChangeHint')
+                    : formCopy.ruleChangeHint
+                  : undefined
+              }
             />
 
             <ListRow
@@ -479,7 +504,7 @@ export function ProjectForm({
             <ListRow
               compact
               label={formCopy.startDate}
-              value={draft.startDate === today ? '今天' : formatMonthDay(draft.startDate)}
+              value={draft.startDate === today ? scheduleCopy.today : formatMonthDay(draft.startDate)}
               onPress={() => openSchedule('start')}
               disabled={graduated}
             />
@@ -527,7 +552,7 @@ export function ProjectForm({
                 value={draft.motto}
                 onChangeText={(motto) => set({ motto })}
                 maxLength={formCopy.mottoMax}
-                placeholder="写一句温柔提醒自己的话…"
+                placeholder={t('form.mottoPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accent}
                 onFocus={() => setMottoFocused(true)}
@@ -535,6 +560,7 @@ export function ProjectForm({
                 style={[
                   type.body,
                   styles.mottoInput,
+                  formFont,
                   { color: colors.text, borderBottomColor: mottoFocused ? colors.primary : 'transparent' },
                 ]}
               />
@@ -557,7 +583,7 @@ export function ProjectForm({
         >
           {mode === 'create' && draft.startDate !== today ? (
             <AppText variant="caption" align="center" tone="secondary" style={styles.startHint}>
-              {formatMonthDay(draft.startDate)} 开始
+              {t('list.startsOn', { date: formatMonthDay(draft.startDate) })}
             </AppText>
           ) : null}
           <FormAction wide label={mode === 'create' ? formCopy.create : formCopy.save} onPress={submit} />

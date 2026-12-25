@@ -149,9 +149,16 @@ class ChooseProject : Activity() {
       finish()
       return
     }
-    val choices = WidgetStore.day(WidgetStore.read(this))?.items().orEmpty()
-    title = "选择日芽项目"
-    val names = choices.map { it.getString("name") }.ifEmpty { listOf("请先打开日芽，添加项目") }
+    val store = WidgetStore.read(this)
+    val strings = store.optJSONObject("strings")
+    val choices = WidgetStore.day(store)?.items().orEmpty()
+    title =
+      strings?.optString("chooseTitle")?.takeIf { it.isNotEmpty() }
+        ?: getString(R.string.widget_choose_title)
+    val emptyText =
+      strings?.optString("chooseEmpty")?.takeIf { it.isNotEmpty() }
+        ?: getString(R.string.widget_choose_empty)
+    val names = choices.map { it.getString("name") }.ifEmpty { listOf(emptyText) }
     setContentView(
       ListView(this).apply {
         adapter = ArrayAdapter(this@ChooseProject, android.R.layout.simple_list_item_1, names)

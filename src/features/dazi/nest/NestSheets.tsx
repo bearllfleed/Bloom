@@ -22,6 +22,7 @@ import {
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { addDays, formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
+import { translate, useT } from '@/i18n';
 import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
@@ -58,13 +59,14 @@ function makeDraftRequestId(): string {
 }
 
 function SheetHeader({ title, onBack, onClose }: { title: string; onBack?: () => void; onClose: () => void }) {
+  const { t } = useT('dazi');
   return (
     <View style={styles.sheetHead}>
-      {onBack ? <RoundIconButton icon="back" label="返回" onPress={onBack} /> : null}
+      {onBack ? <RoundIconButton icon="back" label={t('common.back')} onPress={onBack} /> : null}
       <AppText variant="title2" numberOfLines={2} style={styles.headTitle} accessibilityRole="header">
         {title}
       </AppText>
-      <RoundIconButton icon="close" label="关闭" onPress={onClose} />
+      <RoundIconButton icon="close" label={t('common.close')} onPress={onClose} />
     </View>
   );
 }
@@ -87,9 +89,10 @@ export function openNestSwitcherSheet({
   onOpenJoin?: () => void;
   onSelect: (nestId: string) => void;
 }): void {
+  const t = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'dazi', ...opts });
   overlay.openSheet((close) => (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="切换小窝" onClose={close} />
+      <SheetHeader title={t('nest.sheets.switchTitle')} onClose={close} />
       <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 345 }}>
         {nests.map((item, idx) => {
           const selected = item.id === activeNestId;
@@ -98,13 +101,13 @@ export function openNestSwitcherSheet({
               key={item.id}
               label={item.name}
               leading={<PetAvatarBadge pet={item.pet} size={52} />}
-              detail={item.petName + ' · ' + item.members.length + ' 人'}
+              detail={t('nest.sheets.switchDetail', { petName: item.petName, count: item.members.length })}
               valueTone={selected ? 'link' : 'secondary'}
               showDivider={idx > 0}
               right={
                 selected ? (
                   <AppText tone="link" variant="title3">
-                    ✓ 当前
+                    {t('nest.sheets.currentBadge')}
                   </AppText>
                 ) : (
                   <View />
@@ -127,7 +130,7 @@ export function openNestSwitcherSheet({
         {onOpenCreate ? (
           <View style={styles.flexText}>
             <ListRow
-              label="创建小窝"
+              label={t('nest.sheets.createNest')}
               icon="plus"
               right={<View />}
               onPress={() => {
@@ -140,7 +143,7 @@ export function openNestSwitcherSheet({
         {onOpenJoin ? (
           <View style={styles.flexText}>
             <ListRow
-              label="加入小窝"
+              label={t('nest.sheets.joinNest')}
               icon="import"
               right={<View />}
               onPress={() => {
@@ -171,7 +174,7 @@ export function openNestMenuSheet({
 }): void {
   if (!state.connected) {
     if (state.accountMode) {
-      openAccountAuthSheet({ title: '邮箱登录' });
+      openAccountAuthSheet({ title: translate('account.authSheet.defaultTitle', { ns: 'dazi' }) });
     }
     return;
   }
@@ -185,13 +188,14 @@ export function openNestMenuSheet({
     });
     return;
   }
+  const t = (key: string) => translate(key, { ns: 'dazi' });
   overlay.openSheet((close) => (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="搭子" onClose={close} />
+      <SheetHeader title={nestCopy.title} onClose={close} />
       <View style={styles.cardList}>
         <ListRow
           icon="plus"
-          label="创建小窝"
+          label={t('nest.sheets.createNest')}
           onPress={() => {
             close();
             onOpenCreate();
@@ -199,7 +203,7 @@ export function openNestMenuSheet({
         />
         <ListRow
           icon="import"
-          label="我有邀请码"
+          label={t('nest.home.haveInviteCode')}
           showDivider
           onPress={() => {
             close();
@@ -229,7 +233,9 @@ export function openNestInboxSheet({
   if (allMessages.length > 0) {
     const ids = allMessages.map((item) => item.message.id);
     if (state.accountMode) {
-      void nestClient.readMessages?.(ids).catch(() => overlay.toast('已读状态暂未同步，请稍后再打开'));
+      void nestClient
+        .readMessages?.(ids)
+        .catch(() => overlay.toast(translate('nest.sheets.readSyncFailed', { ns: 'dazi' })));
     } else {
       markMessagesSeen(ids);
     }
@@ -242,8 +248,8 @@ export function openNestInboxSheet({
 
 function messageDay(date: string) {
   const today = clock.today();
-  if (date === today) return '今天';
-  if (date === addDays(today, -1)) return '昨天';
+  if (date === today) return translate('nest.sheets.today', { ns: 'dazi' });
+  if (date === addDays(today, -1)) return translate('nest.sheets.yesterday', { ns: 'dazi' });
   return date.slice(0, 4) === today.slice(0, 4) ? formatMonthDay(date as LocalDate) : date;
 }
 function InboxSheetBody({
@@ -258,18 +264,19 @@ function InboxSheetBody({
   close: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { height } = useWindowDimensions();
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="消息" onClose={close} />
+      <SheetHeader title={t('nest.sheets.inboxTitle')} onClose={close} />
       {!state.connected ? (
         <View style={styles.stack}>
           <AppText variant="body" tone="secondary">
-            登录后可查看小窝消息。
+            {t('nest.sheets.inboxLoginPrompt')}
           </AppText>
           <SketchButton
-            label="登录"
+            label={t('nest.sheets.inboxLoginButton')}
             onPress={() => {
               close();
               openAccountAuthSheet();
@@ -279,7 +286,7 @@ function InboxSheetBody({
       ) : items.length === 0 ? (
         <View style={styles.stack}>
           <AppText variant="body" tone="secondary" align="center">
-            {state.offline ? '当前离线，暂时无法获取消息' : '还没有消息'}
+            {state.offline ? t('nest.sheets.inboxOfflineEmpty') : t('nest.sheets.inboxEmpty')}
           </AppText>
           <View style={{ alignSelf: 'center' }}>
             <SpotIllustration spot="letter" size={70} />
@@ -308,7 +315,7 @@ function InboxSheetBody({
                   accessibilityLabel={`${fromAlias}${formatMessageBody(message, nest.petName)}`}
                   onPress={() => {
                     onSelectNest(nest.id, row?.id);
-                    if (!row && message.rowId !== MEMBER_INBOX) overlay.toast('这项分享已结束');
+                    if (!row && message.rowId !== MEMBER_INBOX) overlay.toast(t('nest.sheets.shareEndedToast'));
                     close();
                   }}
                   style={[styles.rowCard, { borderColor: colors.hairline }]}
@@ -343,9 +350,10 @@ export function openNestInviteSheet(nest: Nest, offline: boolean): void {
 
 function InviteSheetWrapper({ nest, offline, close }: { nest: Nest; offline: boolean; close: () => void }) {
   const { height } = useWindowDimensions();
+  const { t } = useT('dazi');
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="邀请朋友" onClose={close} />
+      <SheetHeader title={t('nest.sheets.inviteTitle')} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: sheetMaxHeight(height) }}
@@ -364,12 +372,13 @@ export function openNestEditSheet(nest: Nest, offline: boolean): void {
 
 function EditSheetBody({ nest, offline, close }: { nest: Nest; offline: boolean; close: () => void }) {
   const { height } = useWindowDimensions();
+  const { t } = useT('dazi');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="小窝设置" onClose={close} />
+      <SheetHeader title={t('nest.sheets.editTitle')} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: sheetMaxHeight(height) }}
@@ -377,7 +386,7 @@ function EditSheetBody({ nest, offline, close }: { nest: Nest; offline: boolean;
       >
         {offline ? (
           <AppText variant="caption" tone="warning">
-            当前离线，联网后才能保存修改。
+            {t('nest.sheets.offlineCannotSave')}
           </AppText>
         ) : null}
         {error ? (
@@ -389,7 +398,7 @@ function EditSheetBody({ nest, offline, close }: { nest: Nest; offline: boolean;
           initialName={nest.name}
           initialPet={nest.pet}
           initialPetName={nest.petName}
-          submitLabel="保存"
+          submitLabel={t('common.save')}
           busy={busy}
           disabled={offline}
           onSubmit={async (value) => {
@@ -405,9 +414,9 @@ function EditSheetBody({ nest, offline, close }: { nest: Nest; offline: boolean;
               });
               close();
               feedback.mutateSuccess();
-              overlay.toast('已保存小窝设置');
+              overlay.toast(t('nest.sheets.editSavedToast'));
             } catch (err) {
-              setError(err instanceof Error ? err.message : '保存失败，请稍后重试');
+              setError(err instanceof Error ? err.message : t('nest.sheets.saveFailed'));
             } finally {
               setBusy(false);
             }
@@ -424,6 +433,7 @@ export function openNestPreferencesSheet(allowReminders: boolean, offline: boole
 }
 
 function PreferencesSheetBody({ initial, offline, close }: { initial: boolean; offline: boolean; close: () => void }) {
+  const { t } = useT('dazi');
   const [enabled, setEnabled] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -436,10 +446,10 @@ function PreferencesSheetBody({ initial, offline, close }: { initial: boolean; o
     setError(null);
     try {
       await nestClient.send({ type: 'preferences', allowReminders: next });
-      overlay.toast(next ? '已开启搭子提醒' : '已关闭搭子提醒');
+      overlay.toast(next ? t('nest.sheets.remindersOnToast') : t('nest.sheets.remindersOffToast'));
     } catch (err) {
       setEnabled(prev);
-      setError(err instanceof Error ? err.message : '更新失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('nest.privacy.updateFailed'));
     } finally {
       setBusy(false);
     }
@@ -447,11 +457,11 @@ function PreferencesSheetBody({ initial, offline, close }: { initial: boolean; o
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="互动偏好" onClose={close} />
+      <SheetHeader title={t('nest.sheets.prefsTitle')} onClose={close} />
       <View style={styles.prefRow}>
         <View style={styles.prefText}>
           <AppText variant="body" style={styles.labelStrong}>
-            允许搭子提醒我
+            {t('nest.privacy.allowRemindersLabel')}
           </AppText>
           <AppText variant="caption" tone="muted">
             {nestCopy.reminderPrefHint}
@@ -460,7 +470,7 @@ function PreferencesSheetBody({ initial, offline, close }: { initial: boolean; o
         <CandySwitch
           value={enabled}
           disabled={busy || offline}
-          accessibilityLabel="允许搭子提醒我"
+          accessibilityLabel={t('nest.privacy.allowRemindersLabel')}
           onValueChange={(next) => void toggle(next)}
         />
       </View>
@@ -500,6 +510,7 @@ function MembersSheetBody({
   close: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const { height } = useWindowDimensions();
   const [busyId, setBusyId] = useState<string | null>(null);
   const meMember = nest.members.find((m) => m.id === nest.me);
@@ -508,10 +519,10 @@ function MembersSheetBody({
   const handleRemove = async (memberId: string, label: string) => {
     if (busyId || offline) return;
     const confirmed = await overlay.confirm({
-      title: `移出「${label}」？`,
-      message: '移出后对方将不再看到小窝内容，双方的个人记录不受影响。',
-      confirmLabel: '确认移出',
-      cancelLabel: '取消',
+      title: t('nest.sheets.removeTitle', { label }),
+      message: t('nest.sheets.removeMessage'),
+      confirmLabel: t('nest.sheets.removeConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!confirmed) return;
@@ -519,9 +530,9 @@ function MembersSheetBody({
     try {
       await nestClient.send({ type: 'removeMember', nestId: nest.id, memberId });
       close();
-      overlay.toast(`已移出「${label}」`);
+      overlay.toast(t('nest.sheets.removedToast', { label }));
     } catch (err) {
-      overlay.toast(err instanceof Error ? err.message : '操作失败，请稍后重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.sheets.operationFailed'));
     } finally {
       setBusyId(null);
     }
@@ -529,7 +540,7 @@ function MembersSheetBody({
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title={`小窝成员 (${nest.members.length})`} onClose={close} />
+      <SheetHeader title={t('nest.sheets.membersTitle', { count: nest.members.length })} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: sheetMaxHeight(height) }}
@@ -537,8 +548,14 @@ function MembersSheetBody({
       >
         {nest.members.map((member) => {
           const isMe = member.id === nest.me;
-          const label = isMe ? '我' : memberAliasOf(nest, member.id);
-          const badge = member.owner ? (isMe ? '创建者 · 我' : '创建者') : isMe ? '我' : '成员';
+          const label = isMe ? t('common.me') : memberAliasOf(nest, member.id);
+          const badge = member.owner
+            ? isMe
+              ? t('common.creatorMe')
+              : t('common.creator')
+            : isMe
+              ? t('common.me')
+              : t('common.member');
           return (
             <View
               key={member.id}
@@ -546,7 +563,7 @@ function MembersSheetBody({
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`查看 ${label}`}
+                accessibilityLabel={t('nest.sheets.viewMemberA11y', { label })}
                 onPress={() => {
                   if (nest.members.length >= 3) onFilterMember(member.id);
                   close();
@@ -565,7 +582,7 @@ function MembersSheetBody({
               </Pressable>
               {isOwner && !isMe ? (
                 <CandyButton
-                  label="移除"
+                  label={t('nest.sheets.removeButton')}
                   size="sm"
                   variant="danger"
                   loading={busyId === member.id}
@@ -579,7 +596,7 @@ function MembersSheetBody({
       </ScrollView>
       {isOwner ? (
         <SketchButton
-          label="邀请朋友"
+          label={t('nest.sheets.inviteTitle')}
           disabled={offline}
           onPress={() => {
             close();
@@ -637,6 +654,7 @@ function InteractSheetBody({
   close: () => void;
 }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const sketch = useSketchPalette();
   const { height } = useWindowDimensions();
   const [composerFocused, setComposerFocused] = useState(false);
@@ -686,9 +704,9 @@ function InteractSheetBody({
       else feedback.mutateSuccess();
       onBurst?.(reaction);
       close();
-      overlay.toast(`已送给${alias} · ${label}`);
+      overlay.toast(t('nest.sheets.sentReactionToast', { alias, label }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发送失败，请稍后重试');
+      setError(err instanceof Error ? err.message : t('nest.sheets.sendFailed'));
     } finally {
       setBusy(false);
     }
@@ -699,11 +717,11 @@ function InteractSheetBody({
     const trimmed = draftText.trim();
     const len = [...trimmed].length;
     if (len < 1) {
-      setError('写一句话再发送吧');
+      setError(t('nest.sheets.emptyMessageError'));
       return;
     }
     if (len > MAX_CUSTOM_MESSAGE_LEN) {
-      setError(`最多输入 ${MAX_CUSTOM_MESSAGE_LEN} 个字符`);
+      setError(t('nest.sheets.maxMessageError', { max: MAX_CUSTOM_MESSAGE_LEN }));
       return;
     }
     setBusy(true);
@@ -725,10 +743,10 @@ function InteractSheetBody({
       else feedback.mutateSuccess();
       onBurst?.(draftReaction);
       close();
-      overlay.toast(`已发给${alias}`);
+      overlay.toast(t('nest.sheets.sentMessageToast', { alias }));
     } catch (err) {
       // 发送失败保留草稿和 requestId，点击发送可直接安全重试
-      setError(err instanceof Error ? err.message : '发送失败，草稿已保留，请重试');
+      setError(err instanceof Error ? err.message : t('nest.sheets.sendFailedDraftKept'));
     } finally {
       setBusy(false);
     }
@@ -742,7 +760,7 @@ function InteractSheetBody({
         return;
       }
       setEditingSavedIdx(null);
-      overlay.toast('已更新常用语');
+      overlay.toast(t('nest.sheets.phraseUpdatedToast'));
       return;
     }
     const res = addCustomPhrase(draftText);
@@ -750,12 +768,12 @@ function InteractSheetBody({
       setError(res.error);
       return;
     }
-    overlay.toast('已保存到常用语');
+    overlay.toast(t('nest.sheets.phraseSavedToast'));
   };
 
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title={`给 ${alias}`} onClose={close} />
+      <SheetHeader title={t('nest.sheets.interactTitle', { alias })} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: sheetMaxHeight(height) }}
@@ -772,7 +790,10 @@ function InteractSheetBody({
           {QUICK_REACTIONS.map((item) => {
             const isRemind = item.reaction === 'remind' || item.reaction === 'petRemind';
             const disabled = busy || offline || (isRemind && doneToday);
-            const label = item.reaction === 'petRemind' ? `${petSpeciesMeta[nest.pet].species}提醒` : item.label;
+            const label =
+              item.reaction === 'petRemind'
+                ? t('nest.reactions.petRemind.speciesLabel', { species: petSpeciesMeta[nest.pet].species })
+                : item.label;
             return (
               <Pressable
                 key={item.reaction}
@@ -809,7 +830,7 @@ function InteractSheetBody({
 
         {!composing ? (
           <CandyButton
-            label="写一句"
+            label={t('nest.sheets.writeOne')}
             variant="secondary"
             size="md"
             disabled={busy || offline}
@@ -822,7 +843,7 @@ function InteractSheetBody({
           <SketchBox radius={16} seed={126} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.composerBox}>
             <View style={styles.composerTop}>
               <AppText variant="caption" tone="secondary">
-                发给 {alias}
+                {t('nest.sheets.sendTo', { alias })}
               </AppText>
               <AppText variant="caption" tone={charCount > MAX_CUSTOM_MESSAGE_LEN ? 'danger' : 'muted'}>
                 {charCount} / {MAX_CUSTOM_MESSAGE_LEN}
@@ -835,10 +856,10 @@ function InteractSheetBody({
                 editable={!busy}
                 maxLength={MAX_CUSTOM_MESSAGE_LEN}
                 multiline
-                placeholder="写句鼓励，或点下方句子改写…"
+                placeholder={t('nest.sheets.composerPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accent}
-                accessibilityLabel={`写给${alias}的话`}
+                accessibilityLabel={t('nest.sheets.composerA11y', { alias })}
                 onFocus={() => setComposerFocused(true)}
                 onBlur={() => setComposerFocused(false)}
                 style={[type.callout, styles.composerInput, { color: colors.text }]}
@@ -846,7 +867,7 @@ function InteractSheetBody({
             </SketchInputBox>
             <View style={styles.composerActions}>
               <CandyButton
-                label={editingSavedIdx !== null ? '保存修改' : '存为常用语'}
+                label={editingSavedIdx !== null ? t('nest.sheets.saveEdit') : t('nest.sheets.savePhrase')}
                 variant="text"
                 size="sm"
                 disabled={busy || charCount < 1}
@@ -854,7 +875,7 @@ function InteractSheetBody({
               />
               <View style={styles.composerRightBtns}>
                 <CandyButton
-                  label="取消"
+                  label={t('common.cancel')}
                   variant="text"
                   size="sm"
                   disabled={busy}
@@ -866,7 +887,7 @@ function InteractSheetBody({
                   }}
                 />
                 <CandyButton
-                  label="发送"
+                  label={t('nest.sheets.send')}
                   size="sm"
                   loading={busy}
                   disabled={busy || offline || charCount < 1}
@@ -880,7 +901,7 @@ function InteractSheetBody({
         {savedPhrases.length > 0 ? (
           <View style={styles.stack}>
             <AppText variant="caption" tone="muted">
-              常用语（点击带入编辑）
+              {t('nest.sheets.savedPhrasesHeader')}
             </AppText>
             <View style={styles.cardList}>
               {savedPhrases.map((text, idx) => (
@@ -890,7 +911,7 @@ function InteractSheetBody({
                 >
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`使用常用语：${text}`}
+                    accessibilityLabel={t('nest.sheets.usePhraseA11y', { text })}
                     style={styles.flexText}
                     onPress={() => {
                       setComposing(true);
@@ -902,7 +923,7 @@ function InteractSheetBody({
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`编辑常用语：${text}`}
+                    accessibilityLabel={t('nest.sheets.editPhraseA11y', { text })}
                     hitSlop={8}
                     onPress={() => {
                       setComposing(true);
@@ -914,7 +935,7 @@ function InteractSheetBody({
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`删除常用语：${text}`}
+                    accessibilityLabel={t('nest.sheets.deletePhraseA11y', { text })}
                     hitSlop={8}
                     onPress={() => {
                       deleteCustomPhrase(idx);
@@ -931,14 +952,14 @@ function InteractSheetBody({
 
         <View style={styles.stack}>
           <AppText variant="caption" tone="muted">
-            预设鼓励（点击可修改后再发）
+            {t('nest.sheets.presetPhrasesHeader')}
           </AppText>
           <View style={styles.cardList}>
             {encouragements.map((phraseText) => (
               <Pressable
                 key={phraseText}
                 accessibilityRole="button"
-                accessibilityLabel={`编辑并发送：${phraseText}`}
+                accessibilityLabel={t('nest.sheets.editAndSendA11y', { text: phraseText })}
                 disabled={busy || offline}
                 onPress={() => {
                   setComposing(true);
@@ -1014,17 +1035,18 @@ function ManageNestSheetBody({
   close: () => void;
 }) {
   const { height } = useWindowDimensions();
+  const { t } = useT('dazi');
   const [busy, setBusy] = useState(false);
 
   const handleLeaveOrDisband = async () => {
     if (busy || state.offline) return;
     const confirmed = await overlay.confirm({
-      title: isOwner ? `解散「${nest.name}」？` : `退出「${nest.name}」？`,
-      message: isOwner
-        ? '解散后小窝将被删除，大家的个人记录完全保留。'
-        : '退出后不再看到小窝内容，你的个人记录完全保留。',
-      confirmLabel: isOwner ? '确认解散' : '确认退出',
-      cancelLabel: '取消',
+      title: isOwner
+        ? t('nest.sheets.disbandTitle', { name: nest.name })
+        : t('nest.sheets.leaveTitle', { name: nest.name }),
+      message: isOwner ? t('nest.sheets.disbandMessage') : t('nest.sheets.leaveMessage'),
+      confirmLabel: isOwner ? t('nest.sheets.confirmDisband') : t('nest.sheets.confirmLeave'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!confirmed) return;
@@ -1033,9 +1055,9 @@ function ManageNestSheetBody({
       await nestClient.send({ type: isOwner ? 'disband' : 'leave', nestId: nest.id });
       close();
       feedback.softState();
-      overlay.toast(isOwner ? '已解散小窝' : '已退出小窝');
+      overlay.toast(isOwner ? t('nest.sheets.disbandedToast') : t('nest.sheets.leftToast'));
     } catch (err) {
-      overlay.toast(err instanceof Error ? err.message : '操作失败，请稍后重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.sheets.operationFailed'));
     } finally {
       setBusy(false);
     }
@@ -1046,7 +1068,13 @@ function ManageNestSheetBody({
       <SheetHeader title={nest.name} onClose={close} />
       <CountUpText
         value={companionDaysOf(nest.createdAt, clock.now())}
-        format={(n) => `${nest.members.length} 位成员 · 相伴 ${n} 天`}
+        format={(n) =>
+          t('nest.sheets.manageSummary', {
+            members: nest.members.length,
+            days: n,
+            count: nest.members.length,
+          })
+        }
         playKey={`nest-days-sheet:${nest.id}`}
         delayMs={200}
         variant="callout"
@@ -1061,7 +1089,7 @@ function ManageNestSheetBody({
           {isOwner ? (
             <ListRow
               icon="share"
-              label="邀请朋友"
+              label={t('nest.sheets.inviteTitle')}
               onPress={() => {
                 close();
                 openNestInviteSheet(nest, state.offline);
@@ -1070,11 +1098,11 @@ function ManageNestSheetBody({
           ) : null}
           <ListRow
             icon="tab-me"
-            label="小窝成员"
+            label={t('nest.sheets.membersRow')}
             value={nest.members
               .slice(0, 2)
               .map((m) => memberAliasOf(nest, m.id))
-              .join('、')}
+              .join(t('common.listSeparator'))}
             showDivider={isOwner}
             onPress={() => {
               close();
@@ -1084,8 +1112,8 @@ function ManageNestSheetBody({
           {isOwner ? (
             <ListRow
               icon="edit"
-              label="小窝设置"
-              value="名称与宠物"
+              label={t('nest.sheets.settingsRow')}
+              value={t('nest.sheets.settingsRowValue')}
               showDivider
               onPress={() => {
                 close();
@@ -1095,8 +1123,8 @@ function ManageNestSheetBody({
           ) : null}
           <ListRow
             icon="bell"
-            label="互动偏好"
-            value={state.allowReminders ? '允许提醒' : '免提醒'}
+            label={t('nest.sheets.prefsRow')}
+            value={state.allowReminders ? t('nest.sheets.prefsAllowed') : t('nest.sheets.prefsMuted')}
             showDivider
             onPress={() => {
               close();
@@ -1105,8 +1133,8 @@ function ManageNestSheetBody({
           />
           <ListRow
             icon="star"
-            label="共同回忆"
-            value={`第 ${companionDaysOf(nest.createdAt, clock.now())} 天`}
+            label={t('nest.sheets.memoriesRow')}
+            value={t('common.dayOrdinal', { count: companionDaysOf(nest.createdAt, clock.now()) })}
             showDivider
             onPress={() => {
               close();
@@ -1116,7 +1144,7 @@ function ManageNestSheetBody({
           {state.nests.length === 1 && onOpenCreate && onOpenJoin ? (
             <ListRow
               icon="plus"
-              label="创建或加入小窝"
+              label={t('nest.sheets.createOrJoinRow')}
               onPress={() => {
                 close();
                 openNestSwitcherSheet({
@@ -1131,7 +1159,7 @@ function ManageNestSheetBody({
           ) : null}
         </View>
         <CandyButton
-          label={isOwner ? '解散小窝' : '退出小窝'}
+          label={isOwner ? t('nest.sheets.disbandButton') : t('nest.sheets.leaveButton')}
           variant="danger"
           style={{ borderWidth: 0, backgroundColor: 'transparent', alignSelf: 'flex-start' }}
           loading={busy}
@@ -1170,9 +1198,10 @@ function JoinSheetBody({
   close: () => void;
 }) {
   const { height } = useWindowDimensions();
+  const { t } = useT('dazi');
   return (
     <View style={styles.sheetRoot}>
-      <SheetHeader title="加入小窝" onClose={close} />
+      <SheetHeader title={t('nest.sheets.joinNest')} onClose={close} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ maxHeight: sheetMaxHeight(height) }}

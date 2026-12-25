@@ -26,6 +26,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useReduceTransparency } from '@/ui/windowJournal/GlassSurface';
+import { translate } from '@/i18n/core';
 import { overlay, useOverlayStore, type SheetSpec } from '@/stores/overlayQueue';
 import { dismissOnBlank, KeyboardDismissBar } from '@/ui/components/KeyboardForm';
 import { curves, springs, timing, useMotionReduced } from '@/ui/motion';
@@ -140,7 +141,7 @@ export function SheetView({ sheet }: { sheet: SheetSpec }) {
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: scrimBg }, scrimStyle]}>
         <Pressable
           accessible={!keyboardVisible}
-          accessibilityLabel="关闭"
+          accessibilityLabel={translate('a11y.close', { ns: 'common' })}
           style={StyleSheet.absoluteFill}
           onPress={() => tryDismiss()}
         />

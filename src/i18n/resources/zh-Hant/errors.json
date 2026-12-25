@@ -1,0 +1,52 @@
+{
+  "dazi": {
+    "NETWORK_ERROR": "目前無法連線至夥伴服務，請檢查網路後重試",
+    "TIMEOUT": "連線帳號服務逾時，請檢查網路後重試",
+    "ABORTED": "請求已取消",
+    "AUTH_INVALID": "登入狀態無效或已過期，請重新登入",
+    "TOKEN_INVALID": "身分碼無效或已失效，請重新輸入",
+    "FORBIDDEN": "目前沒有執行此操作的權限",
+    "NOT_FOUND": "請求的目標不存在或已失效，請重新整理後重試",
+    "NEST_NOT_FOUND": "目標小窩或分享項目不存在，請重新整理後重試",
+    "CONFLICT": "狀態已變動或操作衝突，請重新整理後重試",
+    "GONE": "這份邀請已無法使用，請讓朋友重新邀請",
+    "RATE_LIMITED": "請求過於頻繁，請稍後再試",
+    "SERVER_UNAVAILABLE": "服務暫時無法使用，請稍後重試",
+    "VALIDATION_ERROR": "請求未通過驗證，請檢查輸入後重試",
+    "PAYLOAD_TOO_LARGE": "請求內容過大，請精簡後重試",
+    "METHOD_NOT_ALLOWED": "不支援此請求方式",
+    "DELIVERY_FAILED": "驗證碼傳送失敗，請稍後重試",
+    "INVALID_CODE": "驗證碼無效或已失效，請核對或重新取得",
+    "CODE_EXPIRED": "驗證碼已過期，請重新取得",
+    "PURPOSE_MISMATCH": "驗證碼用途不符，請重新取得",
+    "TOO_MANY_ATTEMPTS": "驗證錯誤次數過多，請重新取得驗證碼",
+    "RECOVERY_PAUSED": "此換機服務暫時停用，個人打卡不受影響，請稍後重新整理並確認",
+    "FORBIDDEN_IDENTITY_FIELD": "請求包含未允許的欄位，請更新 App 後重試",
+    "PRIVACY_SCOPE_VIOLATION": "分享範圍設定有誤，請重新選擇",
+    "PROJECT_INCOMPATIBLE": "此項目的計量類型與原分享不相符",
+    "PUSH_NOT_ENABLED": "目前帳號尚未開通遠端通知",
+    "PUSH_STATE_CHANGED": "帳號或通知設定已變更",
+    "SESSION_EXPIRED": "登入已失效，請重新登入",
+    "DEVICE_REVOKED": "目前裝置登入已撤銷，請重新登入",
+    "EMAIL_MISMATCH": "請輸入目前登入帳號綁定的電子郵件",
+    "BAD_RESPONSE": "夥伴服務回傳格式異常，請稍後重試",
+    "RECHECK_SYNC": "請重新核對同步狀態",
+    "MATCH_UNAVAILABLE": "暫時無法配對，可手動選擇"
+  },
+  "focus": {
+    "saveFailed": "未能儲存專注紀錄，原場次已保留，可重試"
+  },
+  "backup": {
+    "notBackup": "這個檔案不是日芽的備份",
+    "corrupt": "備份檔案似乎損毀了，換一個試試",
+    "tooNew": "這個備份來自更新的版本，請先更新日芽",
+    "space": "手機空間不足，清理一下再試",
+    "io": "讀寫資料失敗，已還原到操作前的資料",
+    "cleanup": "新資料已還原並生效，但舊暫存檔案清理未完成，已暫停夥伴同步與後續覆蓋",
+    "uncertain": "還原中斷後未能自動確認一致性，已暫停夥伴同步與後續覆蓋，請重試修復或匯出紀錄",
+    "recoveryPending": "存在未完成的還原狀態，已阻止新的覆蓋操作，請先完成修復",
+    "unsupportedVersion": "備份版本較新，請更新日芽後再匯入",
+    "empty": "備份檔案中沒有可還原的資料",
+    "writeFailed": "還原寫入失敗，目前資料未受影響"
+  }
+}

@@ -12,6 +12,7 @@ import { formCopy, projectsCopy } from '@/copy/project';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { closeActiveProjectSwipe, ProjectListCard } from '@/features/projects/ProjectListCard';
 import { SortList } from '@/features/projects/SortList';
+import { useT } from '@/i18n';
 import { projectService } from '@/services/projectService';
 import { clock } from '@/platform/clock';
 import { getDayView, getProjectGroups, type ProjectSummary } from '@/services/queries';
@@ -34,6 +35,7 @@ export default function ProjectsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('project');
   const reduced = useMotionReduced();
   const [group, setGroup] = useState<Group>('active');
   const [sorting, setSorting] = useState(false);
@@ -84,7 +86,7 @@ export default function ProjectsScreen() {
     <DotPaper>
       <TopBar
         wideActions
-        title="全部项目"
+        title={t('list.allTitle')}
         onBack={() => router.back()}
         right={
           <>

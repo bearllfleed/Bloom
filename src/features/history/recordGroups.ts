@@ -1,3 +1,4 @@
+import { formatUnit } from '@/domain/project';
 import { formatValue } from '@/domain/quantity';
 import { ruleOn } from '@/domain/rule';
 import type { CheckinRecord, ProjectEntity } from '@/domain/types';
@@ -18,5 +19,5 @@ export function groupAmount(records: readonly CheckinRecord[], project: ProjectE
   if (!first) return '';
   const measure = ruleOn(project.ruleVersions, first.date).measure;
   const amount = records.reduce((sum, record) => sum + (record.valueMinor ?? 1), 0);
-  return (measure ? formatValue(amount, measure) : String(amount)) + ' ' + project.unit;
+  return (measure ? formatValue(amount, measure) : String(amount)) + ' ' + formatUnit(project.unit, amount);
 }

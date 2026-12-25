@@ -10,6 +10,7 @@ import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { achievementById } from '@/domain/achievement/catalog';
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { PetalBurst } from '@/ui/components/PetalBurst';
 import { useMotionReduced } from '@/ui/motion';
@@ -27,6 +28,7 @@ export interface UnlockBookmarkProps {
 const AUTO_DISMISS_MS = 4800;
 
 export function UnlockBookmark({ ids, onOpen, onDismiss }: UnlockBookmarkProps) {
+  const { t } = useT('achievement');
   const insets = useSafeAreaInsets();
   const { colors, surfaces } = useTheme();
   const reduced = useMotionReduced();
@@ -38,7 +40,11 @@ export function UnlockBookmark({ ids, onOpen, onDismiss }: UnlockBookmarkProps) 
 
   const first = ids[0] ? achievementById(ids[0]) : null;
   const label =
-    ids.length > 1 ? `收到了 ${ids.length} 幅新纪念画` : first ? `收到了《${first.name}》` : '收到了新的纪念画';
+    ids.length > 1
+      ? t('bookmark.multiple', { count: ids.length })
+      : first
+        ? t('bookmark.single', { name: first.name })
+        : t('bookmark.fallback');
 
   return (
     <View pointerEvents="box-none" style={[styles.anchor, { top: insets.top + 8 }]}>
@@ -48,7 +54,7 @@ export function UnlockBookmark({ ids, onOpen, onDismiss }: UnlockBookmarkProps) 
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}，点击打开成就图鉴`}
+          accessibilityLabel={t('bookmark.openA11y', { label })}
           onPress={onOpen}
           style={({ pressed }) => [
             styles.card,
@@ -68,7 +74,7 @@ export function UnlockBookmark({ ids, onOpen, onDismiss }: UnlockBookmarkProps) 
             {label}
           </AppText>
           <AppText variant="caption" color={colors.primary} style={styles.cta}>
-            展开
+            {t('bookmark.open')}
           </AppText>
           <JournalIcon name="right" size={14} color={colors.primary} />
         </Pressable>

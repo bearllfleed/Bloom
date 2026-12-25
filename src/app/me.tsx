@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { trustCopy } from '@/copy/common';
 import { backupCopy, mePhaseCopy } from '@/copy/phase2';
 import { meCopy } from '@/copy/project';
+import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { accountClient, useAccountState } from '@/features/dazi/account/useAccountClient';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
@@ -26,21 +27,22 @@ import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 
 function DaziAccountRow({ onPress }: { onPress: () => void }) {
+  const { t } = useT('settings');
   const accountState = useAccountState();
   useEffect(() => {
     void accountClient.restore();
   }, []);
   const value = !accountState.configured
-    ? '未开启'
+    ? t('prefs.daziDisabled')
     : accountState.restoring
-      ? '检查中…'
+      ? t('prefs.daziChecking')
       : accountState.identity
         ? accountState.identity.maskedEmail
-        : '登录 / 找回';
+        : t('prefs.daziSignIn');
   return (
     <ListRow
       icon="lock"
-      label="搭子账号"
+      label={t('prefs.daziAccount')}
       value={value}
       valueTone={accountState.identity ? 'link' : 'secondary'}
       onPress={onPress}
@@ -53,6 +55,7 @@ export default function MeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const { width } = useWindowDimensions();
   const compact = width <= 360;
   const nickname = usePrefs((s) => s.nickname);
@@ -67,7 +70,7 @@ export default function MeScreen() {
 
   return (
     <DotPaper>
-      <TopBar title="我的" onBack={() => router.back()} />
+      <TopBar title={t('me.title')} onBack={() => router.back()} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -100,7 +103,7 @@ export default function MeScreen() {
 
         <View>
           <AppText tone="secondary" variant="callout" accessibilityRole="header" style={styles.sectionLabel}>
-            日常
+            {t('me.sectionDaily')}
           </AppText>
           <ListRow
             icon="settings"
@@ -110,7 +113,7 @@ export default function MeScreen() {
           <ListRow
             icon="bell"
             label={mePhaseCopy.reminders}
-            value={reminderProblem ? '未开启' : '已就绪'}
+            value={reminderProblem ? t('me.reminderOff') : t('me.reminderReady')}
             valueTone={reminderProblem ? 'warning' : 'secondary'}
             onPress={() => router.push('/settings/reminders')}
             showDivider
@@ -119,7 +122,7 @@ export default function MeScreen() {
 
         <View>
           <AppText tone="secondary" variant="callout" accessibilityRole="header" style={styles.sectionLabel}>
-            数据与账号
+            {t('me.sectionDataAccount')}
           </AppText>
           <ListRow
             icon="cloud"
@@ -138,9 +141,14 @@ export default function MeScreen() {
             <AppText variant="callout" tone="secondary" accessibilityRole="header" style={styles.sectionLabel}>
               {meCopy.devTools}
             </AppText>
-            <ListRow icon="settings" label="组件陈列" onPress={() => router.push('/dev/gallery')} />
-            <ListRow icon="photo" label="图标陈列" onPress={() => router.push('/dev/icons')} showDivider />
-            <ListRow icon="hourglass" label="时间旅行" onPress={() => router.push('/dev/time-travel')} showDivider />
+            <ListRow icon="settings" label={t('me.devGallery')} onPress={() => router.push('/dev/gallery')} />
+            <ListRow icon="photo" label={t('me.devIcons')} onPress={() => router.push('/dev/icons')} showDivider />
+            <ListRow
+              icon="hourglass"
+              label={t('me.devTimeTravel')}
+              onPress={() => router.push('/dev/time-travel')}
+              showDivider
+            />
           </View>
         ) : null}
 

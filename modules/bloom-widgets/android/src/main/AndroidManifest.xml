@@ -1,22 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application>
-    <receiver android:name=".WindowReceiver" android:exported="false" android:label="日芽 · 今日窗景">
+    <receiver android:name=".WindowReceiver" android:exported="false" android:label="@string/widget_window_label">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/bloom_window" />
     </receiver>
-    <receiver android:name=".SingleReceiver" android:exported="false" android:label="日芽 · 单个项目">
+    <receiver android:name=".SingleReceiver" android:exported="false" android:label="@string/widget_single_label">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/bloom_single" />
     </receiver>
-    <receiver android:name=".TasksReceiver" android:exported="false" android:label="日芽 · 今日待办">
+    <receiver android:name=".TasksReceiver" android:exported="false" android:label="@string/widget_tasks_label">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/bloom_tasks" />
     </receiver>
-    <receiver android:name=".GardenReceiver" android:exported="false" android:label="日芽 · 本月花园">
+    <receiver android:name=".GardenReceiver" android:exported="false" android:label="@string/widget_garden_label">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/bloom_garden" />
     </receiver>
-    <receiver android:name=".TrailReceiver" android:exported="false" android:label="日芽 · 习惯足迹">
+    <receiver android:name=".TrailReceiver" android:exported="false" android:label="@string/widget_trail_label">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/bloom_trail" />
     </receiver>

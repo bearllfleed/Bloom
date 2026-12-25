@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 
 import { aliases } from '@/domain/dazi/contract';
 import type { Alias, Pet } from '@/domain/dazi/nest';
+import { getCurrentLocale, subscribeLocale, translate } from '@/i18n/core';
 
 export interface LocalNestDraft {
   name: string;
@@ -14,28 +15,48 @@ export interface LocalNestDraft {
   customized: boolean;
 }
 
-const DEFAULT_DRAFT: LocalNestDraft = {
-  name: '我的小窝草稿',
-  pet: 'cat',
-  petName: '饭团',
-  alias: aliases[0],
-  customized: false,
-};
+function makeDefaultDraft(): LocalNestDraft {
+  return {
+    name: translate('nest.draft.defaultName', { ns: 'dazi' }),
+    pet: 'cat',
+    petName: translate('nest.species.cat.defaultName', { ns: 'dazi' }),
+    alias: aliases[0],
+    customized: false,
+  };
+}
 
-let draftState: LocalNestDraft = { ...DEFAULT_DRAFT };
+let defaultLocale = getCurrentLocale();
+let defaultSnapshot: LocalNestDraft = makeDefaultDraft();
+let customDraftState: LocalNestDraft | null = null;
 const draftListeners = new Set<() => void>();
 
+subscribeLocale((next) => {
+  defaultLocale = next;
+  defaultSnapshot = makeDefaultDraft();
+  if (!customDraftState) {
+    draftListeners.forEach((listener) => listener());
+  }
+});
+
 export function getLocalNestDraft(): LocalNestDraft {
-  return draftState;
+  if (customDraftState) return customDraftState;
+  const nowLocale = getCurrentLocale();
+  if (nowLocale !== defaultLocale) {
+    defaultLocale = nowLocale;
+    defaultSnapshot = makeDefaultDraft();
+  }
+  return defaultSnapshot;
 }
 
 export function setLocalNestDraft(next: Partial<LocalNestDraft>): void {
-  draftState = { ...draftState, ...next, customized: true };
+  customDraftState = { ...getLocalNestDraft(), ...next, customized: true };
   draftListeners.forEach((listener) => listener());
 }
 
 export function resetLocalNestDraft(): void {
-  draftState = { ...DEFAULT_DRAFT };
+  customDraftState = null;
+  defaultLocale = getCurrentLocale();
+  defaultSnapshot = makeDefaultDraft();
   draftListeners.forEach((listener) => listener());
 }
 

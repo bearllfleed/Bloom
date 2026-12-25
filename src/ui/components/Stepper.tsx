@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
+import { translate } from '@/i18n/core';
 import { haptics } from '@/platform/haptics';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
@@ -76,7 +77,7 @@ export function Stepper({ value, min, max, onChange, unit = '', accessibilityLab
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={delta < 0 ? '减少' : '增加'}
+        accessibilityLabel={translate(delta < 0 ? 'a11y.decrease' : 'a11y.increase', { ns: 'common' })}
         hitSlop={4}
         onPress={() => step(delta)}
         onLongPress={() => startRepeat(delta)}

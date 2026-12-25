@@ -16,6 +16,7 @@ import { openNestProjects, resumePendingNestProjects } from '@/features/dazi/pro
 import { anotherRoundDraft, applyTemplate, defaultDraft } from '@/features/project/draft';
 import { ProjectForm } from '@/features/project/ProjectForm';
 import { usePlanted } from '@/features/today/celebration';
+import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { projectService } from '@/services/projectService';
@@ -38,6 +39,7 @@ function recordModeForKind(kind: ProjectKind): 'count' | 'amount' | 'duration' {
 
 export default function NewProjectScreen() {
   const router = useRouter();
+  const { t } = useT('project');
   const { template, from, daziReturn, daziKind, daziName } = useLocalSearchParams<{
     template?: string;
     from?: string;
@@ -67,7 +69,7 @@ export default function NewProjectScreen() {
         return {
           ...base,
           name,
-          unit: '分钟',
+          unit: translate('units.minute', { ns: 'project', count: 30 }),
           rule: {
             kind: 'daily' as const,
             timesPerDay: 1800,
@@ -79,7 +81,7 @@ export default function NewProjectScreen() {
         return {
           ...base,
           name,
-          unit: '毫升',
+          unit: translate('units.ml', { ns: 'project' }),
           rule: {
             kind: 'daily' as const,
             timesPerDay: 2000,
@@ -127,11 +129,15 @@ export default function NewProjectScreen() {
         daziEnabled && !isDaziReturn ? (
           <ListRow
             compact
-            label="和搭子一起"
-            hint="创建后可选择已有小窝或邀请新朋友"
+            label={t('form.shareWithDazi')}
+            hint={t('form.shareWithDaziHint')}
             hintTone="secondary"
             right={
-              <CandySwitch value={shareWithDazi} onValueChange={setShareWithDazi} accessibilityLabel="和搭子一起" />
+              <CandySwitch
+                value={shareWithDazi}
+                onValueChange={setShareWithDazi}
+                accessibilityLabel={t('form.shareWithDazi')}
+              />
             }
           />
         ) : undefined

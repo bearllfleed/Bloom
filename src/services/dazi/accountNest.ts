@@ -1,6 +1,9 @@
 import type { NestClient, NestState, NestReply, NestBinding, NestChoice, NestAction } from '@/domain/dazi/nest';
+import { translate } from '@/i18n/core';
 import type { AccountClient } from './accountTypes';
 import type { createManualRecovery } from './manualRecovery';
+
+const t = (key: string) => translate(`service.accountNest.${key}`, { ns: 'dazi' });
 
 export function createAccountNestClient(
   client: AccountClient,
@@ -87,21 +90,21 @@ export function createAccountNestClient(
     return cached;
   }
   async function run<T>(task: () => Promise<T>, deleting = false, reportGlobalError = true): Promise<T> {
-    if (busy) throw Error('正在更新小窝，请稍候');
+    if (busy) throw Error(t('updatingBusy'));
     const active = device;
     busy = true;
     error = undefined;
     update();
     try {
       const result = await task();
-      if (active !== device && !(deleting && !device)) throw Error('账号已切换');
+      if (active !== device && !(deleting && !device)) throw Error(t('accountSwitched'));
       offline = false;
       return result;
     } catch (e) {
       if (active === device) {
         offline = (e as { kind?: string }).kind === 'network';
         if (reportGlobalError) {
-          error = e instanceof Error ? e.message : '小窝暂时无法更新';
+          error = e instanceof Error ? e.message : t('updateFailed');
         }
       }
       throw e;
@@ -112,10 +115,10 @@ export function createAccountNestClient(
   }
   async function send(command: NestAction, customRequestId?: string): Promise<NestReply> {
     const { identity, overview } = client.getState();
-    if (!identity || !overview) throw Error('请先登录搭子账号');
+    if (!identity || !overview) throw Error(t('loginRequired'));
     const key = scope();
     const guard = () => {
-      if (key !== scope()) throw Error('账号或数据已变化');
+      if (key !== scope()) throw Error(t('scopeChanged'));
     };
     const result = await client.nest({ requestId: customRequestId ?? id(), command, epoch: overview.epoch! }, guard);
     guard();
@@ -142,7 +145,7 @@ export function createAccountNestClient(
       return () => listeners.delete(listener);
     },
     async connect() {
-      throw Error('请通过邮箱登录搭子账号');
+      throw Error(t('useEmailLogin'));
     },
     disconnect: () => client.logout(),
     async readMessages(ids) {
@@ -153,7 +156,7 @@ export function createAccountNestClient(
       if (!unread.length) return;
       const key = scope();
       const guard = () => {
-        if (key !== scope()) throw Error('账号已切换');
+        if (key !== scope()) throw Error(t('accountSwitched'));
       };
       for (let i = 0; i < unread.length; i += 1000) {
         guard();
@@ -171,7 +174,7 @@ export function createAccountNestClient(
     publish: (nestId, items) => run(() => flow.share(scope(), nestId, items, false), false, false),
     joinRow: (nestId, rowId) => {
       if (offline && !flow.pendingJoinFor(nestId, rowId)) {
-        return Promise.reject(Error('当前处于离线状态，连网后再加入项目'));
+        return Promise.reject(Error(t('offlineJoinRow')));
       }
       return run(() => flow.joinRow(scope(), nestId, rowId), false, false);
     },
@@ -180,7 +183,7 @@ export function createAccountNestClient(
       run(
         () => {
           const binding = getState().bindings.find((b) => b.nestId === nestId && b.rowId === rowId);
-          if (!binding) throw Error('请刷新小窝后重试');
+          if (!binding) throw Error(t('refreshAndRetry'));
           return flow.share(
             scope(),
             nestId,
@@ -195,7 +198,7 @@ export function createAccountNestClient(
       run(
         () => {
           const g = client.getState().overview?.grants.find((x) => x.nestId === nestId && x.rowId === rowId);
-          if (!g) throw Error('分享已变化，请刷新');
+          if (!g) throw Error(t('shareChangedRefresh'));
           return flow.unshare(scope(), g);
         },
         false,

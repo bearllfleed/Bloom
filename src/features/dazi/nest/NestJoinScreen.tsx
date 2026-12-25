@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/i18n';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { KeyboardForm, KeyboardScrollView } from '@/ui/components/KeyboardForm';
 import { TopBar } from '@/ui/components/TopBar';
@@ -23,11 +24,12 @@ export function NestJoinScreen({ initialToken }: NestJoinScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useNestState();
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="加入小窝" onBack={() => router.back()} />
+      <TopBar title={t('nest.join.title')} onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.scrollContent}>

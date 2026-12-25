@@ -16,6 +16,7 @@ import Animated, {
 import { formatMonthDay } from '@/domain/date';
 import { projectsCopy } from '@/copy/project';
 import { subtitleOf } from '@/features/today/TodayCard';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import type { DayItem, ProjectSummary } from '@/services/queries';
@@ -165,6 +166,7 @@ export const ProjectListCard = memo(function ProjectListCard({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('project');
   const { project, status } = summary;
   const paused = status === 'paused';
   const graduated = status === 'graduated';
@@ -232,16 +234,16 @@ export const ProjectListCard = memo(function ProjectListCard({
   const label = notStarted
     ? projectsCopy.startsOn(formatMonthDay(project.startDate))
     : graduated
-      ? formatMonthDay(project.graduatedOn ?? project.endDate ?? project.startDate) + ' 毕业'
+      ? t('list.graduatedOn', { date: formatMonthDay(project.graduatedOn ?? project.endDate ?? project.startDate) })
       : paused
-        ? '已暂停'
+        ? t('list.groupPaused')
         : day
           ? day.state.dayCompleted && !day.state.period
-            ? '已完成'
+            ? t('list.statusDone')
             : !day.state.period && !day.state.rule?.measure && day.state.target === 1
-              ? '待完成'
+              ? t('list.statusTodo')
               : subtitleOf(day, clock.today(), clock.today())
-          : '今天休息';
+          : t('list.statusRest');
 
   const stripWidth = swipeStripWidthOf(swipeActions.length);
   const renderRightActions = useCallback(
@@ -308,8 +310,8 @@ export const ProjectListCard = memo(function ProjectListCard({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={[project.name, summary.ruleText, label].join('，')}
-          accessibilityHint="向左滑动管理项目"
+          accessibilityLabel={[project.name, summary.ruleText, label].join(t('list.a11ySeparator'))}
+          accessibilityHint={t('list.swipeHint')}
           accessibilityActions={swipeActions.map((a) => ({ name: a.key, label: a.label }))}
           onAccessibilityAction={(event) => {
             const matched = swipeActions.find((a) => a.key === event.nativeEvent.actionName);
@@ -334,7 +336,7 @@ export const ProjectListCard = memo(function ProjectListCard({
                 {paused ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={'恢复' + project.name}
+                    accessibilityLabel={t('list.resumeA11y', { name: project.name })}
                     onPress={(event) => {
                       event.stopPropagation();
                       resumeProject(project);
@@ -342,7 +344,7 @@ export const ProjectListCard = memo(function ProjectListCard({
                     style={styles.resumeBtn}
                   >
                     <AppText variant="callout" tone="link">
-                      恢复
+                      {t('list.resumeAction')}
                     </AppText>
                   </Pressable>
                 ) : (

@@ -12,11 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { canShowDayMood } from '@/domain/achievement/presentation';
-import { addDays, formatMonthDay, parseLocalDate, weekdayLabel } from '@/domain/date';
+import { addDays, formatMonthDay, monthShortName, parseLocalDate, weekdayOf } from '@/domain/date';
 import { formatFocus, type FocusSession } from '@/domain/focus';
 import type { MoodEntity } from '@/domain/mood';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { moodCopy } from '@/copy/phase3';
+import { isChineseLocale, useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { isDaziEnabled } from '@/features/dazi/gate';
 import { markMessagesSeen, useSeenMessageCheck } from '@/features/dazi/nest/localDraft';
@@ -65,6 +66,7 @@ const projectKey = (item: DayItem) => item.project.id;
 
 function LiveFocusBannerText({ session }: { session: FocusSession }) {
   const { colors } = useTheme();
+  const { t } = useT('today');
   const [now, setNow] = useState(clock.now);
 
   const active = useScreenActive();
@@ -79,10 +81,12 @@ function LiveFocusBannerText({ session }: { session: FocusSession }) {
   const elapsed = focusService.elapsed(session, now);
   const label =
     session.status === 'review'
-      ? '有待保存的专注记录，点此查看'
+      ? t('focusBanner.review')
       : session.status === 'paused'
-        ? '专注已暂停，点此回到计时'
-        : `正在专注 · ${formatFocus(session.mode === 'timer' ? Math.max(0, session.target - elapsed) : elapsed)}`;
+        ? t('focusBanner.paused')
+        : t('focusBanner.running', {
+            time: formatFocus(session.mode === 'timer' ? Math.max(0, session.target - elapsed) : elapsed),
+          });
 
   return (
     <AppText variant="callout" color={colors.primary} style={[styles.allProjectsText, styles.countText]}>
@@ -93,18 +97,37 @@ function LiveFocusBannerText({ session }: { session: FocusSession }) {
 
 function SceneDateOverlay({ date, narrow }: { date: LocalDate; narrow: boolean }) {
   const { scheme, colors } = useTheme();
+  const { t, tArray, locale } = useT('today');
   const { month, day } = parseLocalDate(date);
-  const weekText = weekdayLabel(date).replace('周', '星期');
+  const weekText = tArray('sceneDate.weekdays')[weekdayOf(date) - 1] ?? '';
   const inkColor = scheme === 'dark' ? colors.text : '#492F20';
+  const chinese = isChineseLocale(locale);
   const body = (
     <>
       <View style={styles.dateNumRow}>
-        <AppText style={[styles.dateBigNum, narrow && styles.dateBigNumNarrow, { color: inkColor }]}>{month}</AppText>
-        <AppText style={[styles.dateUnit, narrow && styles.dateUnitNarrow, { color: inkColor }]}>月</AppText>
-        <AppText style={[styles.dateBigNum, narrow && styles.dateBigNumNarrow, { color: inkColor }]}>{day}</AppText>
-        <AppText style={[styles.dateUnit, narrow && styles.dateUnitNarrow, { color: inkColor }]}>日</AppText>
+        {chinese ? (
+          <>
+            <AppText style={[styles.dateBigNum, narrow && styles.dateBigNumNarrow, { color: inkColor }]}>
+              {month}
+            </AppText>
+            <AppText style={[styles.dateUnit, narrow && styles.dateUnitNarrow, { color: inkColor }]}>
+              {t('sceneDate.monthUnit')}
+            </AppText>
+            <AppText style={[styles.dateBigNum, narrow && styles.dateBigNumNarrow, { color: inkColor }]}>{day}</AppText>
+            <AppText style={[styles.dateUnit, narrow && styles.dateUnitNarrow, { color: inkColor }]}>
+              {t('sceneDate.dayUnit')}
+            </AppText>
+          </>
+        ) : (
+          <>
+            <AppText style={[styles.dateUnit, styles.dateUnitEn, narrow && styles.dateUnitNarrow, { color: inkColor }]}>
+              {monthShortName(month, locale)}
+            </AppText>
+            <AppText style={[styles.dateBigNum, narrow && styles.dateBigNumNarrow, { color: inkColor }]}>{day}</AppText>
+          </>
+        )}
       </View>
-      <AppText style={[styles.dateWeekday, { color: inkColor }]}>{weekText}</AppText>
+      <AppText style={[styles.dateWeekday, !chinese && styles.dateWeekdayEn, { color: inkColor }]}>{weekText}</AppText>
     </>
   );
   if (scheme === 'dark') {
@@ -134,12 +157,16 @@ function TodayMoodEntry({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useT('today');
   if (!canShowDayMood({ future })) return null;
 
-  const when = date === today ? '今天' : '这一天';
+  const isToday = date === today;
   const summary = mood
-    ? mood.text?.trim() || (mood.face ? `${when}的心情 · ${moodCopy.faces[mood.face]}` : `查看${when}的心情`)
-    : `记下${when}的心情`;
+    ? mood.text?.trim() ||
+      (mood.face
+        ? t(isToday ? 'moodEntry.withFaceToday' : 'moodEntry.withFaceOther', { face: moodCopy.faces[mood.face] })
+        : t(isToday ? 'moodEntry.viewToday' : 'moodEntry.viewOther'))
+    : t(isToday ? 'moodEntry.writeToday' : 'moodEntry.writeOther');
 
   return (
     <Pressable
@@ -162,6 +189,7 @@ export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
   const { colors } = useTheme();
+  const { t } = useT('today');
   const usingNativeTabBar = useUsingNativeTabBar();
   const reduced = useMotionReduced();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
@@ -213,11 +241,12 @@ export default function TodayScreen() {
       if (notifiedCompletedRef.current === lastCompleted.sessionId) return;
       notifiedCompletedRef.current = lastCompleted.sessionId;
       const mins = Math.max(1, Math.round(lastCompleted.totalSeconds / 60));
-      const projName = view.items.find((i) => i.project.id === lastCompleted.projectId)?.project.name ?? '专注';
-      overlay.toast(`已记入${projName} ${mins} 分钟`);
+      const projName =
+        view.items.find((i) => i.project.id === lastCompleted.projectId)?.project.name ?? t('focus.defaultTitle');
+      overlay.toast(t('focus.loggedToast', { name: projName, count: mins }));
       focusService.clearCompleted();
     },
-    [lastCompleted, view.items],
+    [lastCompleted, t, view.items],
   );
 
   // 再次点「今日」页签回到顶部，保留日期和筛选
@@ -319,8 +348,8 @@ export default function TodayScreen() {
 
   const handlePetCat = useCallback(() => {
     feedback.petAnimal();
-    overlay.toast('碰个爪！', { durationMs: 2000 });
-  }, []);
+    overlay.toast(t('petCatToast'), { durationMs: 2000 });
+  }, [t]);
 
   // 小屏动态控制窗景高度，确保首屏可见至少两条完整项目操作（interaction.md 1.1）
   const sceneHeight = useMemo(() => {
@@ -347,7 +376,11 @@ export default function TodayScreen() {
 
   const future = selected > view.today;
   const sectionHeading =
-    selected === view.today ? '今天的事' : selected === addDays(view.today, -1) ? '昨天的事' : formatMonthDay(selected);
+    selected === view.today
+      ? t('section.today')
+      : selected === addDays(view.today, -1)
+        ? t('section.yesterday')
+        : formatMonthDay(selected);
 
   const startFlight = flight.start;
   const renderItem = useCallback(
@@ -439,7 +472,7 @@ export default function TodayScreen() {
                 height={sceneHeight}
                 topBleed={topBleed}
                 perfectBloom={selected === view.today && view.overview.isPerfect && view.items.length > 0}
-                accessibilityLabel={`${formatMonthDay(selected)}，摸摸窗台小猫`}
+                accessibilityLabel={t('petCatA11y', { date: formatMonthDay(selected) })}
                 onPressPet={handlePetCat}
               >
                 <SceneDateOverlay date={selected} narrow={width < 360} />
@@ -486,7 +519,7 @@ export default function TodayScreen() {
                         >
                           <GlassSurface variant="pill" borderRadius={14} isInteractive style={styles.todayPill}>
                             <AppText variant="micro" color={colors.primary} style={styles.todayPillText}>
-                              回到今天
+                              {t('backToToday')}
                             </AppText>
                           </GlassSurface>
                         </Pressable>
@@ -494,13 +527,13 @@ export default function TodayScreen() {
                     </View>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="全部项目"
+                      accessibilityLabel={t('allProjects')}
                       hitSlop={8}
                       onPress={() => router.push('/projects')}
                       style={({ pressed }) => [styles.allProjectsBtn, pressed && styles.pressed]}
                     >
                       <AppText variant="callout" color={colors.primary} style={styles.allProjectsText}>
-                        全部项目
+                        {t('allProjects')}
                       </AppText>
                       <JournalIcon name="right" size={16} color={colors.primary} />
                     </Pressable>
@@ -577,6 +610,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginHorizontal: 3,
   },
+  dateUnitEn: {
+    marginLeft: 0,
+    marginRight: 6,
+  },
   dateUnitNarrow: {
     fontSize: 15,
   },
@@ -587,6 +624,9 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginTop: 4,
     marginLeft: 2,
+  },
+  dateWeekdayEn: {
+    letterSpacing: 0.4,
   },
   bannerWrap: {
     marginTop: space.sm,

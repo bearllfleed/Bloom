@@ -1,0 +1,29 @@
+<resources>
+  <string name="widget_window_label">日芽 · 今日窗景</string>
+  <string name="widget_single_label">日芽 · 单个项目</string>
+  <string name="widget_tasks_label">日芽 · 今日待办</string>
+  <string name="widget_garden_label">日芽 · 本月花园</string>
+  <string name="widget_trail_label">日芽 · 习惯足迹</string>
+  <string name="widget_choose_title">选择日芽项目</string>
+  <string name="widget_choose_empty">请先打开日芽，添加项目</string>
+  <string name="widget_open_to_refresh">打开日芽刷新</string>
+  <string name="widget_reselect_short">请重新选择项目</string>
+  <string name="widget_today_header">今天的事</string>
+  <string name="widget_recent_12_weeks">近 12 周</string>
+  <string name="widget_action_checkin">打卡</string>
+  <string name="widget_action_focus">专注</string>
+  <string name="widget_action_done">达标</string>
+  <string name="widget_action_log">记录</string>
+  <string name="widget_action_rest">休息</string>
+  <string name="widget_unit_min_exact">{{m}} 分</string>
+  <string name="widget_unit_min_sec">{{m}}分{{s}}秒</string>
+  <string name="widget_fmt_completed_sub">{{weekday}} · 完成 {{completed}} 项</string>
+  <string name="widget_fmt_perfect_days">全勤 {{count}} 天</string>
+  <string name="widget_fmt_total_days">累计  {{count}} 天</string>
+  <string name="widget_fmt_streak_days">连续  {{count}} 天</string>
+  <string name="widget_a11y_ring">已完成 {{completed}} 项，共 {{planned}} 项</string>
+  <string name="widget_a11y_garden">本月花园</string>
+  <string name="widget_a11y_heat">近 12 周打卡分布</string>
+  <string name="widget_weekdays_mon">一,二,三,四,五,六,日</string>
+  <string name="widget_weekdays_sun">日,一,二,三,四,五,六</string>
+</resources>

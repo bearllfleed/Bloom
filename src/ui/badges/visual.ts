@@ -9,6 +9,7 @@ import {
   type BadgeTier,
   type SeriesId,
 } from '@/domain/achievement/catalog';
+import { translate } from '@/i18n/core';
 
 import { BADGE_DIGIT_PATHS } from './BadgeDigits';
 import { BADGE_LOCKED_COLORS, BADGE_TIER_COLORS, type BadgeMode, type BadgeTierColors } from './tokens';
@@ -153,7 +154,9 @@ export function splitDigits(value: string): string[] {
 export function badgeRemainingText(visual: BadgeVisual, current: number | null, unit: string): string | null {
   if (!visual.locked || visual.obscured || current === null) return null;
   const threshold = ACHIEVEMENTS.find(({ id }) => id === visual.id)?.threshold ?? 0;
-  return current >= threshold ? null : `还差 ${threshold - current} ${unit}`;
+  return current >= threshold
+    ? null
+    : translate('remaining', { ns: 'achievement', count: threshold - current, unit }).trim();
 }
 
 /** 缎带路径：底座绘制层直接使用，Badge 不重复保存 */

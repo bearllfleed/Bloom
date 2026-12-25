@@ -4,7 +4,11 @@
 import { useSyncExternalStore } from 'react';
 
 import { MAX_CUSTOM_MESSAGE_LEN } from '@/domain/dazi/nest';
+import { translate } from '@/i18n/core';
 import { kv } from '@/platform/kv';
+
+const t = (key: string, opts?: Record<string, unknown>) =>
+  translate(`nest.customPhrases.${key}`, { ns: 'dazi', ...opts });
 
 const STORAGE_KEY = 'dazi_custom_phrases';
 const MAX_SAVED_PHRASES = 20;
@@ -50,11 +54,11 @@ function persist(next: string[]) {
 
 export function addCustomPhrase(raw: string): { ok: true } | { ok: false; error: string } {
   const clean = sanitizePhrase(raw);
-  if (!clean) return { ok: false, error: `常用语需为 1 至 ${MAX_CUSTOM_MESSAGE_LEN} 个字符` };
+  if (!clean) return { ok: false, error: t('lengthRange', { max: MAX_CUSTOM_MESSAGE_LEN }) };
   const current = [...loadCustomPhrases()];
-  if (current.includes(clean)) return { ok: false, error: '这条常用语已经保存过了' };
+  if (current.includes(clean)) return { ok: false, error: t('duplicateSaved') };
   if (current.length >= MAX_SAVED_PHRASES) {
-    return { ok: false, error: `最多保存 ${MAX_SAVED_PHRASES} 条常用语` };
+    return { ok: false, error: t('maxSaved', { max: MAX_SAVED_PHRASES }) };
   }
   persist([clean, ...current]);
   return { ok: true };
@@ -62,11 +66,11 @@ export function addCustomPhrase(raw: string): { ok: true } | { ok: false; error:
 
 export function updateCustomPhrase(index: number, raw: string): { ok: true } | { ok: false; error: string } {
   const clean = sanitizePhrase(raw);
-  if (!clean) return { ok: false, error: `常用语需为 1 至 ${MAX_CUSTOM_MESSAGE_LEN} 个字符` };
+  if (!clean) return { ok: false, error: t('lengthRange', { max: MAX_CUSTOM_MESSAGE_LEN }) };
   const current = [...loadCustomPhrases()];
-  if (index < 0 || index >= current.length) return { ok: false, error: '未找到该条常用语' };
+  if (index < 0 || index >= current.length) return { ok: false, error: t('notFound') };
   if (current.some((item, i) => i !== index && item === clean)) {
-    return { ok: false, error: '已存在相同的常用语' };
+    return { ok: false, error: t('duplicateExists') };
   }
   current[index] = clean;
   persist(current);

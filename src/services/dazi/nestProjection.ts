@@ -10,7 +10,11 @@ import type { NestChoice, ProjectKind, SharedProjectTemplate, Snapshot, Visibili
 import { formatValue } from '@/domain/quantity';
 import { periodContaining, periodProgressFor, periodTypeOf, ruleForPeriod, ruleOn } from '@/domain/rule';
 import type { FrequencyRule, LocalDate, ProjectEntity, WeekStart } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import type { ProjectDraft } from '@/services/projectService';
+
+const t = (key: string, opts?: Record<string, unknown>) =>
+  translate(`service.nestProjection.${key}`, { ns: 'dazi', ...opts });
 
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 export const MAX_TEAM_NAME_LEN = 12;
@@ -25,18 +29,18 @@ export function validateBoundedText(
   label: string,
 ): { ok: true; value: string } | { ok: false; error: string } {
   if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) {
-    return { ok: false, error: `${label}格式无效` };
+    return { ok: false, error: t('invalidFormat', { label }) };
   }
   const trimmed = raw.trim();
   const len = [...trimmed].length;
   if (len < 1 || len > maxLen) {
-    return { ok: false, error: `${label}需在 1 至 ${maxLen} 个字符之间` };
+    return { ok: false, error: t('lengthRange', { label, max: maxLen }) };
   }
   return { ok: true, value: trimmed };
 }
 
 export function extractProjectTemplate(project: ProjectEntity, today: LocalDate): SharedProjectTemplate | null {
-  const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+  const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, t('labelProjectName'));
   if (!nameRes.ok) return null;
   const effectiveDate = today < project.startDate ? project.startDate : today;
   const rule = ruleOn(project.ruleVersions, effectiveDate);
@@ -99,21 +103,22 @@ export function validateProjectUnit(
   rule: FrequencyRule,
 ): { ok: true; unit: string } | { ok: false; error: string } {
   if (typeof project.unit !== 'string' || CONTROL_CHAR_RE.test(project.unit)) {
-    return { ok: false, error: '项目单位格式无效' };
+    return { ok: false, error: t('invalidUnitFormat') };
   }
   const trimmed = project.unit.trim();
   if (rule.measure?.mode === 'amount') {
     if (!trimmed) {
-      return { ok: false, error: '数值型项目必须设置有效的计量单位' };
+      return { ok: false, error: t('amountUnitRequired') };
     }
     if ([...trimmed].length > MAX_UNIT_LEN) {
-      return { ok: false, error: `项目单位需在 1 至 ${MAX_UNIT_LEN} 个字符之间` };
+      return { ok: false, error: t('unitLengthRange', { max: MAX_UNIT_LEN }) };
     }
     return { ok: true, unit: trimmed };
   }
-  const unit = trimmed || (rule.measure?.mode === 'duration' ? '分钟' : '次');
+  const unit =
+    trimmed || translate(rule.measure?.mode === 'duration' ? 'units.minutes' : 'units.times', { ns: 'dazi' });
   if ([...unit].length > MAX_UNIT_LEN) {
-    return { ok: false, error: `项目单位需在 1 至 ${MAX_UNIT_LEN} 个字符之间` };
+    return { ok: false, error: t('unitLengthRange', { max: MAX_UNIT_LEN }) };
   }
   return { ok: true, unit };
 }
@@ -137,7 +142,7 @@ export function computeProjectSnapshot(params: {
   dailyCounts: ReadonlyMap<LocalDate, number>;
 }): { ok: true; kind: ProjectKind; name: string; unit: string; snapshot: Snapshot } | { ok: false; error: string } {
   const { project, date, weekStart, dailyCounts } = params;
-  const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+  const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, t('labelProjectName'));
   if (!nameRes.ok) return nameRes;
 
   const effectiveDate = date < project.startDate ? project.startDate : date;
@@ -176,7 +181,7 @@ export function computeProjectSnapshot(params: {
       achievedRaw = periodProg.achieved;
       targetRaw = periodProg.target;
     }
-    detailUnit = periodProg.unit === 'days' ? '天' : unitRes.unit;
+    detailUnit = periodProg.unit === 'days' ? translate('units.days', { ns: 'dazi' }) : unitRes.unit;
   }
 
   const percent = computeSafePercent(achievedRaw, targetRaw);
@@ -189,7 +194,7 @@ export function computeProjectSnapshot(params: {
     rawDisplayTarget > MAX_DETAIL_NUMBER ||
     !Number.isFinite(rawDisplayValue)
   ) {
-    return { ok: false, error: '项目目标数值超出有效范围' };
+    return { ok: false, error: t('targetOutOfRange') };
   }
 
   const value = Math.min(MAX_DETAIL_NUMBER, Math.max(0, rawDisplayValue));
@@ -244,16 +249,16 @@ export function listNestChoices(params: {
     const kind = projectKindOf(project, today);
     const effectiveDate = today < project.startDate ? project.startDate : today;
     const rule = ruleOn(project.ruleVersions, effectiveDate);
-    const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+    const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, t('labelProjectName'));
     const unitRes = validateProjectUnit(project, rule);
 
     let unavailable: string | undefined;
     if (healthProjectId === project.id) {
-      unavailable = '已关联健康数据的项目暂不支持参与搭子';
+      unavailable = t('unavailableHealth');
     } else if (project.status === 'paused') {
-      unavailable = '项目已暂停，恢复后才可分享';
+      unavailable = t('unavailablePaused');
     } else if (project.status === 'graduated') {
-      unavailable = '项目已毕业，无法继续分享';
+      unavailable = t('unavailableGraduated');
     } else if (!nameRes.ok) {
       unavailable = nameRes.error;
     } else if (!unitRes.ok) {
@@ -309,23 +314,23 @@ export function isBoundProjectStillValid(params: {
 }): { valid: true } | { valid: false; reason: string } {
   const { binding, project, healthProjectId, today } = params;
   if (!project) {
-    return { valid: false, reason: '关联的个人项目已删除，已停止向搭子同步' };
+    return { valid: false, reason: t('boundDeleted') };
   }
   if (healthProjectId === binding.projectId) {
     return {
       valid: false,
-      reason: '关联项目已启用健康数据同步，已自动停止向搭子发送，请解除健康关联或更换项目',
+      reason: t('boundHealth'),
     };
   }
   if (project.status === 'graduated') {
-    return { valid: false, reason: '关联项目已毕业，已停止向搭子同步' };
+    return { valid: false, reason: t('boundGraduated') };
   }
   if (project.status === 'paused') {
-    return { valid: false, reason: '关联的个人项目已暂停，已停止向搭子发送' };
+    return { valid: false, reason: t('boundPaused') };
   }
   const kind = projectKindOf(project, today);
   if (binding.visibility !== 'private' && binding.sharedKind && binding.sharedKind !== kind) {
-    return { valid: false, reason: '项目计量方式与原分享授权不再兼容，已停止同步' };
+    return { valid: false, reason: t('boundKindIncompatible') };
   }
   const effectiveDate = today < project.startDate ? project.startDate : today;
   const rule = ruleOn(project.ruleVersions, effectiveDate);

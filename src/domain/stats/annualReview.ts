@@ -1,3 +1,6 @@
+import { translate } from '@/i18n/core';
+import type { AppLocale } from '@/i18n/locale';
+
 import { eachDay, makeLocalDate, maxDate, minDate } from '../date';
 import {
   isDayCompleted,
@@ -84,6 +87,6 @@ export function annualReview<T extends ProjectSnapshot>(
   return { from, to, projects, recordDates: [...recordDates].sort().reverse(), perfectDates };
 }
 
-export function annualShareText(year: number, days: number, perfect: number) {
-  return `${year} 年 · 日芽年度回顾\n有打卡记录 ${days} 天\n完美日 ${perfect} 天`;
+export function annualShareText(year: number, days: number, perfect: number, locale?: AppLocale) {
+  return translate('annualShareText', { ns: 'stats', lng: locale, year, days, perfect });
 }

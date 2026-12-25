@@ -1,18 +1,32 @@
 /**
- * 72 枚徽章的定义表（已去除种花与偏女性化命名，保留全部 id/key/tier/metric/threshold 向后兼容）。
- * 负责：编号、标识、名称、系列、等级、条件文案、图案说明，以及判定用的指标和阈值。
- * 不负责：指标怎么算（见 metrics.ts）、画成什么样（见 ui/badges）。
+ * 72 枚徽章的定义表（保留全部 id/key/tier/metric/threshold 向后兼容，文案由 achievement 语言包提供）。
+ * 负责：编号、标识、系列、等级、图案说明，以及判定用的指标和阈值。
  */
+import { translate } from '@/i18n/core';
+import type { AppLocale } from '@/i18n/locale';
+
 import type { MetricKey } from './metrics';
 
 /** 启程（铜）、进阶（银）、精通（金）与典藏四个等级 */
 export type BadgeTier = 'bud' | 'floret' | 'bloom' | 'rainbow';
 
+export function tierLabelOf(tier: BadgeTier, locale?: AppLocale): string {
+  return translate(`tiers.${tier}`, { ns: 'achievement', lng: locale });
+}
+
 export const TIER_LABEL: Record<BadgeTier, string> = {
-  bud: '启程',
-  floret: '进阶',
-  bloom: '精通',
-  rainbow: '典藏',
+  get bud() {
+    return tierLabelOf('bud');
+  },
+  get floret() {
+    return tierLabelOf('floret');
+  },
+  get bloom() {
+    return tierLabelOf('bloom');
+  },
+  get rainbow() {
+    return tierLabelOf('rainbow');
+  },
 };
 
 export type SeriesId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S10' | 'S11' | 'S12';
@@ -34,232 +48,162 @@ export type BadgeBase =
 
 export interface SeriesDef {
   id: SeriesId;
-  name: string;
+  readonly name: string;
   base: BadgeBase;
 }
 
-export const SERIES: readonly SeriesDef[] = [
-  { id: 'S1', name: '初遇', base: 'sticker' },
-  { id: 'S2', name: '连续坚持', base: 'wreath' },
-  { id: 'S3', name: '周期达人', base: 'calendar' },
-  { id: 'S4', name: '积少成多', base: 'star' },
-  { id: 'S5', name: '每日记录', base: 'ribbon' },
-  { id: 'S6', name: '完美一天', base: 'heart' },
-  { id: 'S7', name: '时光节律', base: 'clock' },
-  { id: 'S8', name: '多元探索', base: 'hexWindow' },
-  { id: 'S9', name: '毕业纪念', base: 'shield' },
-  { id: 'S10', name: '心情手账', base: 'memo' },
-  { id: 'S11', name: '重新出发', base: 'cloud' },
-  { id: 'S12', name: '彩蛋', base: 'giftBox' },
+export function seriesNameOf(id: SeriesId, locale?: AppLocale): string {
+  return translate(`series.${id}`, { ns: 'achievement', lng: locale });
+}
+
+const SERIES_META: readonly { id: SeriesId; base: BadgeBase }[] = [
+  { id: 'S1', base: 'sticker' },
+  { id: 'S2', base: 'wreath' },
+  { id: 'S3', base: 'calendar' },
+  { id: 'S4', base: 'star' },
+  { id: 'S5', base: 'ribbon' },
+  { id: 'S6', base: 'heart' },
+  { id: 'S7', base: 'clock' },
+  { id: 'S8', base: 'hexWindow' },
+  { id: 'S9', base: 'shield' },
+  { id: 'S10', base: 'memo' },
+  { id: 'S11', base: 'cloud' },
+  { id: 'S12', base: 'giftBox' },
 ];
+
+export const SERIES: readonly SeriesDef[] = SERIES_META.map(({ id, base }) => ({
+  id,
+  base,
+  get name() {
+    return seriesNameOf(id);
+  },
+}));
 
 export interface AchievementDef {
   /** A01–A72 */
   id: string;
   /** 稳定标识，如 first_project */
   key: string;
-  name: string;
+  readonly name: string;
   series: SeriesId;
   tier: BadgeTier;
   /** 条件文案；隐藏徽章未获得时不显示 */
-  condition: string;
+  readonly condition: string;
   /** 图案说明，给设计和徽章引擎对照 */
   motif: string;
-  /** 未获得时显示为"神秘徽章" */
+  /** 未获得时显示为“神秘徽章” */
   hidden: boolean;
   metric: MetricKey;
   /** 指标 ≥ 阈值即解锁 */
   threshold: number;
 }
 
-type Row = [
-  id: string,
-  key: string,
-  name: string,
-  tier: BadgeTier,
-  metric: MetricKey,
-  threshold: number,
-  condition: string,
-  motif: string,
-];
+export function achievementNameOf(id: string, locale?: AppLocale): string {
+  return translate(`badges.${id}.name`, { ns: 'achievement', lng: locale });
+}
+
+export function achievementConditionOf(id: string, locale?: AppLocale): string {
+  return translate(`badges.${id}.condition`, { ns: 'achievement', lng: locale });
+}
+
+type Row = [id: string, key: string, tier: BadgeTier, metric: MetricKey, threshold: number, motif: string];
 
 const ROWS: Record<SeriesId, Row[]> = {
   S1: [
-    ['A01', 'first_project', '迈出起点', 'bud', 'projectsCreated', 1, '创建第一个项目', '起点旗帜'],
-    ['A02', 'first_checkin', '首次完成', 'bud', 'totalCheckins', 1, '完成第一次打卡', '第一枚完成徽记'],
-    ['A03', 'first_note', '认真记录', 'bud', 'notesWritten', 1, '第一次写下成绩', '铅笔和便签'],
-    ['A04', 'first_reminder', '准时闹钟', 'bud', 'remindersSet', 1, '第一次设置提醒', '简约闹钟'],
-    ['A05', 'first_mood', '写给自己', 'bud', 'moodCount', 1, '第一次记录心情', '信封与便签'],
-    ['A06', 'first_photo', '留住此刻', 'bud', 'moodPhotos', 1, '第一次在心情里放照片', '拍立得相片'],
-    ['A07', 'first_backup', '有备无患', 'bud', 'backupExports', 1, '第一次导出备份', '归档文件箱'],
-    ['A08', 'first_widget', '桌面直达', 'bud', 'widgetCheckins', 1, '第一次在桌面小组件上打卡', '桌面卡片'],
+    ['A01', 'first_project', 'bud', 'projectsCreated', 1, 'flag'],
+    ['A02', 'first_checkin', 'bud', 'totalCheckins', 1, 'check-mark'],
+    ['A03', 'first_note', 'bud', 'notesWritten', 1, 'pencil-note'],
+    ['A04', 'first_reminder', 'bud', 'remindersSet', 1, 'alarm'],
+    ['A05', 'first_mood', 'bud', 'moodCount', 1, 'envelope-note'],
+    ['A06', 'first_photo', 'bud', 'moodPhotos', 1, 'polaroid'],
+    ['A07', 'first_backup', 'bud', 'backupExports', 1, 'archive-box'],
+    ['A08', 'first_widget', 'bud', 'widgetCheckins', 1, 'widget-card'],
   ],
   S2: [
-    ['A09', 'streak_3', '三日之约', 'bud', 'bestDayStreak', 3, '任一项目连续 3 天完成', '三连星标'],
-    ['A10', 'streak_5', '五日节奏', 'bud', 'bestDayStreak', 5, '任一项目连续 5 天完成', '五点连线'],
-    ['A11', 'streak_7', '一周连胜', 'floret', 'bestDayStreak', 7, '任一项目连续 7 天完成', '七日满格'],
-    ['A12', 'streak_10', '十全十美', 'floret', 'bestDayStreak', 10, '任一项目连续 10 天完成', '数字 10 徽章'],
-    ['A13', 'streak_14', '双周打卡', 'floret', 'bestDayStreak', 14, '任一项目连续 14 天完成', '双周环徽'],
-    ['A14', 'streak_21', '习惯成自然', 'bloom', 'bestDayStreak', 21, '任一项目连续 21 天完成', '21 天里程碑'],
-    ['A15', 'streak_30', '满月徽章', 'bloom', 'bestDayStreak', 30, '任一项目连续 30 天完成', '满月桂冠'],
-    ['A16', 'streak_60', '双月坚守', 'bloom', 'bestDayStreak', 60, '任一项目连续 60 天完成', '双月勋章'],
-    ['A17', 'streak_90', '一整个季节', 'rainbow', 'bestDayStreak', 90, '任一项目连续 90 天完成', '四季圆轮'],
+    ['A09', 'streak_3', 'bud', 'bestDayStreak', 3, 'three-stars'],
+    ['A10', 'streak_5', 'bud', 'bestDayStreak', 5, 'five-dots'],
+    ['A11', 'streak_7', 'floret', 'bestDayStreak', 7, 'seven-grid'],
+    ['A12', 'streak_10', 'floret', 'bestDayStreak', 10, 'number-10'],
+    ['A13', 'streak_14', 'floret', 'bestDayStreak', 14, 'fortnight-ring'],
+    ['A14', 'streak_21', 'bloom', 'bestDayStreak', 21, 'milestone-21'],
+    ['A15', 'streak_30', 'bloom', 'bestDayStreak', 30, 'full-moon-wreath'],
+    ['A16', 'streak_60', 'bloom', 'bestDayStreak', 60, 'two-moons'],
+    ['A17', 'streak_90', 'rainbow', 'bestDayStreak', 90, 'season-wheel'],
   ],
   S3: [
-    ['A18', 'week_2', '两周不掉线', 'bud', 'bestWeekStreak', 2, '任一项目连续 2 周达标', '两页日历'],
-    ['A19', 'week_4', '一个月稳稳的', 'floret', 'bestWeekStreak', 4, '任一项目连续 4 周达标', '四格日历画满对勾'],
-    ['A20', 'week_8', '八周连贯', 'bloom', 'bestWeekStreak', 8, '任一项目连续 8 周达标', '八周日历标'],
-    ['A21', 'week_12', '十二周周期', 'rainbow', 'bestWeekStreak', 12, '任一项目连续 12 周达标', '季度周期环'],
-    ['A22', 'month_1', '月度达人', 'floret', 'bestMonthStreak', 1, '任一项目整月达标', '印着月亮的日历页'],
-    ['A23', 'month_3', '季度之星', 'bloom', 'bestMonthStreak', 3, '任一项目连续 3 个月达标', '挂着三颗星的月历'],
+    ['A18', 'week_2', 'bud', 'bestWeekStreak', 2, 'two-week-pages'],
+    ['A19', 'week_4', 'floret', 'bestWeekStreak', 4, 'four-week-grid'],
+    ['A20', 'week_8', 'bloom', 'bestWeekStreak', 8, 'eight-week-cal'],
+    ['A21', 'week_12', 'rainbow', 'bestWeekStreak', 12, 'quarter-cycle'],
+    ['A22', 'month_1', 'floret', 'bestMonthStreak', 1, 'moon-calendar'],
+    ['A23', 'month_3', 'bloom', 'bestMonthStreak', 3, 'three-star-cal'],
   ],
   S4: [
-    ['A24', 'total_10', '十次积累', 'bud', 'totalCheckins', 10, '累计打卡 10 次', '数字 10 勋章'],
-    ['A25', 'total_30', '三十步脚印', 'bud', 'totalCheckins', 30, '累计打卡 30 次', '数字 30 勋章'],
-    ['A26', 'total_100', '百次里程碑', 'floret', 'totalCheckins', 100, '累计打卡 100 次', '数字 100 奖牌'],
-    ['A27', 'total_200', '两百次坚持', 'floret', 'totalCheckins', 200, '累计打卡 200 次', '双星奖牌'],
-    ['A28', 'total_300', '三百次晴朗', 'bloom', 'totalCheckins', 300, '累计打卡 300 次', '阳光勋章'],
-    ['A29', 'total_520', '好好爱自己', 'rainbow', 'totalCheckins', 520, '累计打卡 520 次', '纪念奖章'],
+    ['A24', 'total_10', 'bud', 'totalCheckins', 10, 'medal-10'],
+    ['A25', 'total_30', 'bud', 'totalCheckins', 30, 'medal-30'],
+    ['A26', 'total_100', 'floret', 'totalCheckins', 100, 'medal-100'],
+    ['A27', 'total_200', 'floret', 'totalCheckins', 200, 'twin-star-medal'],
+    ['A28', 'total_300', 'bloom', 'totalCheckins', 300, 'sun-medal'],
+    ['A29', 'total_520', 'rainbow', 'totalCheckins', 520, 'keepsake-medal'],
   ],
   S5: [
-    ['A30', 'days_3', '三日记录', 'bud', 'recordDays', 3, '记录 3 天', '三日标签'],
-    ['A31', 'days_7', '七日记录', 'bud', 'recordDays', 7, '记录 7 天', '一周日历'],
-    ['A32', 'days_15', '半月之约', 'floret', 'recordDays', 15, '记录 15 天', '半个月亮'],
-    ['A33', 'days_30', '三十页手账', 'floret', 'recordDays', 30, '记录 30 天', '厚厚的手账本'],
-    ['A34', 'days_50', '五十个好日子', 'bloom', 'recordDays', 50, '记录 50 天', '数字 50 书签'],
-    ['A35', 'days_100', '百日纪实', 'rainbow', 'recordDays', 100, '记录 100 天', '百日书签'],
+    ['A30', 'days_3', 'bud', 'recordDays', 3, 'tag-3'],
+    ['A31', 'days_7', 'bud', 'recordDays', 7, 'week-cal'],
+    ['A32', 'days_15', 'floret', 'recordDays', 15, 'half-moon'],
+    ['A33', 'days_30', 'floret', 'recordDays', 30, 'thick-journal'],
+    ['A34', 'days_50', 'bloom', 'recordDays', 50, 'bookmark-50'],
+    ['A35', 'days_100', 'rainbow', 'recordDays', 100, 'bookmark-100'],
   ],
   S6: [
-    ['A36', 'perfect_1', '小小圆满', 'bud', 'perfectDays', 1, '第 1 个完美日', '满分圆徽'],
-    ['A37', 'perfect_7', '七次圆满', 'floret', 'perfectDays', 7, '累计 7 个完美日', '七颗星标'],
-    ['A38', 'perfect_30', '圆满三十', 'bloom', 'perfectDays', 30, '累计 30 个完美日', '三十日圆环'],
-    ['A39', 'perfect_streak_3', '连连圆满', 'floret', 'bestPerfectStreak', 3, '连续 3 个完美日', '三连星环'],
-    ['A40', 'perfect_streak_7', '圆满一周', 'bloom', 'bestPerfectStreak', 7, '连续 7 个完美日', '七日星桥'],
-    [
-      'A41',
-      'perfect_month',
-      '整月圆满',
-      'rainbow',
-      'perfectMonths',
-      1,
-      '一个自然月里每个有计划的日子都是完美日',
-      '满分满月',
-    ],
+    ['A36', 'perfect_1', 'bud', 'perfectDays', 1, 'full-circle'],
+    ['A37', 'perfect_7', 'floret', 'perfectDays', 7, 'seven-stars'],
+    ['A38', 'perfect_30', 'bloom', 'perfectDays', 30, 'thirty-ring'],
+    ['A39', 'perfect_streak_3', 'floret', 'bestPerfectStreak', 3, 'three-star-ring'],
+    ['A40', 'perfect_streak_7', 'bloom', 'bestPerfectStreak', 7, 'seven-star-bridge'],
+    ['A41', 'perfect_month', 'rainbow', 'perfectMonths', 1, 'full-moon-perfect'],
   ],
   S7: [
-    ['A42', 'early_1', '早起的鸟儿', 'bud', 'earlyCheckins', 1, '5:00–7:00 打卡 1 次', '晨光小鸟'],
-    ['A43', 'early_20', '晨光收集者', 'bloom', 'earlyCheckins', 20, '5:00–7:00 累计打卡 20 次', '装满晨光的玻璃瓶'],
-    ['A44', 'night_1', '月亮守夜人', 'bud', 'nightCheckins', 1, '23:00–次日 2:00 打卡 1 次', '月亮与星光'],
-    [
-      'A45',
-      'ontime_10',
-      '准时赴约',
-      'floret',
-      'onTimeCheckins',
-      10,
-      '提醒响起后 15 分钟内完成打卡，累计 10 次',
-      '准时闹钟',
-    ],
-    ['A46', 'monday_4', '周一元气', 'floret', 'bestMondayStreak', 4, '连续 4 个周一都是完美日', '太阳与哑铃'],
-    [
-      'A47',
-      'weekend_4',
-      '周末也自律',
-      'bloom',
-      'bestWeekendStreak',
-      4,
-      '连续 4 个周末，周六周日都是完美日',
-      '闪亮星标',
-    ],
+    ['A42', 'early_1', 'bud', 'earlyCheckins', 1, 'morning-bird'],
+    ['A43', 'early_20', 'bloom', 'earlyCheckins', 20, 'sunlight-jar'],
+    ['A44', 'night_1', 'bud', 'nightCheckins', 1, 'moon-stars'],
+    ['A45', 'ontime_10', 'floret', 'onTimeCheckins', 10, 'on-time-clock'],
+    ['A46', 'monday_4', 'floret', 'bestMondayStreak', 4, 'sun-dumbbell'],
+    ['A47', 'weekend_4', 'bloom', 'bestWeekendStreak', 4, 'sparkle-star'],
   ],
   S8: [
-    ['A48', 'projects_3', '三线并行', 'bud', 'maxActiveProjects', 3, '同时有 3 个进行中的项目', '三条平行轨道'],
-    ['A49', 'day_3', '一日三成', 'bud', 'maxProjectsDoneInDay', 3, '同一天完成 3 个不同项目', '三枚奖牌'],
-    ['A50', 'day_5', '五项全能', 'floret', 'maxProjectsDoneInDay', 5, '同一天完成 5 个不同项目', '五角星徽'],
-    [
-      'A51',
-      'categories_3',
-      '涉猎广泛',
-      'floret',
-      'maxActiveCategories',
-      3,
-      '进行中的项目覆盖 3 个不同的图标分类',
-      '调色盘',
-    ],
-    [
-      'A52',
-      'multi_full_7',
-      '全勤达人',
-      'bloom',
-      'bestMultiFullStreak',
-      7,
-      '一个"每天多次"的项目连续 7 天每天都打满',
-      '满格进度环',
-    ],
+    ['A48', 'projects_3', 'bud', 'maxActiveProjects', 3, 'three-tracks'],
+    ['A49', 'day_3', 'bud', 'maxProjectsDoneInDay', 3, 'three-medals'],
+    ['A50', 'day_5', 'floret', 'maxProjectsDoneInDay', 5, 'five-point-star'],
+    ['A51', 'categories_3', 'floret', 'maxActiveCategories', 3, 'palette'],
+    ['A52', 'multi_full_7', 'bloom', 'bestMultiFullStreak', 7, 'full-ring'],
   ],
   S9: [
-    ['A53', 'grad_1', '第一张证书', 'floret', 'graduations', 1, '第一个项目毕业', '卷起的证书'],
-    [
-      'A54',
-      'grad_30_80',
-      '月度优等生',
-      'bloom',
-      'graduations30At80',
-      1,
-      '时长 ≥ 30 天且完成率 ≥ 80% 毕业',
-      '戴学士帽的月亮',
-    ],
-    [
-      'A55',
-      'grad_perfect',
-      '全勤毕业',
-      'bloom',
-      'perfectGraduations',
-      1,
-      '时长 ≥ 7 天且完成率 100% 毕业',
-      '金色学士帽',
-    ],
-    ['A56', 'grad_90', '季度毕业生', 'rainbow', 'graduations90', 1, '时长 ≥ 90 天毕业', '学士帽配彩带'],
-    ['A57', 'grad_again', '再出发', 'bud', 'reruns', 1, '毕业后"再来一轮"', '系好鞋带的小跑鞋'],
+    ['A53', 'grad_1', 'floret', 'graduations', 1, 'diploma-scroll'],
+    ['A54', 'grad_30_80', 'bloom', 'graduations30At80', 1, 'moon-grad-cap'],
+    ['A55', 'grad_perfect', 'bloom', 'perfectGraduations', 1, 'gold-grad-cap'],
+    ['A56', 'grad_90', 'rainbow', 'graduations90', 1, 'ribbon-grad-cap'],
+    ['A57', 'grad_again', 'bud', 'reruns', 1, 'laced-sneaker'],
   ],
   S10: [
-    ['A58', 'mood_7', '心情七色', 'floret', 'moodCount', 7, '累计 7 篇心情', '七色便签'],
-    ['A59', 'mood_30', '三十篇日记', 'bloom', 'moodCount', 30, '累计 30 篇心情', '一摞笔记本'],
-    ['A60', 'mood_streak_7', '天天都在记录', 'bloom', 'bestMoodStreak', 7, '连续 7 天记录心情', '对话气泡'],
-    ['A61', 'mood_long', '长长的信', 'floret', 'longestMoodText', 500, '一篇心情写满 500 字', '长长的信纸'],
-    ['A62', 'mood_photos_20', '影像记忆', 'floret', 'moodPhotos', 20, '心情照片累计 20 张', '小相册'],
-    ['A63', 'mood_palette', '情绪调色盘', 'floret', 'moodFacesUsed', 5, '5 种心情表情都用过', '五色调色盘'],
+    ['A58', 'mood_7', 'floret', 'moodCount', 7, 'seven-notes'],
+    ['A59', 'mood_30', 'bloom', 'moodCount', 30, 'stacked-notebooks'],
+    ['A60', 'mood_streak_7', 'bloom', 'bestMoodStreak', 7, 'speech-bubble'],
+    ['A61', 'mood_long', 'floret', 'longestMoodText', 500, 'long-letter'],
+    ['A62', 'mood_photos_20', 'floret', 'moodPhotos', 20, 'mini-album'],
+    ['A63', 'mood_palette', 'floret', 'moodFacesUsed', 5, 'five-color-palette'],
   ],
   S11: [
-    [
-      'A64',
-      'comeback',
-      '久别重逢',
-      'bud',
-      'longestBreak',
-      7,
-      '连续 7 天以上没有任何打卡后，重新打卡',
-      '重新点亮的弧线',
-    ],
-    [
-      'A65',
-      'any_30',
-      '风雨无阻',
-      'bloom',
-      'bestAnyDayStreak',
-      30,
-      '连续 30 天每天至少打卡 1 次（任意项目）',
-      '雨伞与徽章',
-    ],
-    ['A66', 'pause_resume', '整装再启', 'bud', 'pauseResumes', 1, '暂停后重新继续一个项目', '重启符号'],
-    ['A67', 'makeup', '亡羊补牢', 'bud', 'makeupCheckins', 1, '第一次为过去的日子补上打卡', '补卡标签'],
+    ['A64', 'comeback', 'bud', 'longestBreak', 7, 'lit-arc'],
+    ['A65', 'any_30', 'bloom', 'bestAnyDayStreak', 30, 'umbrella-badge'],
+    ['A66', 'pause_resume', 'bud', 'pauseResumes', 1, 'resume-symbol'],
+    ['A67', 'makeup', 'bud', 'makeupCheckins', 1, 'makeup-tag'],
   ],
   S12: [
-    ['A68', 'new_year', '新年首日', 'bloom', 'newYearCheckins', 1, '1月1日 完成打卡', '烟花与新年数字'],
-    ['A69', 'date_520', '值得纪念的一天', 'bloom', 'date520Checkins', 1, '5月20日 完成打卡', '纪念数字 520'],
-    ['A70', 'undo_5', '反复斟酌', 'bud', 'maxUndosInDay', 5, '一天内撤销 5 次', '回退箭头'],
-    ['A71', 'tap_10', '停不下来', 'floret', 'maxTapsInDay', 10, '一个项目一天打卡 10 次', '连续点击标'],
-    ['A72', 'triple_unlock', '三喜临门', 'floret', 'unlocksInDay', 3, '同一天获得 3 枚徽章（不含补发）', '三颗星辰'],
+    ['A68', 'new_year', 'bloom', 'newYearCheckins', 1, 'fireworks'],
+    ['A69', 'date_520', 'bloom', 'date520Checkins', 1, 'number-520'],
+    ['A70', 'undo_5', 'bud', 'maxUndosInDay', 5, 'undo-arrow'],
+    ['A71', 'tap_10', 'floret', 'maxTapsInDay', 10, 'rapid-tap'],
+    ['A72', 'triple_unlock', 'floret', 'unlocksInDay', 3, 'three-stars-burst'],
   ],
 };
 
@@ -268,17 +212,21 @@ const HIDDEN = new Set(['A67', 'A68', 'A69', 'A70', 'A71', 'A72']);
 
 /** 按编号排列，也是同时解锁时的弹出顺序 */
 export const ACHIEVEMENTS: readonly AchievementDef[] = SERIES.flatMap(({ id: series }) =>
-  ROWS[series].map(([id, key, name, tier, metric, threshold, condition, motif]) => ({
+  ROWS[series].map(([id, key, tier, metric, threshold, motif]) => ({
     id,
     key,
-    name,
     series,
     tier,
-    condition,
     motif,
     hidden: HIDDEN.has(id),
     metric,
     threshold,
+    get name() {
+      return achievementNameOf(id);
+    },
+    get condition() {
+      return achievementConditionOf(id);
+    },
   })),
 );
 

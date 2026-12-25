@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
+import { translate } from '@/i18n/core';
 import { overlay, type MenuSpec } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/icons/Icon';
@@ -38,7 +39,11 @@ export function MenuView({ menu }: { menu: MenuSpec }) {
 
   return (
     <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityLabel="关闭菜单" style={StyleSheet.absoluteFill} onPress={() => overlay.closeMenu()} />
+      <Pressable
+        accessibilityLabel={translate('a11y.closeMenu', { ns: 'common' })}
+        style={StyleSheet.absoluteFill}
+        onPress={() => overlay.closeMenu()}
+      />
       <Animated.View
         entering={FadeIn.duration(180)}
         onLayout={(e) => {

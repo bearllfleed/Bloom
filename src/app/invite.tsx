@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { inviteAppUrl, inviteStoreUrls, normalizeInviteCode } from '@/features/dazi/nest/inviteLinks';
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { DotPaper } from '@/ui/components/DotPaper';
@@ -11,6 +12,7 @@ import { SpotIllustration } from '@/ui/windowJournal/SpotIllustration';
 import { inset, space } from '@/ui/tokens';
 
 export default function PublicInviteRoute() {
+  const { t } = useT('settings');
   const { token } = useLocalSearchParams<{ token?: string | string[] }>();
   const rawToken = Array.isArray(token) ? token[0] : token;
   const code = normalizeInviteCode(rawToken ?? '');
@@ -25,10 +27,10 @@ export default function PublicInviteRoute() {
   return (
     <View style={styles.root}>
       <Head>
-        <title>朋友邀请你加入日芽搭子</title>
-        <meta name="description" content="打开日芽，加入朋友的搭子小窝。" />
-        <meta property="og:title" content="朋友邀请你加入日芽搭子" />
-        <meta property="og:description" content="打开日芽，查看搭子小窝并决定是否加入。" />
+        <title>{t('invite.pageTitle')}</title>
+        <meta name="description" content={t('invite.metaDescription')} />
+        <meta property="og:title" content={t('invite.pageTitle')} />
+        <meta property="og:description" content={t('invite.ogDescription')} />
         <meta property="og:type" content="website" />
       </Head>
       <DotPaper>
@@ -36,29 +38,29 @@ export default function PublicInviteRoute() {
           <View style={styles.card}>
             <SpotIllustration spot="letter" size={112} />
             <AppText variant="title1" align="center">
-              朋友邀请你加入搭子小窝
+              {t('invite.heading')}
             </AppText>
             <AppText variant="body" tone="secondary" align="center">
-              {valid ? '打开日芽后，可以查看小窝并决定是否加入。' : '这份邀请链接不完整，请让朋友重新发送。'}
+              {valid ? t('invite.validBody') : t('invite.invalidBody')}
             </AppText>
             {valid ? (
               <>
                 <View style={styles.codeBox}>
                   <AppText variant="caption" tone="muted" align="center">
-                    备用邀请码
+                    {t('invite.codeLabel')}
                   </AppText>
                   <AppText variant="numberL" tone="link" align="center" selectable>
                     {code}
                   </AppText>
                 </View>
-                <CandyButton label="用日芽打开" onPress={() => void Linking.openURL(inviteAppUrl(code))} />
+                <CandyButton label={t('invite.openInApp')} onPress={() => void Linking.openURL(inviteAppUrl(code))} />
                 <AppText variant="caption" tone="muted" align="center">
-                  还没有安装日芽
+                  {t('invite.notInstalled')}
                 </AppText>
                 <View style={styles.storeRow}>
                   <View style={styles.storeButton}>
                     <CandyButton
-                      label="前往 App Store"
+                      label={t('invite.appStore')}
                       variant="secondary"
                       size="sm"
                       onPress={() => void Linking.openURL(stores.ios)}
@@ -66,7 +68,7 @@ export default function PublicInviteRoute() {
                   </View>
                   <View style={styles.storeButton}>
                     <CandyButton
-                      label="前往 Android 应用市场"
+                      label={t('invite.androidStore')}
                       variant="secondary"
                       size="sm"
                       onPress={() => void Linking.openURL(stores.android)}

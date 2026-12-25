@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { AppText } from '@/ui/components/AppText';
+import { useFormFontStyle } from '@/ui/components/formFont';
 import { LiquidGlassTabs } from '@/ui/components/LiquidGlassTabs';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { fontFamily } from '@/ui/tokens';
@@ -76,6 +77,7 @@ export function FormAction({
   wide?: boolean;
 }) {
   const reduced = useReduceTransparency();
+  const formFont = useFormFontStyle();
   return (
     <Pressable
       accessibilityRole="button"
@@ -89,7 +91,7 @@ export function FormAction({
       ]}
     >
       {!reduced && <Glaze action />}
-      <AppText style={styles.label} color="#fffdf6">
+      <AppText style={[styles.label, formFont]} color="#fffdf6">
         {label}
       </AppText>
     </Pressable>

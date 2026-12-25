@@ -30,6 +30,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { NestAppearance, Pet, PetAccessorySlot } from '@/domain/dazi/nest';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { AppText } from '@/ui/components/AppText';
@@ -260,11 +261,18 @@ export const InteractivePetStage = memo(function InteractivePetStage({
   const letterSize = 72;
   const compactLetterScale = 56 / letterSize;
 
+  const { t, locale } = useT('dazi');
   const coverTone = sceneCoverThemeOf(pet === 'dog' ? 'dog' : 'nest', scheme);
   const roomSource = resolvePetRoomSource(appearance);
-  const toyMeta = useMemo(() => resolvePetToy(pet, appearance), [appearance, pet]);
+  const toyMeta = useMemo(() => {
+    void locale;
+    return resolvePetToy(pet, appearance);
+  }, [appearance, locale, pet]);
   const copy = SPECIES_INTERACTIVE_COPY[pet];
-  const ambient = useMemo(() => resolvePetAmbientState(situation, scheme), [situation, scheme]);
+  const ambient = useMemo(() => {
+    void locale;
+    return resolvePetAmbientState(situation, scheme);
+  }, [locale, scheme, situation]);
   const displayPose: PetSpritePose = overridePose ?? ambient.basePose;
 
   // Refs for timers, tap combos & line cycling
@@ -497,7 +505,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     if (welcomeTrigger <= 0) return;
     showPoseTemporarily('paw', 2000);
     spawnParticles(stageWidth * 0.5, currentHeight * 0.44, 'petal', 6);
-    showBubble(`${petName}摇着尾巴欢迎新搭子加入小窝！`, 2800);
+    showBubble(t('petStage.stage.welcomeBubble', { petName }), 2800);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [welcomeTrigger]);
 
@@ -561,7 +569,10 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           );
         }
         spawnParticles(petCenterX, petTopY + visiblePetSize * 0.3, 'petal', 7);
-        showBubble(`${petName}${pickCycleLine(copy.comboLines, seqRef.current)}`, 2700);
+        showBubble(
+          t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.comboLines, seqRef.current) }),
+          2700,
+        );
         return;
       }
 
@@ -577,7 +588,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           petScaleY.value = withSequence(withTiming(0.91, { duration: 95 }), withSpring(1, springs.gentle));
         }
         spawnParticles(petCenterX, petTopY + visiblePetSize * 0.22, 'heart', 2);
-        showBubble(`${petName}${pickCycleLine(copy.headLines, seqRef.current)}`);
+        showBubble(t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.headLines, seqRef.current) }));
       } else if (zone === 'paw') {
         showPoseTemporarily('paw', 1550);
         if (!reduced) {
@@ -585,7 +596,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           petTilt.value = withSequence(withTiming(-5, { duration: 105 }), withSpring(0, springs.gentle));
         }
         spawnParticles(petCenterX - visiblePetSize * 0.14, petTopY + visiblePetSize * 0.45, 'spark', 3);
-        showBubble(`${petName}${pickCycleLine(copy.pawLines, seqRef.current)}`);
+        showBubble(t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.pawLines, seqRef.current) }));
       } else {
         showPoseTemporarily(pet === 'dog' ? 'play' : 'happy', 1450);
         if (!reduced) {
@@ -599,7 +610,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           petScaleY.value = withSequence(withTiming(0.94, { duration: 90 }), withSpring(1, springs.gentle));
         }
         spawnParticles(petCenterX + visiblePetSize * 0.14, petTopY + visiblePetSize * 0.5, 'heart', 1);
-        showBubble(`${petName}${pickCycleLine(copy.bellyLines, seqRef.current)}`);
+        showBubble(t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.bellyLines, seqRef.current) }));
       }
     },
     [
@@ -621,6 +632,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
       showPoseTemporarily,
       spawnParticles,
       stageWidth,
+      t,
     ],
   );
 
@@ -650,8 +662,8 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     setIsRubbing(false);
     seqRef.current += 1;
     showPoseTemporarily('happy', 1350);
-    showBubble(`${petName}：${pickCycleLine(copy.rubLines, seqRef.current)}`);
-  }, [copy.rubLines, petName, setInteractionLock, showBubble, showPoseTemporarily]);
+    showBubble(t('petStage.stage.bubbleSpeak', { petName, line: pickCycleLine(copy.rubLines, seqRef.current) }));
+  }, [copy.rubLines, petName, setInteractionLock, showBubble, showPoseTemporarily, t]);
 
   // 3. Pick-up & drag repositioning JS callbacks
   const handleLiftStartJS = useCallback(() => {
@@ -661,8 +673,8 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     if (poseTimerRef.current) clearTimeout(poseTimerRef.current);
     setOverridePose('picked');
     feedback.petLift();
-    showBubble(`${petName}：${copy.liftLine}`, 1600);
-  }, [copy.liftLine, markUserInteracted, petName, setInteractionLock, showBubble]);
+    showBubble(t('petStage.stage.bubbleSpeak', { petName, line: copy.liftLine }), 1600);
+  }, [copy.liftLine, markUserInteracted, petName, setInteractionLock, showBubble, t]);
 
   const handleLiftEndJS = useCallback(() => {
     lastUserInteractAtRef.current = clock.now();
@@ -674,7 +686,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     const petCenterX = stageWidth / 2 + petX.value;
     const petBottomY = currentHeight - (expanded ? 32 : 16);
     spawnParticles(petCenterX, petBottomY, 'spark', 3);
-    showBubble(`${petName}${pickCycleLine(copy.dropLines, seqRef.current)}`);
+    showBubble(t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.dropLines, seqRef.current) }));
   }, [
     copy.dropLines,
     currentHeight,
@@ -686,6 +698,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     showPoseTemporarily,
     spawnParticles,
     stageWidth,
+    t,
   ]);
 
   // 4. Toy interaction JS callbacks
@@ -707,7 +720,10 @@ export const InteractivePetStage = memo(function InteractivePetStage({
         const petCenterX = stageWidth / 2 + petX.value;
         const petTopY = currentHeight - visiblePetSize - (expanded ? 28 : 10);
         spawnParticles(petCenterX, petTopY + visiblePetSize * 0.35, 'petal', 4);
-        showBubble(`${petName}${pickCycleLine(copy.toyCatchLines, seqRef.current)}`, 2600);
+        showBubble(
+          t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.toyCatchLines, seqRef.current) }),
+          2600,
+        );
       } else {
         feedback.petToyBounce();
       }
@@ -725,6 +741,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
       showPoseTemporarily,
       spawnParticles,
       stageWidth,
+      t,
     ],
   );
 
@@ -734,10 +751,13 @@ export const InteractivePetStage = memo(function InteractivePetStage({
     seqRef.current += 1;
     showPoseTemporarily('happy', 1300);
     if (hasUnreadMessages) {
-      showBubble(`${petName}${pickCycleLine(copy.mailLines, seqRef.current)}`, 2200);
+      showBubble(
+        t('petStage.stage.bubbleAction', { petName, line: pickCycleLine(copy.mailLines, seqRef.current) }),
+        2200,
+      );
     }
     onPressMail?.();
-  }, [copy.mailLines, hasUnreadMessages, onPressMail, petName, showBubble, showPoseTemporarily]);
+  }, [copy.mailLines, hasUnreadMessages, onPressMail, petName, showBubble, showPoseTemporarily, t]);
 
   // Derived movement boundaries
   const maxPetOffsetX = Math.max(44, stageWidth * (expanded ? 0.28 : 0.19));
@@ -1277,7 +1297,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={hasUnreadMessages ? '拆开搭子新消息' : '查看搭子消息'}
+          accessibilityLabel={hasUnreadMessages ? t('petStage.stage.openUnreadMail') : t('petStage.stage.openMail')}
           hitSlop={8}
           onPress={handleMailPress}
           style={({ pressed }) => [styles.propFill, pressed && styles.propPressed]}
@@ -1317,8 +1337,8 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           <Animated.View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={`互动宠物${petName}`}
-            accessibilityHint="轻点不同部位、左右揉搓或按住拎起移动位置"
+            accessibilityLabel={t('petStage.stage.petA11y', { petName })}
+            accessibilityHint={t('petStage.stage.petHint')}
             style={[
               styles.petSlot,
               {
@@ -1370,8 +1390,8 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           <Animated.View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={`玩${toyMeta.label}`}
-            accessibilityHint={`轻点或拖动${toyMeta.label}扔给${petName}`}
+            accessibilityLabel={t('petStage.stage.toyA11y', { toy: toyMeta.label })}
+            accessibilityHint={t('petStage.stage.toyHint', { toy: toyMeta.label, petName })}
             style={[
               styles.toySlot,
               {
@@ -1422,7 +1442,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
       {/* 右上角展开 / 收起半屏窗台按钮 */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={expanded ? '收起互动窗台' : '展开互动窗台'}
+        accessibilityLabel={expanded ? t('petStage.stage.collapseStage') : t('petStage.stage.expandStage')}
         accessibilityState={{ expanded }}
         hitSlop={8}
         onPress={() => toggleExpanded(!expandedRef.current)}
@@ -1437,7 +1457,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
       >
         <JournalIcon name={expanded ? 'collapse' : 'expand'} size={15} color={colors.text} />
         <AppText variant="micro" color={colors.text} style={styles.expandLabel}>
-          {expanded ? '收起' : '展开'}
+          {expanded ? t('common.collapse') : t('common.expand')}
         </AppText>
       </Pressable>
 
@@ -1446,8 +1466,8 @@ export const InteractivePetStage = memo(function InteractivePetStage({
         <Animated.View
           accessible={expanded}
           accessibilityRole="button"
-          accessibilityLabel="收起半屏互动窗台"
-          accessibilityHint="轻点或向上滑动收起"
+          accessibilityLabel={t('petStage.stage.collapseHalfStage')}
+          accessibilityHint={t('petStage.stage.collapseHalfHint')}
           accessibilityElementsHidden={!expanded}
           importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
           pointerEvents={expanded ? 'auto' : 'none'}
@@ -1464,7 +1484,7 @@ export const InteractivePetStage = memo(function InteractivePetStage({
           >
             <View style={[styles.grabber, { backgroundColor: colors.textMuted }]} />
             <AppText variant="micro" color={colors.textSecondary} numberOfLines={1}>
-              {`轻点、揉搓、长按拎起${petName}，或把${toyMeta.label}扔给它`}
+              {t('petStage.stage.halfGuide', { petName, toy: toyMeta.label })}
             </AppText>
           </View>
         </Animated.View>

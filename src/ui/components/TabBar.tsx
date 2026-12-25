@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { tabLabels } from '@/copy/common';
+import { translate } from '@/i18n/core';
 import { feedback } from '@/platform/feedback';
 import { useNewBadges } from '@/stores/achievementSignals';
 import { useTabNavigation, type PrimaryTabKey } from '@/stores/tabNavigation';
@@ -67,7 +68,10 @@ function AchievementsDot({ color, border }: { color: string; border: string }) {
   const hasNew = useNewBadges((s) => s.ids.length > 0);
   if (!hasNew) return null;
   return (
-    <View accessibilityLabel="有新图鉴" style={[styles.badgeDot, { backgroundColor: color, borderColor: border }]} />
+    <View
+      accessibilityLabel={translate('a11y.newBadges', { ns: 'common' })}
+      style={[styles.badgeDot, { backgroundColor: color, borderColor: border }]}
+    />
   );
 }
 
@@ -146,7 +150,12 @@ const DockTabButton = memo(function DockTabButton({
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
-      accessibilityLabel={`${tabLabels[item.key]}，第 ${index + 1} 项，共 ${total} 项`}
+      accessibilityLabel={translate('a11y.tabItem', {
+        ns: 'common',
+        label: tabLabels[item.key],
+        index: index + 1,
+        total,
+      })}
       onPressIn={() => {
         samplePress();
         if (!reduced) pressScale.value = withTiming(0.92, { duration: 48 });

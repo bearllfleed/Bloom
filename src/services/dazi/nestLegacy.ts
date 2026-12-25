@@ -39,6 +39,7 @@ import {
 import { beijingDate } from '@/domain/dazi/rules';
 import { ruleOn } from '@/domain/rule';
 import type { LocalDate, ProjectEntity, WeekStart } from '@/domain/types';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { events, type DataEvent } from '@/services/events';
 import { waterBinding } from '@/services/healthWaterService';
@@ -62,6 +63,10 @@ import {
 } from './nestProjection';
 import { NestTransportError, postNestCommand } from './nestTransport';
 import type { FetchLike } from './transport';
+
+const t = (key: string, opts?: Record<string, unknown>) =>
+  translate(`service.nestLegacy.${key}`, { ns: 'dazi', ...opts });
+const tProj = (key: string) => translate(`service.nestProjection.${key}`, { ns: 'dazi' });
 
 const RETRY_DELAYS_MS = [2000, 5000, 15_000, 30_000, 60_000] as const;
 const MAX_PUBLISH_ITEMS = 50;
@@ -619,7 +624,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         }
         const isNet = err instanceof NestTransportError && err.kind === 'network';
         if (isNet) scheduleRetry();
-        const msg = '本机已停止发送，仍有「待联网撤回」等待确认，联网后可重试';
+        const msg = t('stoppedPendingRevocation');
         rebuildState({
           offline: isNet ? true : state.offline,
           error: msg,
@@ -714,7 +719,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         const bounds = queryNestDailyBounds(project!, serverToday, weekStart);
         counts = readCounts(binding.projectId, bounds.minDate, bounds.maxDate);
       } catch {
-        stoppedReason = stoppedReason ?? '读取本机记录失败，已保留待发队列，请稍后重试';
+        stoppedReason = stoppedReason ?? t('readLocalRecordsFailed');
         continue;
       }
 
@@ -925,7 +930,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         }
         if (err instanceof NestTransportError && err.kind === 'network') {
           scheduleRetry();
-          const msg = '当前离线，已记在本机，联网后将自动更新到搭子';
+          const msg = t('offlineSavedLocally');
           rebuildState({ offline: true, error: msg });
           return { ok: false, hadNetworkSuccess, rejectedError, networkError: msg };
         }
@@ -954,7 +959,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         hadNetworkSuccess = true;
         repo.deleteOutbox(item.nestId, item.rowId);
         repo.clearAttempted(item.nestId, item.rowId);
-        rejectedError = err instanceof Error ? err.message : '本次进度未能同步，请刷新查看最新状态';
+        rejectedError = err instanceof Error ? err.message : t('syncRejected');
         if (err instanceof NestTransportError && err.kind === 'conflict') {
           try {
             const listReply = await postNestCommand(endpoint, token, makeId(), { type: 'list' }, fetchImpl);
@@ -1007,7 +1012,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           rebuildState({ offline: true, error: err.message });
           return;
         }
-        listError = err instanceof Error ? err.message : '刷新搭子状态失败，请稍后重试';
+        listError = err instanceof Error ? err.message : t('refreshFailed');
       }
     }
 
@@ -1097,7 +1102,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         if (replaced) {
           const freshDataset = ensureDatasetKey();
           repo.invalidateDataset(freshDataset);
-          rebuildState({ error: '个人备份已恢复，原搭子分享关联已失效，如需继续请重新分享' });
+          rebuildState({ error: t('backupRestoredInvalidated') });
         } else {
           ensureDatasetConsistency(repo);
           scheduleBackgroundScan(gen);
@@ -1241,25 +1246,25 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
     switch (command.type) {
       case 'create': {
         if (command.alias !== undefined && !aliases.includes(command.alias as (typeof aliases)[number])) {
-          throw new Error('请选择预设搭子代称');
+          throw new Error(t('selectPresetAlias'));
         }
-        const nameRes = validateBoundedText(command.name, MAX_TEAM_NAME_LEN, '团队名称');
+        const nameRes = validateBoundedText(command.name, MAX_TEAM_NAME_LEN, tProj('labelTeamName'));
         if (!nameRes.ok) throw new Error(nameRes.error);
         if (command.pet !== 'cat' && command.pet !== 'dog') {
-          throw new Error('请选择小猫或小狗');
+          throw new Error(t('selectCatOrDog'));
         }
-        const petRes = validateBoundedText(command.petName, MAX_PET_NAME_LEN, '宠物名字');
+        const petRes = validateBoundedText(command.petName, MAX_PET_NAME_LEN, tProj('labelPetName'));
         if (!petRes.ok) throw new Error(petRes.error);
         return;
       }
       case 'edit': {
-        if (!command.nestId) throw new Error('请选择要编辑的小窝');
-        const nameRes = validateBoundedText(command.name, MAX_TEAM_NAME_LEN, '团队名称');
+        if (!command.nestId) throw new Error(t('selectNestToEdit'));
+        const nameRes = validateBoundedText(command.name, MAX_TEAM_NAME_LEN, tProj('labelTeamName'));
         if (!nameRes.ok) throw new Error(nameRes.error);
         if (command.pet !== 'cat' && command.pet !== 'dog') {
-          throw new Error('请选择小猫或小狗');
+          throw new Error(t('selectCatOrDog'));
         }
-        const petRes = validateBoundedText(command.petName, MAX_PET_NAME_LEN, '宠物名字');
+        const petRes = validateBoundedText(command.petName, MAX_PET_NAME_LEN, tProj('labelPetName'));
         if (!petRes.ok) throw new Error(petRes.error);
         return;
       }
@@ -1267,33 +1272,33 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
       case 'revokeInvite':
       case 'leave':
       case 'disband': {
-        if (!command.nestId) throw new Error('小窝标识无效');
+        if (!command.nestId) throw new Error(t('invalidNestId'));
         return;
       }
       case 'preview': {
         if (!command.token || !command.token.trim()) {
-          throw new Error('请输入邀请码');
+          throw new Error(t('enterInviteCode'));
         }
         return;
       }
       case 'join': {
         if (!command.token || !command.token.trim()) {
-          throw new Error('邀请码无效，请让朋友重新发送');
+          throw new Error(t('inviteInvalidResend'));
         }
         if (command.alias !== undefined && !aliases.includes(command.alias as (typeof aliases)[number])) {
-          throw new Error('请选择预设搭子代称');
+          throw new Error(t('selectPresetAlias'));
         }
         return;
       }
       case 'removeMember': {
         if (!command.nestId || !command.memberId) {
-          throw new Error('移除成员参数无效');
+          throw new Error(t('invalidRemoveMemberParams'));
         }
         return;
       }
       case 'react': {
         if (!command.nestId || !command.rowId || !command.memberId) {
-          throw new Error('互动参数无效');
+          throw new Error(t('invalidReactParams'));
         }
         if (
           command.reaction !== 'highFive' &&
@@ -1302,10 +1307,10 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           command.reaction !== 'petRemind' &&
           command.reaction !== 'encourage'
         ) {
-          throw new Error('不支持的互动类型');
+          throw new Error(t('unsupportedReaction'));
         }
         if (command.text !== undefined) {
-          const textRes = validateBoundedText(command.text, MAX_CUSTOM_MESSAGE_LEN, '互动内容');
+          const textRes = validateBoundedText(command.text, MAX_CUSTOM_MESSAGE_LEN, tProj('labelInteractText'));
           if (!textRes.ok) throw new Error(textRes.error);
         }
         if (command.reaction === 'encourage') {
@@ -1317,17 +1322,17 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
               command.phrase < 0 ||
               command.phrase >= encouragements.length)
           ) {
-            throw new Error('请选择有效的预设鼓励语');
+            throw new Error(t('invalidPresetEncouragement'));
           }
           if (!hasPhrase && command.text === undefined) {
-            throw new Error('请输入鼓励内容或选择预设鼓励语');
+            throw new Error(t('enterOrSelectEncouragement'));
           }
         }
         return;
       }
       case 'preferences': {
         if (typeof command.allowReminders !== 'boolean') {
-          throw new Error('提醒偏好参数无效');
+          throw new Error(t('invalidReminderPref'));
         }
         return;
       }
@@ -1344,7 +1349,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
       | { type: 'deleteAccount' },
   ): Promise<NestReply> {
     if (!state.connected || !repo || !token || !endpoint) {
-      throw new Error('请先输入身份码连接搭子');
+      throw new Error(t('connectFirst'));
     }
     invalidateRefreshInFlight();
     markUrgentRevocation(command);
@@ -1369,17 +1374,17 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         return alreadyDone;
       }
       if (!repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
 
       const earlier = repo.listRevocations().filter((r) => r.id !== preRevocationId);
       for (const prev of earlier) {
         if (gen !== sessionGen || !repo || !endpoint || !token) {
-          throw new Error('连接已断开，撤回已保留在待联网队列');
+          throw new Error(t('disconnectedRevocationQueued'));
         }
         try {
           const prevReply = await postNestCommand(endpoint, token, prev.id, prev.command, fetchImpl);
-          if (gen !== sessionGen || !repo) throw new Error('会话状态已变化，请重新操作');
+          if (gen !== sessionGen || !repo) throw new Error(t('sessionChangedRetry'));
           repo.deleteRevocation(prev.id);
           if (prev.command.type === 'deleteAccount') {
             const currentSubject = subject;
@@ -1409,7 +1414,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           }
           const isNet = err instanceof NestTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const msg = '本机已停止发送，已加入「待联网撤回」，联网后将优先撤回';
+          const msg = t('revocationQueued');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
@@ -1418,7 +1423,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
       try {
         const reply = await postNestCommand(endpoint, token, preRevocationId, command, fetchImpl);
         if (gen !== sessionGen || !repo) {
-          throw new Error('连接已变更，撤回已记录');
+          throw new Error(t('connectionChangedRevocationRecorded'));
         }
         repo.deleteRevocation(preRevocationId);
         if (command.type === 'deleteAccount') {
@@ -1456,7 +1461,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         }
         const isNet = err instanceof NestTransportError && err.kind === 'network';
         if (isNet) scheduleRetry();
-        const msg = '本机已停止发送，已加入「待联网撤回」，联网后将优先撤回';
+        const msg = t('revocationQueued');
         rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
         throw new Error(msg);
       }
@@ -1486,11 +1491,11 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
     async connect(code: string): Promise<void> {
       const cfg = getConfig();
       if (!cfg.configured || !cfg.endpoint) {
-        throw new Error('当前环境未配置搭子验证服务');
+        throw new Error(t('notConfigured'));
       }
       const trimmedCode = typeof code === 'string' ? code.trim() : '';
       if (!trimmedCode) {
-        throw new Error('请输入身份码');
+        throw new Error(t('enterIdentityCode'));
       }
 
       return enqueue(async () => {
@@ -1504,7 +1509,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         try {
           initialReply = await postNestCommand(targetEndpoint, trimmedCode, makeId(), { type: 'list' }, fetchImpl);
         } catch (err) {
-          const message = err instanceof Error ? err.message : '连接搭子服务失败，请稍后重试';
+          const message = err instanceof Error ? err.message : t('connectFailed');
           rebuildState({ connected: false, busy: false, error: message });
           throw new Error(message);
         }
@@ -1533,7 +1538,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
           const revRes = await flushPendingRevocations(activeGen);
           if (activeGen !== sessionGen || !repo) {
-            throw new Error('此前提交的账号注销已完成，该搭子账号已删除');
+            throw new Error(t('accountAlreadyDeleted'));
           }
           let preservedError: string | undefined = revRes.error ?? daziRestoreGate.blockedReason() ?? undefined;
           if (revRes.ok && !daziRestoreGate.isBlocked()) {
@@ -1559,7 +1564,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
               // 忽略关闭失败
             }
           }
-          const msg = err instanceof Error ? err.message : '初始化搭子本机存储失败';
+          const msg = err instanceof Error ? err.message : t('initStorageFailed');
           if (state.connected) {
             cleanupSession(msg);
           } else {
@@ -1578,7 +1583,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
     async refresh(): Promise<void> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       const activeGen = sessionGen;
       if (refreshInFlight && refreshInFlight.gen === activeGen) {
@@ -1587,7 +1592,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
       const promise = enqueue(async () => {
         if (activeGen !== sessionGen || !repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         clearRetryTimer();
         retryAttempt = 0;
@@ -1596,14 +1601,14 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         try {
           const revRes = await flushPendingRevocations(activeGen);
           if (activeGen !== sessionGen || !repo) {
-            throw new Error('连接已断开');
+            throw new Error(t('connectionLost'));
           }
           if (!revRes.ok) {
             rebuildState({ busy: false });
-            throw new Error(revRes.error ?? '存在待联网撤回操作，请稍后重试');
+            throw new Error(revRes.error ?? t('pendingRevocationRetry'));
           }
           if (daziRestoreGate.isBlocked()) {
-            const msg = '正在恢复个人备份，请稍后再试';
+            const msg = t('restoringBackup');
             rebuildState({ busy: false, error: msg });
             throw new Error(msg);
           }
@@ -1611,35 +1616,35 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           const scan1 = scanBindingsIntoOutbox(repo);
           const flush1 = await flushOutbox(activeGen);
           if (activeGen !== sessionGen || !repo) {
-            throw new Error('连接已断开');
+            throw new Error(t('connectionLost'));
           }
           if (!flush1.ok) {
             rebuildState({ busy: false });
-            throw new Error(flush1.networkError ?? flush1.rejectedError ?? '同步进度失败，请稍后重试');
+            throw new Error(flush1.networkError ?? flush1.rejectedError ?? t('syncProgressFailed'));
           }
 
           const reply = await postNestCommand(endpoint, token, makeId(), { type: 'list' }, fetchImpl);
           if (activeGen !== sessionGen || !repo || daziRestoreGate.isBlocked()) {
             rebuildState({ busy: false });
-            throw new Error('连接状态已变更，请重试');
+            throw new Error(t('connectionChangedRetry'));
           }
 
           reconcileWithReply(repo, reply);
           const scan2 = scanBindingsIntoOutbox(repo);
           const flush2 = await flushOutbox(activeGen);
           if (activeGen !== sessionGen || !repo) {
-            throw new Error('连接已断开');
+            throw new Error(t('connectionLost'));
           }
           if (!flush2.ok) {
             rebuildState({ busy: false });
-            throw new Error(flush2.networkError ?? flush2.rejectedError ?? '同步进度失败，请稍后重试');
+            throw new Error(flush2.networkError ?? flush2.rejectedError ?? t('syncProgressFailed'));
           }
 
           const preserved = flush2.rejectedError ?? scan2.stoppedReason ?? flush1.rejectedError ?? scan1.stoppedReason;
           rebuildState({ offline: false, busy: false, error: preserved });
         } catch (err) {
           if (activeGen !== sessionGen) {
-            throw new Error(err instanceof Error ? err.message : '搭子连接已断开');
+            throw new Error(err instanceof Error ? err.message : t('disconnected'));
           }
           if (err instanceof NestTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
@@ -1647,7 +1652,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           }
           const isNet = err instanceof NestTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const message = err instanceof Error ? err.message : '刷新搭子状态失败，请稍后重试';
+          const message = err instanceof Error ? err.message : t('refreshFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: message });
           throw new Error(message);
         }
@@ -1686,14 +1691,14 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
     async send(command: NestAction, customRequestId?: string): Promise<NestReply> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       if (!command || typeof command !== 'object' || !('type' in command)) {
-        throw new Error('请求指令无效');
+        throw new Error(t('invalidCommand'));
       }
       const cmdType = (command as NestCommand).type;
       if (cmdType === 'publish' || cmdType === 'visibility' || cmdType === 'unshare' || cmdType === 'sync') {
-        throw new Error('请使用专用接口执行分享或同步操作');
+        throw new Error(t('useDedicatedShareApi'));
       }
 
       validateAction(command);
@@ -1709,24 +1714,24 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
       return enqueue(async () => {
         const gen = sessionGen;
         if (!repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         const existingRevocations = repo.listRevocations();
         if (urgentDeleteAccount || existingRevocations.some((r) => r.command.type === 'deleteAccount')) {
-          throw new Error('账号注销正在待联网撤回中，不能继续操作');
+          throw new Error(t('deleteAccountPending'));
         }
         if (
           'nestId' in command &&
           typeof command.nestId === 'string' &&
           existingRevocations.some((r) => r.nestId === command.nestId && !r.rowId)
         ) {
-          throw new Error('该小窝有待联网撤回操作，请先联网完成撤回');
+          throw new Error(t('nestPendingRevocation'));
         }
 
         if (existingRevocations.length > 0) {
           const revRes = await flushPendingRevocations(gen);
           if (!revRes.ok || gen !== sessionGen || !repo) {
-            const msg = '存在待联网撤回操作，请先联网完成撤回后再试';
+            const msg = t('pendingRevocationRetryLater');
             rebuildState({ busy: false, error: msg });
             throw new Error(msg);
           }
@@ -1743,7 +1748,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         try {
           const reply = await postNestCommand(endpoint, token, customRequestId ?? makeId(), wireCommand, fetchImpl);
           if (gen !== sessionGen || !repo) {
-            throw new Error('搭子连接已断开，请重新连接');
+            throw new Error(t('disconnectedReconnect'));
           }
           if (
             wireCommand.type === 'join' &&
@@ -1761,7 +1766,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           return reply;
         } catch (err) {
           if (gen !== sessionGen) {
-            throw new Error(err instanceof Error ? err.message : '操作已取消');
+            throw new Error(err instanceof Error ? err.message : t('operationCancelled'));
           }
           if (err instanceof NestTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
@@ -1769,7 +1774,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           }
           const isNet = err instanceof NestTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const msg = err instanceof Error ? err.message : '操作失败，请稍后重试';
+          const msg = err instanceof Error ? err.message : t('operationFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
@@ -1778,38 +1783,38 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
     async publish(nestId: string, items: LocalShare[]): Promise<void> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       if (!nestId) {
-        throw new Error('小窝标识无效');
+        throw new Error(t('invalidNestId'));
       }
       if (!Array.isArray(items) || items.length === 0) {
-        throw new Error('请至少选择一个要分享的项目');
+        throw new Error(t('selectAtLeastOneProject'));
       }
       if (items.length > MAX_PUBLISH_ITEMS) {
-        throw new Error(`单次最多分享 ${MAX_PUBLISH_ITEMS} 个项目`);
+        throw new Error(t('maxPublishItems', { max: MAX_PUBLISH_ITEMS }));
       }
       invalidateRefreshInFlight();
 
       return enqueue(async () => {
         const gen = sessionGen;
         if (!repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         if (daziRestoreGate.isBlocked()) {
-          throw new Error('正在恢复个人备份，请稍后再试');
+          throw new Error(t('restoringBackup'));
         }
         const revocations = repo.listRevocations();
         if (urgentDeleteAccount || revocations.some((r) => r.command.type === 'deleteAccount')) {
-          throw new Error('账号注销正在待联网撤回中，暂不能分享项目');
+          throw new Error(t('deleteAccountPendingNoShare'));
         }
         if (revocations.some((r) => r.nestId === nestId && !r.rowId)) {
-          throw new Error('该小窝存在待联网撤回操作，暂不能分享项目');
+          throw new Error(t('nestPendingRevocationNoShare'));
         }
 
         const nest = rawNests.find((n) => n.id === nestId);
         if (!nest) {
-          throw new Error('未找到对应的小窝，请刷新后重试');
+          throw new Error(t('nestNotFoundRefresh'));
         }
 
         const now = getNow();
@@ -1835,22 +1840,22 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
         for (const item of items) {
           if (!item || typeof item.projectId !== 'string' || !item.projectId) {
-            throw new Error('请选择要分享的个人项目');
+            throw new Error(t('selectLocalProject'));
           }
           if (item.visibility !== 'percent' && item.visibility !== 'detail' && item.visibility !== 'private') {
-            throw new Error('分享可见范围无效');
+            throw new Error(t('invalidVisibility'));
           }
           if (seenProjects.has(item.projectId)) {
-            throw new Error('同一批次不能重复分享同一个项目');
+            throw new Error(t('duplicateShareInBatch'));
           }
           seenProjects.add(item.projectId);
 
           if (item.rowId !== undefined) {
             if (!item.rowId) {
-              throw new Error('目标分享行标识无效');
+              throw new Error(t('invalidRowId'));
             }
             if (seenRows.has(item.rowId)) {
-              throw new Error('同一批次不能重复加入同一个分享行');
+              throw new Error(t('duplicateJoinRowInBatch'));
             }
             seenRows.add(item.rowId);
           }
@@ -1859,11 +1864,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
             (b) => b.nestId === nestId && b.projectId === item.projectId,
           );
           if (existingInThisNest) {
-            throw new Error(
-              existingInThisNest.stopped
-                ? '该项目在当前小窝已停止同步，如需重新分享请先取消原分享'
-                : '该项目已分享到当前小窝',
-            );
+            throw new Error(existingInThisNest.stopped ? t('alreadyStoppedInNest') : t('alreadySharedInNest'));
           }
 
           const usedInOtherNest = existingBindings.some(
@@ -1875,24 +1876,24 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
               !revocations.some((r) => r.nestId === b.nestId && (!r.rowId || r.rowId === b.rowId)),
           );
           if (usedInOtherNest && !rawPro) {
-            throw new Error('同一个个人项目分享到多个小窝需要开通 Pro');
+            throw new Error(t('crossNestNeedsPro'));
           }
 
           const project = getEntity(item.projectId);
           if (!project) {
-            throw new Error('所选个人项目不存在或已删除');
+            throw new Error(t('projectNotFound'));
           }
           if (healthId === project.id) {
-            throw new Error('已关联健康数据的项目不能参与搭子，请先解除健康关联或更换项目');
+            throw new Error(t('healthCannotShare'));
           }
           if (project.status === 'paused') {
-            throw new Error('已暂停的项目无法分享给搭子');
+            throw new Error(t('pausedCannotShare'));
           }
           if (project.status === 'graduated') {
-            throw new Error('已毕业的项目无法分享给搭子');
+            throw new Error(t('graduatedCannotShare'));
           }
 
-          const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+          const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, tProj('labelProjectName'));
           if (!nameRes.ok) throw new Error(nameRes.error);
           const effectiveDate = localToday < project.startDate ? project.startDate : localToday;
           const rule = ruleOn(project.ruleVersions, effectiveDate);
@@ -1904,18 +1905,18 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           if (item.rowId !== undefined) {
             const targetRow = nest.rows.find((r) => r.id === item.rowId);
             if (!targetRow) {
-              throw new Error('未找到要参加的分享项目');
+              throw new Error(t('targetRowNotFound'));
             }
             if (targetRow.participants.some((p) => p.memberId === nest.me)) {
-              throw new Error('你已参加该分享项目');
+              throw new Error(t('alreadyJoinedRow'));
             }
             const publicParticipants = targetRow.participants.filter((p) => p.visibility !== 'private');
             if (publicParticipants.length === 0) {
-              throw new Error('仅分享比例的私人项目不开放加入');
+              throw new Error(t('privateRowNoJoin'));
             }
             const firstPublic = publicParticipants[0]!;
             if (firstPublic.kind !== kind) {
-              throw new Error('只能使用同类型的项目加入该分享');
+              throw new Error(t('sameKindRequiredToJoin'));
             }
           }
 
@@ -1954,7 +1955,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         if (revocations.length > 0) {
           const revRes = await flushPendingRevocations(gen);
           if (!revRes.ok || gen !== sessionGen || !repo) {
-            throw new Error('请先联网完成待撤回操作后再分享');
+            throw new Error(t('completeRevocationBeforeShare'));
           }
         }
 
@@ -1976,20 +1977,20 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
             fetchImpl,
           );
         } catch (err) {
-          if (gen !== sessionGen) throw new Error('搭子连接已断开');
+          if (gen !== sessionGen) throw new Error(t('disconnected'));
           if (err instanceof NestTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
             throw new Error(err.message);
           }
           const isNet = err instanceof NestTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
-          const msg = isNet ? '当前处于离线状态，无法完成分享' : err instanceof Error ? err.message : '分享项目失败';
+          const msg = isNet ? t('offlineCannotShare') : err instanceof Error ? err.message : t('shareFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
 
         if (gen !== sessionGen || !repo || daziRestoreGate.isBlocked()) {
-          throw new Error('连接状态已变更，请刷新查看最新状态');
+          throw new Error(t('connectionChangedRefresh'));
         }
 
         ensureDatasetConsistency(repo);
@@ -2041,23 +2042,23 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
       audienceScope?: AudienceScope,
     ): Promise<void> {
       if (!state.connected || !repo || !token || !endpoint) {
-        throw new Error('请先输入身份码连接搭子');
+        throw new Error(t('connectFirst'));
       }
       if (!nestId || !rowId) {
-        throw new Error('分享项目标识无效');
+        throw new Error(t('invalidShareId'));
       }
       if (visibility !== 'percent' && visibility !== 'detail' && visibility !== 'private') {
-        throw new Error('分享可见范围无效');
+        throw new Error(t('invalidVisibility'));
       }
       invalidateRefreshInFlight();
 
       return enqueue(async () => {
         const gen = sessionGen;
         if (!repo || !token || !endpoint) {
-          throw new Error('请先输入身份码连接搭子');
+          throw new Error(t('connectFirst'));
         }
         if (daziRestoreGate.isBlocked()) {
-          throw new Error('正在恢复个人备份，请稍后再试');
+          throw new Error(t('restoringBackup'));
         }
         const revocations = repo.listRevocations();
         if (
@@ -2066,7 +2067,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
             (r) => r.command.type === 'deleteAccount' || (r.nestId === nestId && (!r.rowId || r.rowId === rowId)),
           )
         ) {
-          throw new Error('当前存在待联网撤回操作，暂不能修改可见范围');
+          throw new Error(t('pendingRevocationNoVisibility'));
         }
 
         const binding = repo.getBinding(nestId, rowId);
@@ -2074,7 +2075,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         const row = nest?.rows.find((r) => r.id === rowId);
         const mePart = row?.participants.find((p) => p.memberId === nest?.me);
         if (!nest || !row || !mePart) {
-          throw new Error('未找到对应的分享记录，请刷新后重试');
+          throw new Error(t('shareRecordNotFound'));
         }
 
         let info: ShareInfo;
@@ -2085,22 +2086,22 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           info = { visibility: 'private' };
         } else {
           if (!binding || binding.stopped) {
-            throw new Error('该分享已停止，无法扩大可见范围');
+            throw new Error(t('stoppedCannotExpand'));
           }
           const project = getEntity(binding.projectId);
           if (!project) {
-            throw new Error('关联的个人项目不存在或已删除');
+            throw new Error(t('boundProjectNotFound'));
           }
           if (getWaterId() === project.id) {
-            throw new Error('已关联健康数据的项目不支持公开分享');
+            throw new Error(t('healthNoPublicShare'));
           }
           if (project.status === 'paused') {
-            throw new Error('已暂停的项目无法修改分享范围');
+            throw new Error(t('pausedNoVisibility'));
           }
           if (project.status === 'graduated') {
-            throw new Error('已毕业的项目无法修改分享范围');
+            throw new Error(t('graduatedNoVisibility'));
           }
-          const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, '项目名称');
+          const nameRes = validateBoundedText(project.name, MAX_PROJECT_NAME_LEN, tProj('labelProjectName'));
           if (!nameRes.ok) throw new Error(nameRes.error);
           const localToday = getToday();
           const effectiveDate = localToday < project.startDate ? project.startDate : localToday;
@@ -2111,7 +2112,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           const kind = projectKindOf(project, localToday);
           const otherPublic = row.participants.find((p) => p.memberId !== nest.me && p.visibility !== 'private');
           if (otherPublic && otherPublic.visibility !== 'private' && otherPublic.kind !== kind) {
-            throw new Error('项目计量类型与当前分享行不一致');
+            throw new Error(t('kindMismatchRow'));
           }
 
           info = { visibility, name: nameRes.value, kind };
@@ -2122,7 +2123,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
         if (revocations.length > 0) {
           const revRes = await flushPendingRevocations(gen);
           if (!revRes.ok || gen !== sessionGen || !repo) {
-            throw new Error('请先联网完成待撤回操作后再修改');
+            throw new Error(t('completeRevocationBeforeEdit'));
           }
         }
 
@@ -2137,7 +2138,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
             fetchImpl,
           );
         } catch (err) {
-          if (gen !== sessionGen) throw new Error('搭子连接已断开');
+          if (gen !== sessionGen) throw new Error(t('disconnected'));
           if (err instanceof NestTransportError && err.kind === 'auth') {
             cleanupSession(err.message);
             throw new Error(err.message);
@@ -2145,16 +2146,16 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
           const isNet = err instanceof NestTransportError && err.kind === 'network';
           if (isNet) scheduleRetry();
           const msg = isNet
-            ? '当前处于离线状态，无法修改可见范围'
+            ? t('offlineCannotEditVisibility')
             : err instanceof Error
               ? err.message
-              : '修改可见范围失败';
+              : t('editVisibilityFailed');
           rebuildState({ offline: isNet ? true : state.offline, busy: false, error: msg });
           throw new Error(msg);
         }
 
         if (gen !== sessionGen || !repo || daziRestoreGate.isBlocked()) {
-          throw new Error('连接状态已变更，请刷新查看最新状态');
+          throw new Error(t('connectionChangedRefresh'));
         }
 
         if (binding) {
@@ -2196,7 +2197,7 @@ export function createNestClient(deps: NestClientDeps = {}): NestClient {
 
     async unshare(nestId: string, rowId: string): Promise<void> {
       if (!nestId || !rowId) {
-        throw new Error('取消分享参数无效');
+        throw new Error(t('invalidUnshareParams'));
       }
       await executeRevocation({ type: 'unshare', nestId, rowId });
     },

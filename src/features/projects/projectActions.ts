@@ -6,6 +6,7 @@ import type { ProjectEntity } from '@/domain/types';
 import { graduationCopy } from '@/copy/phase2';
 import { confirmCopy } from '@/copy/project';
 import { toastCopy } from '@/copy/today';
+import { translate } from '@/i18n/core';
 import { feedback } from '@/platform/feedback';
 import { useFocusSession } from '@/services/focusService';
 import { projectService } from '@/services/projectService';
@@ -13,7 +14,7 @@ import { overlay } from '@/stores/overlayQueue';
 
 function activeFocus(projectId: string) {
   if (useFocusSession.getState().session?.projectId !== projectId) return false;
-  overlay.toast('请先结束或放弃进行中的专注');
+  overlay.toast(translate('actions.activeFocusBlocked', { ns: 'project' }));
   return true;
 }
 const DELETE_UNDO_MS = 5000;

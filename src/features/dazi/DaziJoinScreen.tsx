@@ -10,6 +10,7 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { aliases, type Alias, type InvitePreview } from '@/domain/dazi/contract';
+import { useT } from '@/i18n';
 import { daziClient } from '@/services/dazi';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
@@ -23,7 +24,7 @@ import { TopBar } from '@/ui/components/TopBar';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 
-import { daziCopy, describePlanShort } from './copy';
+import { daziCopy, describePlanShort, displayAlias } from './copy';
 import { SharePreviewCard } from './SharePreviewCard';
 import { useDaziState } from './useDaziClient';
 
@@ -31,11 +32,12 @@ export function DaziJoinScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useDaziState();
 
   const [token, setToken] = useState('');
   const [preview, setPreview] = useState<InvitePreview | null>(null);
-  const [alias, setAlias] = useState<Alias>('小雨');
+  const [alias, setAlias] = useState<Alias>(aliases[1]);
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -48,13 +50,13 @@ export function DaziJoinScreen() {
     try {
       const reply = await daziClient.send({ type: 'preview', token: cleaned });
       if (!reply.preview) {
-        setErrorText('这份邀请已不可用，请让朋友重新邀请');
+        setErrorText(t('v1.join.inviteUnavailable'));
         setPreview(null);
       } else {
         setPreview(reply.preview);
       }
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : '这份邀请已不可用，请让朋友重新邀请');
+      setErrorText(error instanceof Error ? error.message : t('v1.join.inviteUnavailable'));
       setPreview(null);
     } finally {
       setLoading(false);
@@ -69,14 +71,14 @@ export function DaziJoinScreen() {
     setErrorText(null);
     try {
       const reply = await daziClient.send({ type: 'apply', token: cleaned, alias });
-      overlay.toast('已发出申请，等发起人确认是你');
+      overlay.toast(t('v1.join.appliedToast'));
       if (reply.teamId) {
         router.replace(`/dazi/${reply.teamId}`);
       } else {
         router.back();
       }
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : '申请失败，请稍后重试');
+      setErrorText(error instanceof Error ? error.message : t('v1.join.applyFailed'));
     } finally {
       setLoading(false);
     }
@@ -84,15 +86,15 @@ export function DaziJoinScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="加入搭子小队" onBack={() => router.back()} />
+      <TopBar title={t('v1.join.title')} onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.content}>
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">输入朋友发来的邀请码</AppText>
+                <AppText variant="title3">{t('v1.join.inputTitle')}</AppText>
                 <AppText variant="caption" tone="secondary">
-                  内测通过手动粘贴邀请码加入，不会自动读取剪贴板。{daziCopy.freeForInvitee}
+                  {t('v1.join.inputHint', { freeNote: daziCopy.freeForInvitee })}
                 </AppText>
                 <TextField
                   value={token}
@@ -105,7 +107,7 @@ export function DaziJoinScreen() {
                   countFrom={257}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  placeholder="粘贴朋友分享的邀请码"
+                  placeholder={t('v1.join.inputPlaceholder')}
                   onSubmitEditing={() => void inspectInvite()}
                 />
                 {errorText ? (
@@ -114,7 +116,7 @@ export function DaziJoinScreen() {
                   </AppText>
                 ) : null}
                 <CandyButton
-                  label="查看约定内容"
+                  label={t('v1.join.inspectButton')}
                   variant={preview ? 'secondary' : 'primary'}
                   disabled={!token.trim() || !state.connected || state.offline || loading}
                   loading={loading && !preview}
@@ -127,23 +129,30 @@ export function DaziJoinScreen() {
               <>
                 <StickerCard>
                   <View style={styles.section}>
-                    <AppText variant="title3">邀请详情</AppText>
-                    <AppText variant="body">发起人代称：{preview.ownerAlias}</AppText>
+                    <AppText variant="title3">{t('v1.join.previewTitle')}</AppText>
+                    <AppText variant="body">
+                      {t('v1.join.ownerAlias', { alias: displayAlias(preview.ownerAlias) })}
+                    </AppText>
                     <AppText variant="callout" tone="secondary">
                       {describePlanShort(preview)}
                     </AppText>
                     <AppText variant="caption" tone="muted">
-                      {daziCopy.freeForInvitee} · 申请后需由发起人核对熟人，并由全员最终确认才会开始约定。
+                      {t('v1.join.previewNote', { freeNote: daziCopy.freeForInvitee })}
                     </AppText>
                   </View>
                 </StickerCard>
 
                 <StickerCard>
                   <View style={styles.section}>
-                    <AppText variant="title3">选择你的队内代称</AppText>
+                    <AppText variant="title3">{t('v1.join.chooseAliasTitle')}</AppText>
                     <View style={styles.chipWrap}>
                       {aliases.map((item) => (
-                        <Chip key={item} label={item} selected={alias === item} onPress={() => setAlias(item)} />
+                        <Chip
+                          key={item}
+                          label={displayAlias(item)}
+                          selected={alias === item}
+                          onPress={() => setAlias(item)}
+                        />
                       ))}
                     </View>
                     <AppText variant="caption" tone="secondary">
@@ -155,7 +164,7 @@ export function DaziJoinScreen() {
                 <SharePreviewCard alias={alias} rule={preview.rule} pet={preview.pet} />
 
                 <CandyButton
-                  label="申请加入小队"
+                  label={t('v1.join.applyButton')}
                   disabled={loading || state.offline}
                   loading={loading}
                   onPress={() => void applyToTeam()}

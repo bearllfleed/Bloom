@@ -5,6 +5,7 @@
  */
 import { formatMonthDay } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
+import { translate } from '@/i18n';
 
 import { moodCopy } from '@/copy/phase3';
 
@@ -20,5 +21,5 @@ export function moodProjectLabel(snapshot: string, projectExists: boolean): stri
 
 /** 手账月份吸顶标题：2026年11月 · 8 篇 */
 export function journalMonthTitle(label: string, count: number): string {
-  return `${label} · ${count} 篇`;
+  return translate('journal.monthTitle', { ns: 'mood', label, count });
 }

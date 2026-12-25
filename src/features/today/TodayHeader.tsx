@@ -18,6 +18,7 @@ import Animated, {
 import { formatMonthDayWeekday } from '@/domain/date';
 import type { LocalDate } from '@/domain/types';
 import { todayCopy } from '@/copy/today';
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { useMotionReduced } from '@/ui/motion';
 import { useTheme } from '@/ui/theme/ThemeProvider';
@@ -64,6 +65,8 @@ export function TodayHeader({
 }: TodayHeaderProps) {
   const router = useRouter();
   const { colors, scheme } = useTheme();
+  const { t } = useT('today');
+  const appName = t('appName', { ns: 'common' });
   const reduced = useMotionReduced();
   const { width } = useWindowDimensions();
   const sidePad = width < 360 ? inset.compactPage : inset.page;
@@ -159,11 +162,11 @@ export function TodayHeader({
                   style={styles.brandRow}
                   accessible={!compact}
                   accessibilityRole={!compact ? 'header' : undefined}
-                  accessibilityLabel={!compact ? '日芽' : undefined}
+                  accessibilityLabel={!compact ? appName : undefined}
                 >
                   <SproutMark size={27} color={brandColor} />
                   <AppText variant="brand" color={brandColor} style={styles.brandText}>
-                    日芽
+                    {appName}
                   </AppText>
                 </View>
               </Animated.View>
@@ -183,10 +186,10 @@ export function TodayHeader({
               {formatMonthDayWeekday(selectedDate ?? today)}
             </AppText>
           ) : (
-            <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel="日芽">
+            <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel={appName}>
               <SproutMark size={27} color={brandColor} />
               <AppText variant="brand" color={colors.primary} style={styles.brandText}>
-                日芽
+                {appName}
               </AppText>
             </View>
           )}
@@ -206,7 +209,7 @@ export function TodayHeader({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="我的"
+            accessibilityLabel={t('header.me')}
             onPress={() => router.push('/me')}
             hitSlop={4}
             style={({ pressed }) => [styles.toolBtn, pressed && styles.pressed]}

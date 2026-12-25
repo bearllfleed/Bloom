@@ -37,6 +37,8 @@ export function domainsForDataEvent(event: DataEvent): readonly DataDomain[] {
       return ['achievements'];
     case 'backupChanged':
       return ['backup'];
+    case 'localeChanged':
+      return [];
     case 'dataReplaced':
       return DATA_DOMAINS;
   }

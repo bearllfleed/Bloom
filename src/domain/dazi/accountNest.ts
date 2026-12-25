@@ -1,10 +1,11 @@
+import type { AppLocale } from '../../i18n/locale';
 import type { NestCommand, NestInvite } from './nest';
 
 // The versioned recovery endpoint owns progress, revocation and device handoff.
 export type AccountNestCommand =
   | Exclude<NestCommand, { type: 'sync' | 'unshare' }>
   | { type: 'readMessages'; ids: string[] }
-  | { type: 'push'; token: string | null };
+  | { type: 'push'; token: string | null; locale?: AppLocale; timeZone?: string };
 
 export interface AccountNestRequest {
   requestId: string;

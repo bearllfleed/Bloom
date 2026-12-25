@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { formatMonthDay } from '@/domain/date';
 import { formatValue, parseValue } from '@/domain/quantity';
 import type { Measurement, ProjectEntity } from '@/domain/types';
+import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
 import { checkinService } from '@/services/checkinService';
 import { healthWaterService } from '@/services/healthWaterService';
@@ -55,6 +56,7 @@ function AmountInput({
   onPerfect,
 }: InputProps & { close: () => void }) {
   const { colors } = useTheme();
+  const { t } = useT('today');
   const sketch = useSketchPalette();
   const [raw, setRaw] = useState(edit ? formatValue(edit.value, measure) : '');
   const [focused, setFocused] = useState(true);
@@ -79,7 +81,11 @@ function AmountInput({
             {project.name}
           </AppText>
           <AppText variant="caption" tone="secondary">
-            {formatMonthDay(date)} · 已记录 {formatValue(total, measure)} {project.unit}
+            {t('amount.recordedSummary', {
+              date: formatMonthDay(date),
+              value: formatValue(total, measure),
+              unit: project.unit,
+            })}
           </AppText>
         </View>
       </View>
@@ -88,7 +94,7 @@ function AmountInput({
         <TextInput
           value={raw}
           onChangeText={setRaw}
-          placeholder={`本次数量（${project.unit}）`}
+          placeholder={t('amount.placeholder', { unit: project.unit })}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}
           maxLength={12}
@@ -127,28 +133,39 @@ function AmountInput({
       {value ? (
         <SketchBox radius={12} seed={82} fill={colors.journalBg} stroke={sketch.inkSoft} style={styles.summaryBox}>
           <AppText variant="callout" color={colors.primary}>
-            {edit ? `手动原合计 ${formatValue(manualTotal, measure)} → ` : ''}
-            手动记录后合计 {formatValue(manualTotal + value - (edit?.value ?? 0), measure)} {project.unit}
+            {edit
+              ? t('amount.editTotal', {
+                  before: formatValue(manualTotal, measure),
+                  after: formatValue(manualTotal + value - edit.value, measure),
+                  unit: project.unit,
+                })
+              : t('amount.newTotal', {
+                  after: formatValue(manualTotal + value, measure),
+                  unit: project.unit,
+                })}
           </AppText>
         </SketchBox>
       ) : raw ? (
         <AppText variant="caption" tone="danger">
-          请输入正数，整数部分最多六位，小数不超过 {measure.precision} 位
+          {t('amount.invalidNumber', { count: measure.precision })}
         </AppText>
       ) : null}
 
       <SketchButton
-        label={edit ? '保存更正' : '记录'}
+        label={edit ? t('amount.saveEdit') : t('amount.record')}
         disabled={!value}
         onPress={async () => {
           if (!value || saving.current) return;
           saving.current = true;
           if (!edit && healthWaterService.day(project, date)?.source === 'health') {
             const confirmed = await overlay.confirm({
-              title: '这天改用手动记录？',
-              message: `健康值会保留，但不计入进度。录入后手动合计为 ${formatValue(manualTotal + value, measure)} ${project.unit}。`,
-              confirmLabel: '改用手动并记录',
-              cancelLabel: '取消',
+              title: t('amount.switchManualTitle'),
+              message: t('amount.switchManualMessage', {
+                after: formatValue(manualTotal + value, measure),
+                unit: project.unit,
+              }),
+              confirmLabel: t('amount.switchManualConfirm'),
+              cancelLabel: t('cancel'),
             });
             if (!confirmed || !healthWaterService.choose(project, date, 'manual')) {
               saving.current = false;
@@ -165,7 +182,7 @@ function AmountInput({
             close();
           else {
             saving.current = false;
-            if (edit) overlay.toast('未能更正，原记录未改变');
+            if (edit) overlay.toast(t('amount.editFailed'));
           }
         }}
       />
@@ -176,7 +193,7 @@ function AmountInput({
         style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
       >
         <AppText variant="callout" tone="secondary">
-          取消
+          {t('cancel')}
         </AppText>
       </Pressable>
     </KeyboardScrollView>

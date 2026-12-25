@@ -5,6 +5,7 @@
 import { formatValue } from '@/domain/quantity';
 import type { LocalDate, ProjectEntity } from '@/domain/types';
 import { blockReasonCopy, toastCopy, todayCopy } from '@/copy/today';
+import { translate } from '@/i18n/core';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
 import { perfTrace } from '@/platform/perfTrace';
@@ -45,10 +46,10 @@ export function checkInWithFeedback(
   if (!result.ok) {
     if (result.reason === 'tooFast') return false;
     if (result.reason === 'chooseWaterSource') {
-      overlay.toast('这天正在使用健康饮水量，请先切换为手动记录');
+      overlay.toast(translate('toast.waterHealthActive', { ns: 'today' }));
     } else if (result.reason === 'writeFailed' || result.reason === 'notFound') {
       feedback.error(`checkin:${result.reason}`);
-      overlay.toast('没记上，再试一次');
+      overlay.toast(translate('toast.checkInFailed', { ns: 'today' }));
     } else {
       overlay.toast(blockReasonCopy[result.reason]);
     }
@@ -65,7 +66,12 @@ export function checkInWithFeedback(
   });
 
   const message = result.measure
-    ? `${project.name} · 已累计 ${formatValue(result.countAfter, result.measure)} ${project.unit}`
+    ? translate('toast.measureLogged', {
+        ns: 'today',
+        name: project.name,
+        value: formatValue(result.countAfter, result.measure),
+        unit: project.unit,
+      })
     : result.target !== null && result.target > 1
       ? toastCopy.multiCheckedIn(project.name, Math.min(result.countAfter, result.target), result.target, project.unit)
       : toastCopy.checkedIn(project.name);
@@ -78,7 +84,7 @@ export function checkInWithFeedback(
     if (!removed) return;
     feedback.undo();
     if (removed.note) {
-      overlay.toast(`已撤销「${project.name}」的记录`, {
+      overlay.toast(translate('toast.undoneRecord', { ns: 'today', name: project.name }), {
         durationMs: UNDO_TOAST_MS,
         actionLabel: todayCopy.restore,
         onAction: () => {

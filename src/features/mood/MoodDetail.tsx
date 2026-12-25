@@ -8,6 +8,7 @@ import { formatMonthDayWeekday } from '@/domain/date';
 import { photoColumns } from '@/domain/mood';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { media } from '@/platform/media';
 import { moodService } from '@/services/moodService';
@@ -92,6 +93,7 @@ function PhotoGrid({
 }
 
 export function MoodDetail({ id }: { id: string }) {
+  const { t } = useT('mood');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -206,7 +208,7 @@ export function MoodDetail({ id }: { id: string }) {
           ) : null}
           <View style={[styles.dateLine, { borderBottomColor: colors.hairline }]}>
             <AppText variant="caption" tone="secondary">
-              {mood.date.slice(0, 4)}年{formatMonthDayWeekday(mood.date)}
+              {t('detail.dateLine', { year: mood.date.slice(0, 4), date: formatMonthDayWeekday(mood.date) })}
             </AppText>
           </View>
           <MoodProjectTags

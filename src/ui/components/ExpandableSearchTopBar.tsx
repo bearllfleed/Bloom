@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { feedback } from '@/platform/feedback';
+import { translate } from '@/i18n/core';
 import { AppText } from '@/ui/components/AppText';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { springs, timing, useMotionReduced } from '@/ui/motion';
@@ -55,11 +56,12 @@ export function ExpandableSearchTopBar({
   onBack,
   query,
   onChangeQuery,
-  placeholder = '搜索',
+  placeholder,
   rightExtra,
   scrolled = false,
   onExpandedChange,
 }: ExpandableSearchTopBarProps) {
+  const effectivePlaceholder = placeholder ?? translate('a11y.search', { ns: 'common' });
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const { colors } = useTheme();
@@ -169,7 +171,7 @@ export function ExpandableSearchTopBar({
           {/* 常规顶栏元素（展开搜索时淡出退让） */}
           <Animated.View pointerEvents={expanded ? 'none' : 'auto'} style={[styles.normalRow, chromeStyle]}>
             <View style={styles.side}>
-              <RoundIconButton icon="back" onPress={onBack} label="返回" />
+              <RoundIconButton icon="back" onPress={onBack} label={translate('a11y.back', { ns: 'common' })} />
             </View>
             <AppText variant="title2" numberOfLines={1} style={styles.title} accessibilityRole="header">
               {title}
@@ -187,7 +189,7 @@ export function ExpandableSearchTopBar({
               {!expanded ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={placeholder}
+                  accessibilityLabel={effectivePlaceholder}
                   onPress={handleOpen}
                   hitSlop={4}
                   style={({ pressed }) => [styles.iconTrigger, pressed && styles.pressed]}
@@ -204,19 +206,19 @@ export function ExpandableSearchTopBar({
                       ref={inputRef}
                       value={query}
                       onChangeText={onChangeQuery}
-                      placeholder={placeholder}
+                      placeholder={effectivePlaceholder}
                       placeholderTextColor={colors.textMuted}
                       returnKeyType="search"
                       autoCorrect={false}
                       numberOfLines={1}
-                      accessibilityLabel={placeholder}
+                      accessibilityLabel={effectivePlaceholder}
                       style={[styles.input, { color: colors.text }]}
                     />
                   </Animated.View>
                   {query.length > 0 ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="清空搜索"
+                      accessibilityLabel={translate('a11y.clearSearch', { ns: 'common' })}
                       onPress={() => onChangeQuery('')}
                       hitSlop={6}
                       style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}
@@ -233,13 +235,13 @@ export function ExpandableSearchTopBar({
           <Animated.View pointerEvents={expanded ? 'auto' : 'none'} style={[styles.cancelWrap, cancelStyle]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="取消搜索"
+              accessibilityLabel={translate('a11y.cancelSearch', { ns: 'common' })}
               onPress={handleClose}
               hitSlop={6}
               style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
             >
-              <AppText variant="callout" tone="link">
-                取消
+              <AppText variant="callout" tone="link" numberOfLines={1}>
+                {translate('actions.cancel', { ns: 'common' })}
               </AppText>
             </Pressable>
           </Animated.View>

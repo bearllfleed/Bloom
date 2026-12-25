@@ -40,6 +40,18 @@ jest.mock('@expo-google-fonts/inter', () => ({
   Inter_600SemiBold: {},
   useFonts: () => [mockFontsLoaded, mockFontError],
 }));
+jest.mock('@expo-google-fonts/lora', () => ({
+  Lora_400Regular: {},
+  Lora_600SemiBold: {},
+}));
+jest.mock('@/i18n/systemSync', () => ({
+  useSystemLocaleSync: jest.fn(),
+}));
+jest.mock('@/i18n', () => ({
+  useLocale: () => 'zh-Hans',
+  useT: () => ({ t: (k: string) => k, tArray: () => [], locale: 'zh-Hans' }),
+  translate: (k: string) => k,
+}));
 jest.mock('expo-router', () => {
   const Stack = () => null;
   const Screen = () => null;

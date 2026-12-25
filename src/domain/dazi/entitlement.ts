@@ -1,4 +1,8 @@
+import { translate } from '../../i18n/core';
 import type { Rule, Team } from './contract';
+
+const t = (key: string, opts?: Record<string, unknown>) =>
+  translate(`domain.entitlement.${key}`, { ns: 'dazi', ...opts });
 
 export type EntitlementTier = 'free' | 'pro';
 export type GrantKind = 'permanent' | 'monthly' | 'trial';
@@ -129,7 +133,7 @@ export function decideCreateTeam(
       allowed: false,
       reason: 'invalid_capacity',
       promptUpgrade: false,
-      message: `小队人数需在 2 至 ${PRO_LIMITS.maxCapacity} 人之间`,
+      message: t('invalidCapacity', { max: PRO_LIMITS.maxCapacity }),
     };
   }
   if (joinedActiveTeams >= entitlement.limits.maxJoinedTeams) {
@@ -137,7 +141,7 @@ export function decideCreateTeam(
       allowed: false,
       reason: 'joined_team_limit',
       promptUpgrade: false,
-      message: `每人同时最多参与 ${entitlement.limits.maxJoinedTeams} 个小队`,
+      message: t('joinedTeamLimit', { max: entitlement.limits.maxJoinedTeams }),
     };
   }
   if (ownedActiveTeams >= entitlement.limits.maxOwnedTeams) {
@@ -147,8 +151,8 @@ export function decideCreateTeam(
       reason: 'owned_team_limit',
       promptUpgrade: canUpgrade,
       message: canUpgrade
-        ? `免费版最多同时创建 ${FREE_LIMITS.maxOwnedTeams} 个小队，升级后可创建至多 ${PRO_LIMITS.maxOwnedTeams} 个`
-        : `同时创建的小队已达上限（${entitlement.limits.maxOwnedTeams} 个）`,
+        ? t('ownedTeamLimitFree', { freeMax: FREE_LIMITS.maxOwnedTeams, proMax: PRO_LIMITS.maxOwnedTeams })
+        : t('ownedTeamLimitPro', { max: entitlement.limits.maxOwnedTeams }),
     };
   }
   if (requestedCapacity > entitlement.limits.maxCapacity) {
@@ -158,8 +162,8 @@ export function decideCreateTeam(
       reason: 'capacity_limit',
       promptUpgrade: canUpgrade,
       message: canUpgrade
-        ? `免费版每队最多 ${FREE_LIMITS.maxCapacity} 人，升级后每队最多 ${PRO_LIMITS.maxCapacity} 人`
-        : `每队人数最多 ${entitlement.limits.maxCapacity} 人`,
+        ? t('capacityLimitFree', { freeMax: FREE_LIMITS.maxCapacity, proMax: PRO_LIMITS.maxCapacity })
+        : t('capacityLimitPro', { max: entitlement.limits.maxCapacity }),
     };
   }
   return { allowed: true };
@@ -184,7 +188,7 @@ export function decideJoinTeam(
       allowed: false,
       requiresPayment: false,
       reason: 'joined_team_limit',
-      message: `每人同时最多参与 ${FREE_LIMITS.maxJoinedTeams} 个小队`,
+      message: t('joinedTeamLimit', { max: FREE_LIMITS.maxJoinedTeams }),
     };
   }
   if (!Number.isInteger(teamCapacity) || !Number.isInteger(currentMemberCount) || currentMemberCount >= teamCapacity) {
@@ -192,7 +196,7 @@ export function decideJoinTeam(
       allowed: false,
       requiresPayment: false,
       reason: 'team_full',
-      message: '这份邀请已不可用，请让朋友重新邀请',
+      message: t('inviteUnavailable'),
     };
   }
   return { allowed: true, requiresPayment: false };
@@ -219,14 +223,14 @@ export function decidePurchaseAction(
     return {
       action: 'block',
       reason: 'pending_transaction',
-      message: '当前有待处理的商店交易，请稍候完成后再试，避免重复扣费',
+      message: t('pendingTransaction'),
     };
   }
   if (entitlement.hasPermanent) {
     return {
       action: 'block',
       reason: 'already_owned',
-      message: '你已拥有永久权益，无需重复购买',
+      message: t('alreadyPermanent'),
     };
   }
   if (product === 'trial') {
@@ -234,7 +238,7 @@ export function decidePurchaseAction(
       return {
         action: 'block',
         reason: 'trial_ineligible',
-        message: '当前账号不符合免费试用条件，可按实际价格订阅或买断',
+        message: t('trialIneligible'),
       };
     }
     return { action: 'allow' };
@@ -244,7 +248,7 @@ export function decidePurchaseAction(
       return {
         action: 'block',
         reason: 'already_owned',
-        message: '当前已在月度订阅或试用有效期内，无需重复订阅',
+        message: t('alreadySubscribed'),
       };
     }
     return { action: 'allow' };
@@ -254,7 +258,7 @@ export function decidePurchaseAction(
     if (!context.autoRenewOffConfirmed) {
       return {
         action: 'warn_cancel_subscription',
-        message: '买断不会自动取消原订阅，请先在系统订阅管理中关闭自动续订后再继续',
+        message: t('warnCancelSubscription'),
       };
     }
   }

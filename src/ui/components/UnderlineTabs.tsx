@@ -16,6 +16,7 @@ import { fontFamily } from '@/ui/tokens';
 import { PencilLine } from '@/ui/windowJournal/PencilLine';
 
 import { AppText } from './AppText';
+import { useFormFontStyle } from './formFont';
 
 export interface UnderlineTabOption<T extends string> {
   value: T;
@@ -79,6 +80,7 @@ export function UnderlineTabs<T extends string>({
   style,
 }: UnderlineTabsProps<T>) {
   const { colors } = useTheme();
+  const formFont = useFormFontStyle();
   const reduced = useMotionReduced();
   const [visualValue, setVisualValue] = useState<T>(value);
   const requestedValue = useRef(value);
@@ -216,7 +218,7 @@ export function UnderlineTabs<T extends string>({
             <AppText
               variant="callout"
               color={selected ? colors.primary : disabled ? colors.textMuted : colors.textSecondary}
-              style={[selected && styles.activeLabel, pencil && styles.bookLabel]}
+              style={[selected && styles.activeLabel, pencil && styles.bookLabel, pencil && formFont]}
               numberOfLines={1}
             >
               {option.label}

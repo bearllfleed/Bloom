@@ -29,6 +29,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { ACHIEVEMENTS, achievementById, type AchievementDef } from '@/domain/achievement/catalog';
 import { badgeDisplayName } from '@/domain/achievement/presentation';
+import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { monotonicNow } from '@/platform/monotonicNow';
 import { achievementService } from '@/services/achievementService';
@@ -82,6 +83,7 @@ export function mixHexColor(from: string, to: string, t: number): string {
 }
 
 function PrintArtwork({ def, unlocked, size }: { def: AchievementDef; unlocked: boolean; size: number }) {
+  const { t } = useT('achievement');
   const customPrint = ALBUM_PRINTS[def.id];
   const hiddenLocked = def.hidden && !unlocked;
 
@@ -92,7 +94,7 @@ function PrintArtwork({ def, unlocked, size }: { def: AchievementDef; unlocked: 
           <PoppyMark size={Math.round(size * 0.18)} color="#D96127" />
         </View>
         <AppText variant="caption" color="#C6CAB6" style={{ marginTop: 12 }}>
-          尚未揭开的神秘纪念画
+          {t('detail.mysteryCaption')}
         </AppText>
       </View>
     );
@@ -154,6 +156,7 @@ function PrintViewerModal({
   resolveSourceRect?: (id: string, onResolved: (rect: SourceRect | null) => void) => void;
   onClose: () => void;
 }) {
+  const { t } = useT('achievement');
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useMotionReduced();
@@ -432,23 +435,28 @@ function PrintViewerModal({
 
       {/* 顶部玻璃圆钮 */}
       <Animated.View style={[styles.viewerTop, chromeStyle]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="关闭纪念画" onPress={handleClose} hitSlop={6}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('detail.closeA11y')}
+          onPress={handleClose}
+          hitSlop={6}
+        >
           <GlassSurface variant="darkCircle" borderRadius={22} isInteractive style={styles.circleBtn}>
             <JournalIcon name="down" size={22} color="#FFF2D5" />
           </GlassSurface>
         </Pressable>
         <AppText variant="callout" color="#FFF2D5" style={styles.topLabel}>
-          成就图鉴
+          {t('gallery.title')}
         </AppText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="纪念画信息"
+          accessibilityLabel={t('detail.infoA11y')}
           onPress={() =>
             overlay.toast(
               unlocked
-                ? `${info.name} · ${info.earnedLine ?? '已收集'}`
+                ? t('detail.earnedToast', { name: info.name, detail: info.earnedLine ?? t('gallery.filterOwned') })
                 : def.hidden
-                  ? '完成隐藏条件后自动揭开'
+                  ? t('detail.hiddenRevealHint')
                   : info.condition,
             )
           }

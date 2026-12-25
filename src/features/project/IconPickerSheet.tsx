@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { iconPickerCopy } from '@/copy/project';
+import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
 import { kv } from '@/platform/kv';
 import { AppText } from '@/ui/components/AppText';
@@ -51,9 +52,11 @@ export function recommendedColorOf(iconId: string): string | null {
 
 function IconCell({ id, selected, onPress }: { id: string; selected: boolean; onPress: () => void }) {
   const { colors } = useTheme();
+  const { t } = useT('project');
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const name = projectIconRegistry.find((i) => i.id === id)?.name ?? id;
+  const fallback = projectIconRegistry.find((i) => i.id === id)?.name ?? id;
+  const name = t(`iconPicker.icons.${id.replace('/', '_')}`, { defaultValue: fallback });
   return (
     <Pressable
       accessibilityRole="button"
@@ -82,6 +85,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { colors, scheme } = useTheme();
+  const { t } = useT('project');
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [picked, setPicked] = useState(value);
@@ -107,23 +111,34 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
   }, []);
 
   const sections = useMemo<Section[]>(() => {
-    const q = query.trim();
+    const q = query.trim().toLowerCase();
     if (q) {
       const icons = projectIconRegistry
-        .filter((i) => i.name.includes(q) || i.keywords.some((k) => k.includes(q) || q.includes(k)))
+        .filter((i) => {
+          const localized = t(`iconPicker.icons.${i.id.replace('/', '_')}`, { defaultValue: i.name }).toLowerCase();
+          return (
+            localized.includes(q) ||
+            i.id.toLowerCase().includes(q) ||
+            i.name.toLowerCase().includes(q) ||
+            i.keywords.some((k) => {
+              const kw = k.toLowerCase();
+              return kw.includes(q) || q.includes(kw);
+            })
+          );
+        })
         .map((i) => i.id);
       return [{ id: 'search', title: '', icons }];
     }
     const recent = recentIcons().filter((id) => projectIconRegistry.some((i) => i.id === id));
     const byCategory = projectIconCategories.map((c) => ({
       id: c.id,
-      title: c.name,
+      title: t(`iconPicker.categories.${c.id}`, { defaultValue: c.name }),
       icons: projectIconRegistry.filter((i) => i.category === c.id).map((i) => i.id),
     }));
     return recent.length > 0
       ? [{ id: 'recent', title: iconPickerCopy.recentTitle, icons: recent }, ...byCategory]
       : byCategory;
-  }, [query]);
+  }, [query, t]);
 
   const [active, setActive] = useState<string>(() => sections[0]?.id ?? 'health');
 
@@ -190,7 +205,10 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
 
   const chips = [
     ...(sections.some((s) => s.id === 'recent') ? [{ id: 'recent', name: iconPickerCopy.recent }] : []),
-    ...projectIconCategories.map((c) => ({ id: c.id, name: c.name.slice(0, 2) })),
+    ...projectIconCategories.map((c) => ({
+      id: c.id,
+      name: t(`iconPicker.categoryChips.${c.id}`, { defaultValue: c.name.slice(0, 2) }),
+    })),
   ];
 
   return (
@@ -199,7 +217,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
         <TextInput
           value={query}
           onChangeText={setQuery}
-          maxLength={10}
+          maxLength={24}
           placeholder={iconPickerCopy.search}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}

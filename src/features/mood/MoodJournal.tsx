@@ -7,6 +7,7 @@ import { formatYearMonth } from '@/domain/date';
 import { journalMonths, type MoodEntity } from '@/domain/mood';
 import { moodCopy } from '@/copy/phase3';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { moodService } from '@/services/moodService';
 import { AppText } from '@/ui/components/AppText';
@@ -43,13 +44,8 @@ export function filterMoodEntries(
   });
 }
 
-const FILTERS: readonly { value: MoodJournalFilter; label: string }[] = [
-  { value: 'review', label: '心情分析' },
-  { value: 'all', label: moodCopy.all },
-  { value: 'photos', label: moodCopy.withPhotos },
-];
-
 export function MoodJournal({ initialFilter = 'all' }: { initialFilter?: MoodJournalFilter }) {
+  const { t, locale } = useT('mood');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -58,14 +54,22 @@ export function MoodJournal({ initialFilter = 'all' }: { initialFilter?: MoodJou
   const moods = useLiveQuery(() => moodService.list(), [], ['moods']);
   const hasTodayMood = useLiveQuery(() => moodService.hasForDate(clock.today()), [], ['moods', 'clock']);
   const searching = query.trim().length > 0;
+  const filters = useMemo<readonly { value: MoodJournalFilter; label: string }[]>(
+    () => [
+      { value: 'review', label: t('journal.reviewTab') },
+      { value: 'all', label: t('all') },
+      { value: 'photos', label: t('withPhotos') },
+    ],
+    [t],
+  );
   const sections = useMemo(() => {
     const visible = filterMoodEntries(moods, filter, query);
     return journalMonths(visible).map((group) => ({
       key: group.month,
-      title: journalMonthTitle(formatYearMonth(`${group.month}-01`), group.moods.length),
+      title: journalMonthTitle(formatYearMonth(`${group.month}-01`, locale), group.moods.length),
       data: group.moods,
     }));
-  }, [filter, moods, query]);
+  }, [filter, locale, moods, query]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -74,7 +78,7 @@ export function MoodJournal({ initialFilter = 'all' }: { initialFilter?: MoodJou
         onBack={() => router.back()}
         query={query}
         onChangeQuery={setQuery}
-        placeholder="搜索心情、表情或关联项目"
+        placeholder={t('journal.searchPlaceholder')}
         rightExtra={
           <RoundIconButton
             icon={hasTodayMood ? 'edit' : 'plus'}
@@ -86,7 +90,7 @@ export function MoodJournal({ initialFilter = 'all' }: { initialFilter?: MoodJou
       <DotPaper>
         {!searching ? (
           <View style={styles.filter}>
-            <SegmentedControl underline options={FILTERS} value={filter} onChange={setFilter} />
+            <SegmentedControl underline options={filters} value={filter} onChange={setFilter} />
           </View>
         ) : null}
         <ContentTransition value={searching ? 'search' : filter} style={styles.flex}>
@@ -114,9 +118,9 @@ export function MoodJournal({ initialFilter = 'all' }: { initialFilter?: MoodJou
               ListEmptyComponent={
                 searching ? (
                   <EmptyState
-                    message="没找到相关心情"
+                    message={t('journal.searchEmpty')}
                     mood="puzzled"
-                    actionLabel="清除搜索"
+                    actionLabel={t('journal.clearSearch')}
                     onAction={() => setQuery('')}
                   />
                 ) : filter === 'all' ? (

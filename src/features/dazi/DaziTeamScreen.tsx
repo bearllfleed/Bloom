@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Binding, Choice, Person, Team } from '@/domain/dazi/contract';
 import { compatible, endDate, startDate } from '@/domain/dazi/rules';
+import { useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { daziClient } from '@/services/dazi';
 import { overlay } from '@/stores/overlayQueue';
@@ -32,6 +33,7 @@ import { inset, radius, space } from '@/ui/tokens';
 import {
   daziCopy,
   describeRule,
+  displayAlias,
   formatBeijingDateTime,
   formatDurationSeconds,
   formatMemberValue,
@@ -51,13 +53,15 @@ export interface DaziTeamScreenProps {
 }
 
 function aliasOf(team: Team, memberId: string): string {
-  return team.members.find((m) => m.id === memberId)?.alias ?? memberId;
+  const raw = team.members.find((m) => m.id === memberId)?.alias;
+  return raw ? displayAlias(raw) : memberId;
 }
 
 export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: DaziTeamScreenProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useDaziState();
   const team = findTeam(state, teamId);
   const local = findLocalTeam(state, teamId);
@@ -106,9 +110,9 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
   if (!team) {
     return (
       <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-        <TopBar title="搭子小窝" onBack={() => router.back()} />
+        <TopBar title={t('v1.team.fallbackTitle')} onBack={() => router.back()} />
         <EmptyState
-          message={state.connected ? '这个小队已离开或不存在' : '请先在搭子首页连接内测身份'}
+          message={state.connected ? t('v1.team.emptyLeft') : t('v1.team.emptyDisconnected')}
           mood="puzzled"
         />
       </View>
@@ -146,7 +150,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
       await task();
       if (successToast) overlay.toast(successToast);
     } catch (error) {
-      overlay.toast(error instanceof Error ? error.message : '操作未成功，请稍后重试');
+      overlay.toast(error instanceof Error ? error.message : t('v1.team.actionFailed'));
     } finally {
       setActionBusy(false);
     }
@@ -157,7 +161,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
       const reply = await daziClient.send({ type: 'invite', teamId: team.id });
       if (reply.token) {
         setInviteToken(reply.token);
-        overlay.toast('已生成新的邀请码，上一份已失效');
+        overlay.toast(t('v1.team.inviteGeneratedToast'));
       }
     });
 
@@ -165,10 +169,10 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
     if (!inviteToken) return;
     try {
       await Share.share({
-        message: `我在日芽搭子（封闭验证）建了个小队，想和你一起养「${pet.name}」。\n打开日芽 → 我的 → 搭子 → 输入邀请码加入：\n${inviteToken}`,
+        message: t('v1.team.inviteShareMessage', { petName: pet.name, token: inviteToken }),
       });
     } catch {
-      overlay.toast('已取消分享');
+      overlay.toast(t('v1.team.shareCancelled'));
     }
   };
 
@@ -176,22 +180,22 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
     void runCommand(async () => {
       await daziClient.send({ type: 'revokeInvite', teamId: team.id });
       setInviteToken(null);
-    }, '已撤回当前邀请码');
+    }, t('v1.team.inviteRevokedToast'));
 
   const confirmJoin = () => {
     if (!selectedChoice || !selectedChoiceValid) {
-      overlay.toast('请先选择一个符合当前规则的本机项目');
+      overlay.toast(t('v1.team.selectCompatibleProject'));
       return;
     }
     const binding: Binding =
       team.rule.mode === 'private' ? { projectId: selectedChoice.id, weeklyDays } : { projectId: selectedChoice.id };
-    void runCommand(() => daziClient.confirm(team.id, team.version, binding), '已确认加入条件');
+    void runCommand(() => daziClient.confirm(team.id, team.version, binding), t('v1.team.confirmedToast'));
   };
 
   const goCheckIn = () => {
     const projectId = local.binding?.projectId;
     if (!projectId) {
-      overlay.toast('当前未绑定个人项目，请先前往今日页打卡');
+      overlay.toast(t('v1.team.unboundCheckInToast'));
       router.navigate('/');
       return;
     }
@@ -201,49 +205,47 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
 
   const handleStopSharing = async () => {
     const ok = await overlay.confirm({
-      title: '停止新贡献分享？',
-      message: '停止后本机不再向小队发送新记录，已确认的既有成绩保留，你的个人项目和打卡记录不受影响。',
-      confirmLabel: '停止分享',
-      cancelLabel: '再想想',
+      title: t('v1.team.stopTitle'),
+      message: t('v1.team.stopMessage'),
+      confirmLabel: t('v1.team.stopConfirm'),
+      cancelLabel: t('v1.team.stopCancel'),
     });
     if (!ok) return;
-    await runCommand(() => daziClient.stop(team.id), '已停止新贡献分享');
+    await runCommand(() => daziClient.stop(team.id), t('v1.team.stoppedToast'));
   };
 
   const handleClearProgress = async () => {
-    const extra =
-      team.rule.mode === 'challenge'
-        ? '限时挑战中清除进度视为退赛，本次挑战会提前收尾。'
-        : '本轮内清除后不能自动恢复。';
+    const extra = team.rule.mode === 'challenge' ? t('v1.team.clearChallengeExtra') : t('v1.team.clearWeeklyExtra');
     const ok = await overlay.confirm({
-      title: '清除已分享进度并停止上报？',
-      message: `将清除你在本轮已分享的成绩并停止上报。${extra}你的个人本地记录不会被删除。`,
-      confirmLabel: '确认清除',
-      cancelLabel: '取消',
+      title: t('v1.team.clearTitle'),
+      message: t('v1.team.clearMessage', { extra }),
+      confirmLabel: t('v1.team.clearConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
     await runCommand(
       () => daziClient.send({ type: 'clear', teamId: team.id }),
-      state.offline ? '已在本机停止，待联网后向服务器确认清除' : '已清除本轮分享进度',
+      state.offline ? t('v1.team.clearOfflineToast') : t('v1.team.clearOnlineToast'),
     );
   };
 
   const handleVoteOwner = async () => {
     if (!team.succession || !currentSuccessorId) {
-      overlay.toast('请先选择一位在队正式成员作为新队主');
+      overlay.toast(t('v1.team.selectSuccessorFirst'));
       return;
     }
     const candidate = activeRoster.find((m) => m.id === currentSuccessorId);
     if (!candidate) {
-      overlay.toast('所选成员不在当前正式名单中');
+      overlay.toast(t('v1.team.successorNotInRoster'));
       return;
     }
+    const candidateAlias = displayAlias(candidate.alias);
     const ok = await overlay.confirm({
-      title: `同意由「${candidate.alias}」接任队主？`,
-      message: '需全队正式成员一致选择同一人后才会生效；期间暂不可发邀请或开始约定，7 天内无接任将自动归档。',
-      confirmLabel: '确认选择',
-      cancelLabel: '取消',
+      title: t('v1.team.voteOwnerTitle', { alias: candidateAlias }),
+      message: t('v1.team.voteOwnerMessage'),
+      confirmLabel: t('v1.team.voteOwnerConfirm'),
+      cancelLabel: t('common.cancel'),
     });
     if (!ok) return;
     await runCommand(
@@ -254,20 +256,20 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
           memberId: candidate.id,
           version: team.version,
         }),
-      `已提交接任选择：${candidate.alias}`,
+      t('v1.team.voteOwnerToast', { alias: candidateAlias }),
     );
   };
 
   const handleLeaveTeam = async () => {
     const challengeNote =
       team.rule.mode === 'challenge' && (team.phase === 'active' || team.phase === 'settling')
-        ? '限时挑战中退出会使本次挑战提前收尾，不宣布全员成功。'
-        : '退出后若少于 2 人将停止计分。';
+        ? t('v1.team.leaveChallengeNote')
+        : t('v1.team.leaveWeeklyNote');
     const ok = await overlay.confirm({
-      title: '退出这个搭子小队？',
-      message: `退出后将撤销你的共享授权并清除本机队内缓存。${challengeNote}你的个人项目与打卡记录完全保留，不受影响。`,
-      confirmLabel: '确认退出',
-      cancelLabel: '取消',
+      title: t('v1.team.leaveTitle'),
+      message: t('v1.team.leaveMessage', { note: challengeNote }),
+      confirmLabel: t('v1.team.leaveConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
@@ -276,50 +278,53 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
         await daziClient.send({ type: 'leave', teamId: team.id });
         router.back();
       },
-      state.offline ? '已记为待联网退出' : '已退出小队',
+      state.offline ? t('v1.team.leaveOfflineToast') : t('v1.team.leaveOnlineToast'),
     );
   };
 
   const handleDisbandTeam = async () => {
     const ok = await overlay.confirm({
-      title: '解散这个小队？',
-      message: '解散后将终止全员访问并撤回待发邀请，不会删除任何人的个人项目或打卡记录。',
-      confirmLabel: '确认解散',
-      cancelLabel: '取消',
+      title: t('v1.team.disbandTitle'),
+      message: t('v1.team.disbandMessage'),
+      confirmLabel: t('v1.team.disbandConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
     await runCommand(async () => {
       await daziClient.send({ type: 'disband', teamId: team.id });
       router.back();
-    }, '已解散小队');
+    }, t('v1.team.disbandToast'));
   };
 
   const handleRemoveMember = async (member: Person) => {
     const ok = await overlay.confirm({
-      title: `移除「${member.alias}」？`,
-      message: '移除后名单版本将更新，剩余成员需要重新确认后才会开始约定。',
-      confirmLabel: '确认移除',
-      cancelLabel: '取消',
+      title: t('v1.team.removeTitle', { alias: displayAlias(member.alias) }),
+      message: t('v1.team.removeMessage'),
+      confirmLabel: t('v1.team.removeConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
-    await runCommand(() => daziClient.send({ type: 'remove', teamId: team.id, memberId: member.id }), '已更新名单');
+    await runCommand(
+      () => daziClient.send({ type: 'remove', teamId: team.id, memberId: member.id }),
+      t('v1.team.rosterUpdatedToast'),
+    );
   };
 
   const handleBlockMember = async (member: Person) => {
     const ok = await overlay.confirm({
-      title: `拉黑「${member.alias}」？`,
-      message: '拉黑后双方不能再互相邀请或互动，并将一并离开共同小队。你的个人记录不受影响。',
-      confirmLabel: '确认拉黑',
-      cancelLabel: '取消',
+      title: t('v1.team.blockTitle', { alias: displayAlias(member.alias) }),
+      message: t('v1.team.blockMessage'),
+      confirmLabel: t('v1.team.blockConfirm'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!ok) return;
     await runCommand(async () => {
       await daziClient.send({ type: 'block', teamId: team.id, memberId: member.id });
       router.back();
-    }, '已拉黑并离开共同小队');
+    }, t('v1.team.blockedToast'));
   };
 
   const challengeTeamTotal =
@@ -330,7 +335,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
       <TopBar
-        title={`${pet.name}小窝`}
+        title={t('v1.team.topBarTitle', { petName: pet.name })}
         onBack={() => router.back()}
         right={
           <RoundIconButton icon="repeat" label={daziCopy.refreshAction} onPress={() => void daziClient.refresh()} />
@@ -369,7 +374,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                     {daziCopy.pendingRevocationsWarning(state.pendingRevocations)}
                   </AppText>
                   <CandyButton
-                    label="立即重试撤回"
+                    label={t('v1.home.retryRevocations')}
                     variant="secondary"
                     size="sm"
                     loading={state.busy}
@@ -382,7 +387,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
             {local.pending ? (
               <StickerCard>
                 <AppText variant="caption" tone="warning">
-                  有本机新记录待同步，连网后自动更新小队进度与脚印。
+                  {t('v1.team.pendingLocalSync')}
                 </AppText>
               </StickerCard>
             ) : null}
@@ -400,8 +405,9 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                   </View>
                 </View>
                 <AppText variant="caption" tone="secondary">
-                  {previewEnd ? `约定日期：${previewStart} 至 ${previewEnd}` : `开始日期：${previewStart}`}
-                  {` · 名单版本 v${team.version}`}
+                  {previewEnd
+                    ? t('v1.team.dateRange', { start: previewStart, end: previewEnd, version: team.version })
+                    : t('v1.team.startDateOnly', { start: previewStart, version: team.version })}
                 </AppText>
                 <AppText variant="caption" tone="muted">
                   {daziCopy.beijingTimeNotice}
@@ -413,10 +419,10 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
               <StickerCard>
                 <View style={styles.section}>
                   <AppText variant="title3" tone="warning">
-                    当前少于 2 人，已停止计分
+                    {t('v1.team.soloStoppedTitle')}
                   </AppText>
                   <AppText variant="caption" tone="secondary">
-                    小队计分与提醒已暂停，宠物保留当前外观。你的个人打卡记录与已保存纪念不受影响。
+                    {t('v1.team.soloStoppedBody')}
                   </AppText>
                 </View>
               </StickerCard>
@@ -425,30 +431,35 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
             {hasSuccession && team.succession ? (
               <StickerCard>
                 <View style={styles.section}>
-                  <AppText variant="title3">原队主已离开，请选择接任队主</AppText>
+                  <AppText variant="title3">{t('v1.team.successionTitle')}</AppText>
                   <AppText variant="caption" tone="secondary">
-                    截止时间：{formatBeijingDateTime(team.succession.until)}
+                    {t('v1.team.successionDeadline', { time: formatBeijingDateTime(team.succession.until) })}
                   </AppText>
                   <AppText variant="caption" tone="muted">
-                    所有在队正式成员全票同意同一人（含本人）后生效。期间暂停发送邀请与开始约定，可随时退出；7
-                    天内未达成一致将自动归档。
+                    {t('v1.team.successionRule')}
                   </AppText>
                   <AppText variant="callout" tone="link">
-                    本人当前选择：
-                    {team.succession.myVote ? aliasOf(team, team.succession.myVote) : '尚未选择'}
+                    {t('v1.team.successionMyVote', {
+                      choice: team.succession.myVote
+                        ? aliasOf(team, team.succession.myVote)
+                        : t('v1.team.successionNotSelected'),
+                    })}
                   </AppText>
                   <View style={styles.chipWrap}>
-                    {activeRoster.map((member) => (
-                      <Chip
-                        key={`succ-${member.id}`}
-                        label={member.id === team.me ? `${member.alias}（我）` : member.alias}
-                        selected={currentSuccessorId === member.id}
-                        onPress={() => setSelectedSuccessorId(member.id)}
-                      />
-                    ))}
+                    {activeRoster.map((member) => {
+                      const shown = displayAlias(member.alias);
+                      return (
+                        <Chip
+                          key={`succ-${member.id}`}
+                          label={member.id === team.me ? t('v1.team.aliasSelfSuffix', { alias: shown }) : shown}
+                          selected={currentSuccessorId === member.id}
+                          onPress={() => setSelectedSuccessorId(member.id)}
+                        />
+                      );
+                    })}
                   </View>
                   <CandyButton
-                    label="确认选择接任人"
+                    label={t('v1.team.confirmSuccessor')}
                     disabled={!currentSuccessorId || actionBusy || state.offline}
                     loading={actionBusy}
                     onPress={() => void handleVoteOwner()}
@@ -462,19 +473,19 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                 {me?.status === 'applying' ? (
                   <StickerCard>
                     <View style={styles.section}>
-                      <AppText variant="title3">等待发起人核对熟人</AppText>
+                      <AppText variant="title3">{t('v1.team.waitingApprovalTitle')}</AppText>
                       <AppText variant="body" tone="secondary">
-                        你已用代称「{me.alias}」发出申请。发起人批准后，你需要在此查看最终名单并主动点「同意并加入」。
+                        {t('v1.team.waitingApprovalBody', { alias: displayAlias(me.alias) })}
                       </AppText>
                       <CandyButton
-                        label="刷新审核状态"
+                        label={t('v1.team.refreshApproval')}
                         variant="secondary"
                         size="sm"
                         loading={state.busy}
                         onPress={() => void daziClient.refresh()}
                       />
                       <CandyButton
-                        label="取消申请"
+                        label={t('v1.team.cancelApplication')}
                         variant="text"
                         disabled={actionBusy}
                         onPress={() => void handleLeaveTeam()}
@@ -486,9 +497,9 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                     {isOwner && !hasSuccession ? (
                       <StickerCard>
                         <View style={styles.section}>
-                          <AppText variant="title3">邀请熟人加入（仅用户主动分享）</AppText>
+                          <AppText variant="title3">{t('v1.team.inviteSectionTitle')}</AppText>
                           <AppText variant="caption" tone="secondary">
-                            内测免费最多 {team.capacity} 人，每次生成新邀请码都会使上一份失效，24 小时过期。
+                            {t('v1.team.inviteSectionHint', { capacity: team.capacity })}
                           </AppText>
                           {inviteToken ? (
                             <View
@@ -498,7 +509,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                               ]}
                             >
                               <AppText variant="caption" tone="muted">
-                                当前邀请码（发给朋友手动粘贴加入）：
+                                {t('v1.team.currentInviteLabel')}
                               </AppText>
                               <AppText variant="callout" selectable>
                                 {inviteToken}
@@ -507,7 +518,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                           ) : null}
                           <View style={styles.buttonRow}>
                             <CandyButton
-                              label={inviteToken ? '重发新码' : '生成邀请码'}
+                              label={inviteToken ? t('v1.team.regenerateInvite') : t('v1.team.generateInvite')}
                               size="sm"
                               disabled={actionBusy || state.offline || activeRoster.length >= team.capacity}
                               onPress={generateInvite}
@@ -515,7 +526,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                             />
                             {inviteToken ? (
                               <CandyButton
-                                label="系统分享"
+                                label={t('v1.team.systemShare')}
                                 variant="secondary"
                                 size="sm"
                                 onPress={() => void shareInviteCode()}
@@ -524,7 +535,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                             ) : null}
                           </View>
                           <CandyButton
-                            label="撤回已发邀请码"
+                            label={t('v1.team.revokeInvite')}
                             variant="text"
                             size="sm"
                             disabled={actionBusy || state.offline}
@@ -537,35 +548,40 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                     {isOwner && applyingMembers.length > 0 ? (
                       <StickerCard>
                         <View style={styles.section}>
-                          <AppText variant="title3">待核对的申请（{applyingMembers.length}）</AppText>
-                          <AppText variant="caption" tone="muted">
-                            请先在线下核对代称确认是认识的朋友。批准或移除会更新名单版本，已确认成员需重新确认。
+                          <AppText variant="title3">
+                            {t('v1.team.pendingApplicationsTitle', { count: applyingMembers.length })}
                           </AppText>
-                          {applyingMembers.map((member) => (
-                            <View key={member.id} style={[styles.memberRow, { borderTopColor: colors.hairline }]}>
-                              <AppText variant="body" style={styles.flexText}>
-                                {member.alias}
-                              </AppText>
-                              <CandyButton
-                                label="批准"
-                                size="sm"
-                                disabled={actionBusy || state.offline}
-                                onPress={() =>
-                                  void runCommand(
-                                    () => daziClient.send({ type: 'approve', teamId: team.id, memberId: member.id }),
-                                    `已批准「${member.alias}」`,
-                                  )
-                                }
-                              />
-                              <CandyButton
-                                label="拒绝"
-                                variant="secondary"
-                                size="sm"
-                                disabled={actionBusy || state.offline}
-                                onPress={() => void handleRemoveMember(member)}
-                              />
-                            </View>
-                          ))}
+                          <AppText variant="caption" tone="muted">
+                            {t('v1.team.pendingApplicationsHint')}
+                          </AppText>
+                          {applyingMembers.map((member) => {
+                            const shown = displayAlias(member.alias);
+                            return (
+                              <View key={member.id} style={[styles.memberRow, { borderTopColor: colors.hairline }]}>
+                                <AppText variant="body" style={styles.flexText}>
+                                  {shown}
+                                </AppText>
+                                <CandyButton
+                                  label={t('v1.team.approve')}
+                                  size="sm"
+                                  disabled={actionBusy || state.offline}
+                                  onPress={() =>
+                                    void runCommand(
+                                      () => daziClient.send({ type: 'approve', teamId: team.id, memberId: member.id }),
+                                      t('v1.team.approvedToast', { alias: shown }),
+                                    )
+                                  }
+                                />
+                                <CandyButton
+                                  label={t('v1.team.reject')}
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={actionBusy || state.offline}
+                                  onPress={() => void handleRemoveMember(member)}
+                                />
+                              </View>
+                            );
+                          })}
                         </View>
                       </StickerCard>
                     ) : null}
@@ -573,34 +589,38 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                     <StickerCard>
                       <View style={styles.section}>
                         <AppText variant="title3">
-                          当前名单（{activeRoster.length}/{team.capacity}）
+                          {t('v1.team.rosterTitle', { current: activeRoster.length, capacity: team.capacity })}
                         </AppText>
                         <AppText variant="caption" tone="muted">
-                          至少 2 名已批准成员全部确认后自动开始约定，可不足人数上限；开始后本轮不加人。
+                          {t('v1.team.rosterHint')}
                         </AppText>
-                        {activeRoster.map((member) => (
-                          <View key={member.id} style={[styles.memberRow, { borderTopColor: colors.hairline }]}>
-                            <View style={styles.flexText}>
-                              <AppText variant="body">
-                                {member.alias}
-                                {member.id === team.me ? '（我）' : ''}
-                                {member.owner ? ' · 队主' : ''}
-                              </AppText>
-                              <AppText variant="caption" tone={member.status === 'confirmed' ? 'success' : 'muted'}>
-                                {member.status === 'confirmed' ? '已确认' : '待确认'}
-                              </AppText>
+                        {activeRoster.map((member) => {
+                          const shown = displayAlias(member.alias);
+                          return (
+                            <View key={member.id} style={[styles.memberRow, { borderTopColor: colors.hairline }]}>
+                              <View style={styles.flexText}>
+                                <AppText variant="body">
+                                  {member.id === team.me ? t('v1.team.aliasSelfSuffix', { alias: shown }) : shown}
+                                  {member.owner ? t('v1.team.ownerSuffix') : ''}
+                                </AppText>
+                                <AppText variant="caption" tone={member.status === 'confirmed' ? 'success' : 'muted'}>
+                                  {member.status === 'confirmed'
+                                    ? t('v1.team.statusConfirmed')
+                                    : t('v1.team.statusPending')}
+                                </AppText>
+                              </View>
+                              {isOwner && !member.owner ? (
+                                <CandyButton
+                                  label={t('v1.team.remove')}
+                                  variant="text"
+                                  size="sm"
+                                  disabled={actionBusy || state.offline}
+                                  onPress={() => void handleRemoveMember(member)}
+                                />
+                              ) : null}
                             </View>
-                            {isOwner && !member.owner ? (
-                              <CandyButton
-                                label="移除"
-                                variant="text"
-                                size="sm"
-                                disabled={actionBusy || state.offline}
-                                onPress={() => void handleRemoveMember(member)}
-                              />
-                            ) : null}
-                          </View>
-                        ))}
+                          );
+                        })}
                       </View>
                     </StickerCard>
 
@@ -608,19 +628,19 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                       <>
                         <StickerCard>
                           <View style={styles.section}>
-                            <AppText variant="title3">绑定我的本机项目并确认加入</AppText>
+                            <AppText variant="title3">{t('v1.team.bindSectionTitle')}</AppText>
                             <AppText variant="caption" tone="secondary">
-                              只公开约定进度，不公开个人项目名与目标天数；历史记录不导入，开始前可随时重选本机项目。
+                              {t('v1.team.bindSectionHint')}
                             </AppText>
                             {choices.length === 0 ? (
                               <AppText variant="caption" tone="warning">
-                                暂无可用个人项目，请先去「项目」新建一个符合规则的项目。
+                                {t('v1.team.noLocalProjects')}
                               </AppText>
                             ) : (
                               <View style={styles.chipWrap}>
                                 {choices.map((item) => {
                                   const ok = !item.unavailable && compatible(team.rule, item.kind);
-                                  const reason = item.unavailable ?? '单位不匹配当前约定';
+                                  const reason = item.unavailable ?? t('v1.team.unitMismatch');
                                   return (
                                     <Chip
                                       key={item.id}
@@ -637,17 +657,17 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                             {team.rule.mode === 'private' ? (
                               <View style={styles.rowBetween}>
                                 <View style={styles.flexText}>
-                                  <AppText variant="body">我的每周目标天数（仅本机）</AppText>
+                                  <AppText variant="body">{t('v1.create.myWeeklyDays')}</AppText>
                                   <AppText variant="caption" tone="muted">
-                                    不发送给搭子，仅用于计算百分比
+                                    {t('v1.team.myWeeklyDaysHint')}
                                   </AppText>
                                 </View>
                                 <Stepper
                                   value={weeklyDays}
                                   min={1}
                                   max={7}
-                                  unit="天"
-                                  accessibilityLabel="我的每周目标天数"
+                                  unit={t('common.daysUnit')}
+                                  accessibilityLabel={t('v1.create.myWeeklyDaysA11y')}
                                   onChange={setWeeklyDays}
                                 />
                               </View>
@@ -666,12 +686,12 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                         <CandyButton
                           label={
                             hasSuccession
-                              ? '选定新队主前暂不可开始'
+                              ? t('v1.team.confirmDisabledSuccession')
                               : me.status === 'confirmed'
                                 ? bindingChanged
-                                  ? '更新绑定并重新确认'
-                                  : '已确认（等待其他成员）'
-                                : '同意并加入'
+                                  ? t('v1.team.confirmUpdateBinding')
+                                  : t('v1.team.confirmWaitingOthers')
+                                : t('v1.team.confirmAgreeJoin')
                           }
                           disabled={
                             hasSuccession ||
@@ -699,7 +719,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
 
                 <StickerCard>
                   <View style={styles.section}>
-                    <AppText variant="title3">本轮进度与击掌</AppText>
+                    <AppText variant="title3">{t('v1.team.progressSectionTitle')}</AppText>
                     <AppText variant="caption" tone="muted">
                       {daziCopy.noManualCheckinNotice}
                     </AppText>
@@ -712,14 +732,19 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                         ]}
                       >
                         <AppText variant="callout" tone="link">
-                          团队累计：
                           {team.rule.unit === 'seconds'
-                            ? `${formatDurationSeconds(challengeTeamTotal)} / ${formatDurationSeconds(team.rule.target)}`
-                            : `${challengeTeamTotal} / ${team.rule.target} 次`}
+                            ? t('v1.team.teamTotalSeconds', {
+                                achieved: formatDurationSeconds(challengeTeamTotal),
+                                target: formatDurationSeconds(team.rule.target),
+                              })
+                            : t('v1.team.teamTotalCount', {
+                                achieved: challengeTeamTotal,
+                                target: team.rule.target,
+                              })}
                         </AppText>
                         {challengeTeamTotal >= team.rule.target ? (
                           <AppText variant="caption" tone="success">
-                            已达到目标，待结算窗口结束后封存
+                            {t('v1.team.goalReachedSettling')}
                           </AppText>
                         ) : null}
                       </View>
@@ -729,7 +754,9 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                       <View style={[styles.receivedBar, { backgroundColor: colors.sunken }]}>
                         <Icon name="star" size={16} color={colors.link} />
                         <AppText variant="caption" tone="secondary" style={styles.flexText}>
-                          今天收到击掌：{team.received.map((id) => aliasOf(team, id)).join('、')}
+                          {t('v1.team.receivedHighFive', {
+                            names: team.received.map((id) => aliasOf(team, id)).join(t('common.listSeparator')),
+                          })}
                         </AppText>
                       </View>
                     ) : null}
@@ -739,24 +766,27 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                       .map((member) => {
                         const isSelf = member.id === team.me;
                         const sentToday = team.sent.includes(member.id);
+                        const shown = displayAlias(member.alias);
                         return (
                           <View key={member.id} style={[styles.memberRow, { borderTopColor: colors.hairline }]}>
                             <View style={styles.flexText}>
                               <AppText variant="body">
-                                {member.alias}
-                                {isSelf ? '（我）' : ''}
+                                {isSelf ? t('v1.team.aliasSelfSuffix', { alias: shown }) : shown}
                               </AppText>
                               <AppText variant="callout" tone="link">
                                 {local.stopped && isSelf
-                                  ? '已停止新贡献分享'
+                                  ? t('v1.team.stoppedNewContribution')
                                   : formatMemberValue(team.rule, member.value)}
                               </AppText>
                               {isSelf && boundProject ? (
                                 <AppText variant="caption" tone="muted">
-                                  本机绑定：{boundProject.name}
-                                  {team.rule.mode === 'private' && local.binding?.weeklyDays
-                                    ? ` · 每周 ${local.binding.weeklyDays} 天`
-                                    : ''}
+                                  {t('v1.team.localBoundProject', {
+                                    name: boundProject.name,
+                                    weekly:
+                                      team.rule.mode === 'private' && local.binding?.weeklyDays
+                                        ? t('v1.team.localBoundWeekly', { days: local.binding.weeklyDays })
+                                        : '',
+                                  })}
                                 </AppText>
                               ) : null}
                             </View>
@@ -766,7 +796,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                             !state.offline &&
                             member.value !== undefined ? (
                               <CandyButton
-                                label={sentToday ? '已击掌' : '击掌'}
+                                label={sentToday ? t('v1.team.highFiveSent') : t('v1.team.highFive')}
                                 variant="secondary"
                                 size="sm"
                                 disabled={sentToday || actionBusy}
@@ -778,7 +808,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                                         teamId: team.id,
                                         memberId: member.id,
                                       }),
-                                    `已给「${member.alias}」送出击掌`,
+                                    t('v1.team.highFiveSentToast', { alias: shown }),
                                   )
                                 }
                               />
@@ -789,13 +819,17 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
 
                     {state.offline ? (
                       <AppText variant="caption" tone="muted">
-                        离线时已隐藏其他成员进度，重连后自动恢复展示。
+                        {t('v1.team.offlineHiddenOthers')}
                       </AppText>
                     ) : null}
 
                     {team.phase !== 'ended' ? (
                       <CandyButton
-                        label={boundProject ? `去打卡（${boundProject.name}）` : '去今日页打卡'}
+                        label={
+                          boundProject
+                            ? t('v1.team.goCheckInBound', { name: boundProject.name })
+                            : t('v1.team.goCheckInToday')
+                        }
                         onPress={goCheckIn}
                       />
                     ) : null}
@@ -806,22 +840,22 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
 
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">隐私与小队管理</AppText>
+                <AppText variant="title3">{t('v1.team.privacySectionTitle')}</AppText>
                 <AppText variant="caption" tone="muted">
-                  任何停止、清除、退出或解散操作都不会删除你的个人项目或打卡历史。
+                  {t('v1.team.privacySectionHint')}
                 </AppText>
 
                 {canClearProgress ? (
                   <>
                     <CandyButton
-                      label={local.stopped ? '已停止新贡献分享' : '停止新贡献分享'}
+                      label={local.stopped ? t('v1.team.stoppedNewContribution') : t('v1.team.stopNewContribution')}
                       variant="secondary"
                       size="sm"
                       disabled={Boolean(local.stopped) || actionBusy}
                       onPress={() => void handleStopSharing()}
                     />
                     <CandyButton
-                      label="清除本轮已分享进度"
+                      label={t('v1.team.clearProgressButton')}
                       variant="danger"
                       size="sm"
                       disabled={actionBusy}
@@ -835,7 +869,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                   .map((member) => (
                     <CandyButton
                       key={`block-${member.id}`}
-                      label={`拉黑「${member.alias}」`}
+                      label={t('v1.team.blockMember', { alias: displayAlias(member.alias) })}
                       variant="text"
                       size="sm"
                       disabled={actionBusy || state.offline}
@@ -844,7 +878,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
                   ))}
 
                 <CandyButton
-                  label="退出小队"
+                  label={t('v1.team.leaveTeam')}
                   variant="danger"
                   size="sm"
                   disabled={actionBusy}
@@ -853,7 +887,7 @@ export function DaziTeamScreen({ teamId, initialProjectId, initialWeeklyDays }: 
 
                 {isOwner ? (
                   <CandyButton
-                    label="解散小队"
+                    label={t('v1.team.disbandTeam')}
                     variant="danger"
                     size="sm"
                     disabled={actionBusy}

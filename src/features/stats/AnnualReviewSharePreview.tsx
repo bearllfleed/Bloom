@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, PixelRatio, Platform, StyleSheet, View, type HostInstance } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
+import { useT } from '@/i18n';
 import { annualReviewImages } from '@/platform/annualReviewImages';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
+import { useFormFontStyle } from '@/ui/components/formFont';
 import { CandyButton } from '@/ui/components/CandyButton';
 import { RoundIconButton } from '@/ui/components/TopBar';
 import { fontFamily, space } from '@/ui/tokens';
@@ -29,6 +31,8 @@ export function AnnualReviewSharePreview({
   excludesHealth,
   onClose,
 }: AnnualReviewSharePreviewProps) {
+  const { t } = useT('stats');
+  const formFont = useFormFontStyle();
   const cardRef = useRef<HostInstance>(null);
   const imageUriRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
@@ -67,9 +71,9 @@ export function AnnualReviewSharePreview({
       imageUriRef.current = uri;
       setImageUri(uri);
     } catch {
-      if (mountedRef.current) setError('图片生成失败，请重试');
+      if (mountedRef.current) setError(t('annualShare.generateError'));
     }
-  }, []);
+  }, [t]);
 
   const save = async () => {
     if (!imageUri || saving) return;
@@ -77,16 +81,16 @@ export function AnnualReviewSharePreview({
     try {
       const result = await annualReviewImages.save(imageUri);
       if (result === 'saved') {
-        overlay.toast('年度回顾已保存到相册');
+        overlay.toast(t('annualShare.savedToast'));
       } else {
-        overlay.toast('需要照片权限才能保存', {
-          actionLabel: '打开设置',
+        overlay.toast(t('annualShare.photoPermissionToast'), {
+          actionLabel: t('annualShare.openSettings'),
           onAction: () => void annualReviewImages.openSettings(),
           durationMs: 6000,
         });
       }
     } catch (saveError) {
-      overlay.toast(saveError instanceof Error ? saveError.message : '保存失败，请稍后重试');
+      overlay.toast(saveError instanceof Error ? saveError.message : t('annualShare.saveError'));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -98,7 +102,7 @@ export function AnnualReviewSharePreview({
     try {
       await annualReviewImages.share(imageUri);
     } catch (shareError) {
-      overlay.toast(shareError instanceof Error ? shareError.message : '未能打开分享，请重试');
+      overlay.toast(shareError instanceof Error ? shareError.message : t('annualShare.shareError'));
     } finally {
       if (mountedRef.current) setSharing(false);
     }
@@ -107,11 +111,11 @@ export function AnnualReviewSharePreview({
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <AppText variant="title2" accessibilityRole="header" style={styles.title}>
-          分享预览
+        <AppText variant="title2" accessibilityRole="header" style={[styles.title, formFont]}>
+          {t('annualShare.previewTitle')}
         </AppText>
         <View style={styles.close}>
-          <RoundIconButton icon="close" label="关闭" onPress={onClose} />
+          <RoundIconButton icon="close" label={t('actions.close', { ns: 'common' })} onPress={onClose} />
         </View>
       </View>
       <View
@@ -125,14 +129,23 @@ export function AnnualReviewSharePreview({
             <AppText variant="caption" tone="danger">
               {error}
             </AppText>
-            <CandyButton label="重新生成" variant="secondary" size="sm" onPress={() => setError(null)} />
+            <CandyButton
+              label={t('annualShare.regenerate')}
+              variant="secondary"
+              size="sm"
+              onPress={() => setError(null)}
+            />
           </View>
         ) : scale > 0 ? (
           <View
             style={[styles.previewFrame, { transform: [{ scale }] }]}
             accessible
             accessibilityRole="image"
-            accessibilityLabel={`${year} 年年度回顾，有记录 ${days} 天，完美日 ${perfectDays} 天`}
+            accessibilityLabel={t('annualShare.previewA11y', {
+              year,
+              active: t('annualShare.activeDays', { count: days }),
+              perfect: t('annualShare.perfectDays', { count: perfectDays }),
+            })}
           >
             {imageUri ? (
               <Image source={{ uri: imageUri }} fadeDuration={0} style={POSTER_SIZE} />
@@ -143,7 +156,7 @@ export function AnnualReviewSharePreview({
                   days={days}
                   perfectDays={perfectDays}
                   onLoad={() => requestAnimationFrame(() => void generate())}
-                  onError={() => setError('插画加载失败，请重试')}
+                  onError={() => setError(t('annualShare.artError'))}
                 />
               </View>
             )}
@@ -152,13 +165,13 @@ export function AnnualReviewSharePreview({
       </View>
       {excludesHealth ? (
         <AppText variant="caption" tone="secondary" align="center">
-          已排除健康关联项目并重新统计，图片数字可能与年报不同。
+          {t('annualShare.healthExcludedNote')}
         </AppText>
       ) : null}
       <View style={styles.footer}>
         <View style={styles.actionButton}>
           <CandyButton
-            label={saving ? '保存中…' : '保存图片'}
+            label={saving ? t('annualShare.saving') : t('annualShare.saveImage')}
             serif
             variant="secondary"
             disabled={!imageUri || saving || sharing}
@@ -167,7 +180,7 @@ export function AnnualReviewSharePreview({
         </View>
         <View style={styles.actionButton}>
           <CandyButton
-            label={sharing ? '打开中…' : '分享图片'}
+            label={sharing ? t('annualShare.openingShare') : t('annualShare.shareImage')}
             serif
             disabled={!imageUri || saving || sharing}
             onPress={() => void share()}

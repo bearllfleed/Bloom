@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { daziClient } from '@/services/dazi';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -22,6 +23,7 @@ export interface IdentityConnectCardProps {
 
 export function IdentityConnectCard({ busy, error }: IdentityConnectCardProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const [code, setCode] = useState('');
   const [hidden, setHidden] = useState(true);
 
@@ -49,12 +51,12 @@ export function IdentityConnectCard({ busy, error }: IdentityConnectCardProps) {
           <AppText variant="callout">{daziCopy.connectCodeLabel}</AppText>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hidden ? '显示测试身份码' : '隐藏测试身份码'}
+            accessibilityLabel={hidden ? t('nest.identity.showCodeA11y') : t('nest.identity.hideCodeA11y')}
             hitSlop={8}
             onPress={() => setHidden((prev) => !prev)}
           >
             <AppText variant="caption" tone="link">
-              {hidden ? '显示' : '隐藏'}
+              {hidden ? t('common.show') : t('common.hide')}
             </AppText>
           </Pressable>
         </View>

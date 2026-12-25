@@ -20,6 +20,7 @@ import {
   type Theme,
 } from '@/domain/dazi/contract';
 import { compatible, validatePlan } from '@/domain/dazi/rules';
+import { useT } from '@/i18n';
 import { daziClient } from '@/services/dazi';
 import { overlay } from '@/stores/overlayQueue';
 import { AppText } from '@/ui/components/AppText';
@@ -40,6 +41,8 @@ import {
   CHALLENGE_LENGTHS,
   challengeUnitLabels,
   daziCopy,
+  displayAlias,
+  displayTheme,
   modeLabels,
   modeSummaries,
   petInfo,
@@ -99,11 +102,12 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useDaziState();
   const choices = useMemo<Choice[]>(() => daziClient.projects(), []);
 
   const [mode, setMode] = useState<Rule['mode']>(initialMode ?? 'private');
-  const [theme, setTheme] = useState<Theme>('运动');
+  const [theme, setTheme] = useState<Theme>(themes[0]);
   const [commonTarget, setCommonTarget] = useState(3);
   const [challengeLength, setChallengeLength] = useState<7 | 14 | 21 | 30>(14);
   const [challengeUnit, setChallengeUnit] = useState<'days' | 'seconds' | 'count'>('days');
@@ -112,7 +116,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
   const [challengeCountText, setChallengeCountText] = useState('20');
   const [capacity, setCapacity] = useState(2);
   const [pet, setPet] = useState<Pet>('cat');
-  const [alias, setAlias] = useState<Alias>('小满');
+  const [alias, setAlias] = useState<Alias>(aliases[0]);
   const [weeklyDays, setWeeklyDays] = useState(3);
   const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(initialProjectId);
   const [submitting, setSubmitting] = useState(false);
@@ -154,11 +158,11 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
     if (planError || submitting) return;
     Keyboard.dismiss();
     if (!state.configured) {
-      overlay.toast('未配置服务，当前仅限本机试选预览，未上传任何内容');
+      overlay.toast(t('v1.create.unconfiguredToast'));
       return;
     }
     if (!state.connected) {
-      overlay.toast('请先在搭子首页输入测试身份码连接后再发起');
+      overlay.toast(t('v1.create.connectFirstToast'));
       router.back();
       return;
     }
@@ -178,7 +182,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
         router.back();
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : '发起失败，请稍后重试';
+      const message = error instanceof Error ? error.message : t('v1.create.createFailed');
       overlay.toast(message);
     } finally {
       setSubmitting(false);
@@ -187,7 +191,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="发起新约定" onBack={() => router.back()} />
+      <TopBar title={t('v1.create.title')} onBack={() => router.back()} />
       <DotPaper>
         <KeyboardForm>
           <KeyboardScrollView contentContainerStyle={styles.content}>
@@ -196,13 +200,13 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
                 <View style={styles.section}>
                   <AppText variant="callout" tone="warning">
                     {!state.configured
-                      ? '本机试选模式（未配置服务 · 无上传）'
+                      ? t('v1.create.bannerUnconfigured')
                       : !state.connected
-                        ? '未连接测试身份码（当前仅本机预览 · 无上传）'
-                        : '当前离线，联网后可发起小队'}
+                        ? t('v1.create.bannerDisconnected')
+                        : t('v1.create.bannerOffline')}
                   </AppText>
                   <AppText variant="caption" tone="secondary">
-                    你可以自由切换三种模式、选择宠物并查看「别人眼中的我」分享预览。
+                    {t('v1.create.bannerSub')}
                   </AppText>
                 </View>
               </StickerCard>
@@ -210,7 +214,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">1. 选择约定模式</AppText>
+                <AppText variant="title3">{t('v1.create.step1Title')}</AppText>
                 <SegmentedControl
                   underline
                   options={[
@@ -227,10 +231,15 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
                 {mode !== 'private' ? (
                   <View style={styles.subSection}>
-                    <AppText variant="callout">预设主题</AppText>
+                    <AppText variant="callout">{t('v1.create.presetTheme')}</AppText>
                     <View style={styles.chipWrap}>
                       {themes.map((item) => (
-                        <Chip key={item} label={item} selected={theme === item} onPress={() => setTheme(item)} />
+                        <Chip
+                          key={item}
+                          label={displayTheme(item)}
+                          selected={theme === item}
+                          onPress={() => setTheme(item)}
+                        />
                       ))}
                     </View>
                   </View>
@@ -239,17 +248,17 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
                 {mode === 'common' ? (
                   <View style={styles.rowBetween}>
                     <View style={styles.flexText}>
-                      <AppText variant="body">每人每周出发天数</AppText>
+                      <AppText variant="body">{t('v1.create.weeklyDaysLabel')}</AppText>
                       <AppText variant="caption" tone="muted">
-                        1–7 天，同一天多次记录只算 1 天
+                        {t('v1.create.weeklyDaysHint')}
                       </AppText>
                     </View>
                     <Stepper
                       value={commonTarget}
                       min={1}
                       max={7}
-                      unit="天"
-                      accessibilityLabel="每人每周出发天数"
+                      unit={t('common.daysUnit')}
+                      accessibilityLabel={t('v1.create.weeklyDaysLabel')}
                       onChange={setCommonTarget}
                     />
                   </View>
@@ -257,12 +266,12 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
                 {mode === 'challenge' ? (
                   <View style={styles.subSection}>
-                    <AppText variant="callout">挑战天数</AppText>
+                    <AppText variant="callout">{t('v1.create.challengeLength')}</AppText>
                     <View style={styles.chipWrap}>
                       {CHALLENGE_LENGTHS.map((len) => (
                         <Chip
                           key={len}
-                          label={`${len} 天`}
+                          label={t('v1.create.daysOption', { len })}
                           selected={challengeLength === len}
                           onPress={() => {
                             setChallengeLength(len);
@@ -272,7 +281,7 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
                       ))}
                     </View>
 
-                    <AppText variant="callout">结算方式</AppText>
+                    <AppText variant="callout">{t('v1.create.settlementMethod')}</AppText>
                     <View style={styles.chipWrap}>
                       {(['days', 'seconds', 'count'] as const).map((unit) => (
                         <Chip
@@ -287,17 +296,17 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
                     {challengeUnit === 'days' ? (
                       <View style={styles.rowBetween}>
                         <View style={styles.flexText}>
-                          <AppText variant="body">每人需达标天数</AppText>
+                          <AppText variant="body">{t('v1.create.eachTargetDays')}</AppText>
                           <AppText variant="caption" tone="muted">
-                            1–{challengeLength} 天，不可互相代打
+                            {t('v1.create.eachTargetDaysHint', { length: challengeLength })}
                           </AppText>
                         </View>
                         <Stepper
                           value={challengeDaysTarget}
                           min={1}
                           max={challengeLength}
-                          unit="天"
-                          accessibilityLabel="每人需达标天数"
+                          unit={t('common.daysUnit')}
+                          accessibilityLabel={t('v1.create.eachTargetDays')}
                           onChange={setChallengeDaysTarget}
                         />
                       </View>
@@ -305,32 +314,32 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
                     {challengeUnit === 'seconds' ? (
                       <View style={styles.subSection}>
-                        <AppText variant="callout">团队目标时长（输入分钟，10–10,000）</AppText>
+                        <AppText variant="callout">{t('v1.create.teamTargetMinutes')}</AppText>
                         <TextField
                           value={challengeMinutesText}
                           onChangeText={(text) => setChallengeMinutesText(text.replace(/[^0-9]/g, ''))}
                           keyboardType="number-pad"
                           maxLength={5}
-                          placeholder="例如 600"
+                          placeholder={t('v1.create.minutesPlaceholder')}
                         />
                         <AppText variant="caption" tone="muted">
-                          提交时将自动按整秒传输（仅兼容计时类个人项目）
+                          {t('v1.create.minutesHint')}
                         </AppText>
                       </View>
                     ) : null}
 
                     {challengeUnit === 'count' ? (
                       <View style={styles.subSection}>
-                        <AppText variant="callout">团队目标次数（1–1,000）</AppText>
+                        <AppText variant="callout">{t('v1.create.teamTargetCount')}</AppText>
                         <TextField
                           value={challengeCountText}
                           onChangeText={(text) => setChallengeCountText(text.replace(/[^0-9]/g, ''))}
                           keyboardType="number-pad"
                           maxLength={4}
-                          placeholder="例如 20"
+                          placeholder={t('v1.create.countPlaceholder')}
                         />
                         <AppText variant="caption" tone="muted">
-                          仅兼容计次类个人项目
+                          {t('v1.create.countHint')}
                         </AppText>
                       </View>
                     ) : null}
@@ -341,43 +350,48 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">2. 宠物、人数与我的预设代称</AppText>
+                <AppText variant="title3">{t('v1.create.step2Title')}</AppText>
                 <View style={styles.chipWrap}>
                   {(['cat', 'dog'] as const).map((item) => (
                     <Chip
                       key={item}
-                      label={`${petInfo[item].species}「${petInfo[item].name}」`}
+                      label={t('v1.create.petOption', { species: petInfo[item].species, name: petInfo[item].name })}
                       selected={pet === item}
                       onPress={() => setPet(item)}
                     />
                   ))}
                 </View>
                 <AppText variant="caption" tone="secondary">
-                  {petInfo[pet].trait} · 猫狗同等免费，不会挨饿或退级。
+                  {t('v1.create.petTraitNote', { trait: petInfo[pet].trait })}
                 </AppText>
 
                 <View style={styles.rowBetween}>
                   <View style={styles.flexText}>
-                    <AppText variant="body">小队人数上限（含自己）</AppText>
+                    <AppText variant="body">{t('v1.create.capacityLabel')}</AppText>
                     <AppText variant="caption" tone="muted">
-                      内测免费 2–{BETA_MAX_CAPACITY} 人，至少 2 人确认即可开始约定
+                      {t('v1.create.capacityHint', { max: BETA_MAX_CAPACITY })}
                     </AppText>
                   </View>
                   <Stepper
                     value={capacity}
                     min={2}
                     max={BETA_MAX_CAPACITY}
-                    unit="人"
-                    accessibilityLabel="小队人数上限"
+                    unit={t('common.peopleUnit')}
+                    accessibilityLabel={t('v1.create.capacityA11y')}
                     onChange={setCapacity}
                   />
                 </View>
 
                 <View style={styles.subSection}>
-                  <AppText variant="callout">队内预设代称（不公开本机昵称）</AppText>
+                  <AppText variant="callout">{t('v1.create.presetAliasLabel')}</AppText>
                   <View style={styles.chipWrap}>
                     {aliases.map((item) => (
-                      <Chip key={item} label={item} selected={alias === item} onPress={() => setAlias(item)} />
+                      <Chip
+                        key={item}
+                        label={displayAlias(item)}
+                        selected={alias === item}
+                        onPress={() => setAlias(item)}
+                      />
                     ))}
                   </View>
                 </View>
@@ -386,19 +400,19 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
 
             <StickerCard>
               <View style={styles.section}>
-                <AppText variant="title3">3. 预选本机项目（确认后才生效，只公开进度）</AppText>
+                <AppText variant="title3">{t('v1.create.step3Title')}</AppText>
                 <AppText variant="caption" tone="secondary">
-                  个人项目名与记录仅保留在本机。健康关联项目或单位不匹配的项目不可绑定。
+                  {t('v1.create.step3Hint')}
                 </AppText>
                 {choices.length === 0 ? (
                   <AppText variant="caption" tone="muted">
-                    暂无可选个人项目。你也可以先发起小队，稍后在个人侧新建项目再绑定确认。
+                    {t('v1.create.noProjectsHint')}
                   </AppText>
                 ) : (
                   <View style={styles.chipWrap}>
                     {choices.map((item) => {
                       const isCompatible = !item.unavailable && compatible(rule, item.kind);
-                      const disabledReason = item.unavailable ?? '当前模式不支持此项目单位';
+                      const disabledReason = item.unavailable ?? t('v1.create.unitIncompatible');
                       return (
                         <Chip
                           key={item.id}
@@ -416,17 +430,17 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
                 {mode === 'private' ? (
                   <View style={styles.rowBetween}>
                     <View style={styles.flexText}>
-                      <AppText variant="body">我的每周目标天数（仅本机）</AppText>
+                      <AppText variant="body">{t('v1.create.myWeeklyDays')}</AppText>
                       <AppText variant="caption" tone="muted">
-                        用于计算百分比，不发送给搭子
+                        {t('v1.create.myWeeklyDaysHint')}
                       </AppText>
                     </View>
                     <Stepper
                       value={weeklyDays}
                       min={1}
                       max={7}
-                      unit="天"
-                      accessibilityLabel="我的每周目标天数"
+                      unit={t('common.daysUnit')}
+                      accessibilityLabel={t('v1.create.myWeeklyDaysA11y')}
                       onChange={setWeeklyDays}
                     />
                   </View>
@@ -455,10 +469,10 @@ export function DaziCreateScreen({ initialProjectId, initialMode }: DaziCreateSc
             <CandyButton
               label={
                 !state.configured
-                  ? '仅本机试选（未配置服务）'
+                  ? t('v1.create.submitUnconfigured')
                   : !state.connected
-                    ? '先连接内测身份后发起'
-                    : '创建小队并生成邀请'
+                    ? t('v1.create.submitDisconnected')
+                    : t('v1.create.submitCreate')
               }
               disabled={Boolean(planError) || submitting || (state.connected && state.offline)}
               loading={submitting}

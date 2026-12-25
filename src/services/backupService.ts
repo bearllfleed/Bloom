@@ -25,6 +25,8 @@ import { describeRule } from '@/domain/project';
 import { ruleOn } from '@/domain/rule';
 import { completionRateOf, totalCompletedOf } from '@/domain/stats';
 import type { FrequencyRule, ProjectStatus } from '@/domain/types';
+import { translate } from '@/i18n/core';
+import { isLanguagePreference } from '@/i18n/locale';
 import { appVersion } from '@/platform/appInfo';
 import { clock } from '@/platform/clock';
 import { files, type DirectoryEntries, type StoredFile } from '@/platform/files';
@@ -106,6 +108,7 @@ const PREFS_DEFAULTS: Prefs = {
   onboarded: false,
   calendarMode: 'week',
   appearance: 'system',
+  language: 'system',
   themeColor: 'sage',
   customTheme: null,
   weekStart: 1,
@@ -163,6 +166,7 @@ function normalizePrefs(raw: Partial<Prefs> | undefined): Prefs {
       source.appearance === 'system' || source.appearance === 'light' || source.appearance === 'dark'
         ? source.appearance
         : PREFS_DEFAULTS.appearance,
+    language: isLanguagePreference(source.language) ? source.language : PREFS_DEFAULTS.language,
     themeColor: typeof source.themeColor === 'string' ? source.themeColor : PREFS_DEFAULTS.themeColor,
     customTheme: source.customTheme ?? null,
     weekStart: typeof source.weekStart === 'number' ? source.weekStart : PREFS_DEFAULTS.weekStart,
@@ -218,7 +222,9 @@ function isInternalMetaKey(key: unknown): boolean {
 }
 
 function buildPayload(): Payload {
-  if (getDatabase().getFirstSync('SELECT id FROM focus_sessions WHERE active=1')) throw Error('请先结束专注再备份');
+  if (getDatabase().getFirstSync('SELECT id FROM focus_sessions WHERE active=1')) {
+    throw Error(translate('backup.focusActiveExportError', { ns: 'settings' }));
+  }
   achievementService.flushPending();
   const prefs = snapshotCurrentPrefs();
   return {
@@ -876,10 +882,13 @@ export const backupService = {
   status(): { daysAgo: number | null; due: boolean; label: string } {
     const raw = metaRepo.get(LAST_BACKUP);
     const every = usePrefs.getState().backupEveryDays;
-    if (!raw) return { daysAgo: null, due: every > 0, label: '还没有备份' };
+    if (!raw) return { daysAgo: null, due: every > 0, label: translate('backup.never', { ns: 'settings' }) };
     const daysAgo = diffDays(localDateFromTimestamp(Number(raw)), clock.today());
     const due = every > 0 && daysAgo >= every;
-    const label = daysAgo <= 0 ? '今天' : `${daysAgo} 天前`;
+    const label =
+      daysAgo <= 0
+        ? translate('backup.today', { ns: 'settings' })
+        : translate('backup.daysAgo', { ns: 'settings', count: daysAgo });
     return { daysAgo, due, label };
   },
 
@@ -1270,7 +1279,7 @@ export const backupService = {
     const settings = { weekStart: usePrefs.getState().weekStart };
     const today = clock.today();
     const names = new Map(entities.map((project) => [project.id, project.name]));
-    const checkinLines = ['日期,星期,项目,打卡时间,成绩'];
+    const checkinLines = [translate('backup.csvCheckinHeader', { ns: 'settings' })];
     for (const record of checkinRepo.listAll()) {
       const time = new Date(record.checkedAt);
       const clockText = `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
@@ -1280,8 +1289,13 @@ export const backupService = {
           .join(','),
       );
     }
-    const projectLines = ['名称,频率,开始,截止,状态,累计,完成率'];
-    const statusText: Record<ProjectStatus, string> = { active: '进行中', paused: '已暂停', graduated: '已毕业' };
+    const projectLines = [translate('backup.csvProjectHeader', { ns: 'settings' })];
+    const statusText: Record<ProjectStatus, string> = {
+      active: translate('backup.csvStatusActive', { ns: 'settings' }),
+      paused: translate('backup.csvStatusPaused', { ns: 'settings' }),
+      graduated: translate('backup.csvStatusGraduated', { ns: 'settings' }),
+    };
+    const dayUnit = translate('backup.csvDayUnit', { ns: 'settings' });
     for (const project of entities) {
       const daily = counts.get(project.id) ?? new Map();
       const total = totalCompletedOf(project, daily, today);
@@ -1294,7 +1308,7 @@ export const backupService = {
           project.startDate,
           project.endDate ?? '',
           statusText[project.status],
-          `${total.value}${total.unit === 'times' ? project.unit : '天'}`,
+          `${total.value}${total.unit === 'times' ? project.unit : dayUnit}`,
           rate.rate === null ? '' : `${Math.round(rate.rate * 100)}%`,
         ]
           .map(csvCell)
@@ -1310,31 +1324,17 @@ export const backupService = {
       return out;
     };
     const zip = zipStore([
-      { name: '打卡记录.csv', data: encode(checkinLines) },
-      { name: '项目.csv', data: encode(projectLines) },
+      { name: translate('backup.csvCheckinsFile', { ns: 'settings' }), data: encode(checkinLines) },
+      { name: translate('backup.csvProjectsFile', { ns: 'settings' }), data: encode(projectLines) },
     ]);
-    const file = files.writeCache(`日芽表格_${stamp(clock.now())}.zip`, zip);
-    await files.share(file.uri, 'application/zip', '导出表格');
+    const file = files.writeCache(
+      `${translate('backup.csvZipPrefix', { ns: 'settings' })}${stamp(clock.now())}.zip`,
+      zip,
+    );
+    await files.share(file.uri, 'application/zip', translate('backup.csv', { ns: 'settings' }));
   },
 };
 
 export function backupErrorText(error: BackupError): string {
-  switch (error) {
-    case 'notBackup':
-      return '这个文件不是日芽的备份';
-    case 'corrupt':
-      return '备份文件好像坏了，换一个试试';
-    case 'tooNew':
-      return '这个备份来自更新的版本，请先升级日芽';
-    case 'space':
-      return '手机空间不够了，清理一下再试';
-    case 'io':
-      return '读写数据失败，已恢复到操作前的数据';
-    case 'cleanup':
-      return '新数据已恢复并生效，但旧临时文件清理未完成，已暂停搭子同步与后续覆盖';
-    case 'uncertain':
-      return '恢复在中断后未能自动确认一致性，已暂停搭子同步与后续覆盖，请重试修复或导出日志';
-    case 'recoveryPending':
-      return '存在未完成的恢复状态，已阻止新的覆盖操作，请先完成修复';
-  }
+  return translate(`backup.${error}`, { ns: 'errors' });
 }

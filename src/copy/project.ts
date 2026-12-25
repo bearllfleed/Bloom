@@ -1,172 +1,420 @@
 /**
- * 创建/编辑项目、频率与时长面板、图标选择、我的项目、项目详情、确认框。
+ * 创建/编辑项目、频率与时长面板、图标选择、我的项目、项目详情、确认框（由 i18n 动态驱动）。
  */
+import { formatUnit } from '@/domain/project';
+import { translate, translateArray } from '@/i18n/core';
+
+const tp = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'project', ...opts });
+const ts = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'settings', ...opts });
+const tt = (key: string, opts?: Record<string, unknown>) => translate(key, { ns: 'today', ...opts });
 
 export const formCopy = {
-  newTitle: '新建项目',
-  editTitle: (name: string) => `编辑「${name}」`,
-  namePlaceholder: '想坚持做点什么',
-  nameEmpty: '请先输入项目名称',
+  get newTitle() {
+    return tp('form.newTitle');
+  },
+  editTitle: (name: string) => tp('form.editTitle', { name }),
+  get namePlaceholder() {
+    return tp('form.namePlaceholder');
+  },
+  get nameEmpty() {
+    return tp('form.nameEmpty');
+  },
   nameMax: 20,
-  changeIcon: '更换图标',
-  frequency: '打卡频率',
-  startDate: '开始日期',
-  duration: '坚持周期',
-  motto: '给自己的一句话',
+  get changeIcon() {
+    return tp('form.changeIcon');
+  },
+  get frequency() {
+    return tp('form.frequency');
+  },
+  get startDate() {
+    return tp('form.startDate');
+  },
+  get duration() {
+    return tp('form.duration');
+  },
+  get motto() {
+    return tp('form.motto');
+  },
   mottoMax: 40,
-  shuffle: '换一句',
-  note: '打卡时记录成绩',
-  create: '创建项目',
-  save: '保存',
-  ruleChangeHint: '从今天起按新频率计算',
-  earliestRecord: (dateLabel: string) => `最早的记录在 ${dateLabel}`,
-  graduatedLocked: '已毕业的项目不支持修改',
-  close: '关闭',
-} as const;
+  get shuffle() {
+    return tp('form.shuffle');
+  },
+  get note() {
+    return tp('form.note');
+  },
+  get create() {
+    return tp('form.create');
+  },
+  get save() {
+    return tp('form.save');
+  },
+  get ruleChangeHint() {
+    return tp('form.ruleChangeHint');
+  },
+  earliestRecord: (dateLabel: string) => tp('form.earliestRecord', { date: dateLabel }),
+  get graduatedLocked() {
+    return tp('form.graduatedLocked');
+  },
+  get close() {
+    return tp('form.close');
+  },
+};
 
 export const frequencyCopy = {
-  title: '打卡频率',
-  daily: '每天',
-  weekly: '每周',
-  monthly: '每月',
-  fixedWeekdays: '固定几天',
-  fixedDates: '固定几号',
-  anyDays: '任选几天',
-  totalTimes: '累计次数',
-  perWeek: '每周',
-  perMonth: '每月',
-  days: '天',
-  timesPerDay: '每天打卡',
-  unit: '单位',
-  customUnit: '自定义',
-  customUnitTitle: '自定义单位',
-  customUnitMax: 2,
-  needOneDay: '至少选一天',
-  monthEnd: '没有这一天的月份，会在当月最后一天顺延',
-  done: '确定',
-} as const;
+  get title() {
+    return tp('frequency.title');
+  },
+  get daily() {
+    return tp('frequency.daily');
+  },
+  get weekly() {
+    return tp('frequency.weekly');
+  },
+  get monthly() {
+    return tp('frequency.monthly');
+  },
+  get fixedWeekdays() {
+    return tp('frequency.fixedWeekdays');
+  },
+  get fixedDates() {
+    return tp('frequency.fixedDates');
+  },
+  get anyDays() {
+    return tp('frequency.anyDays');
+  },
+  get totalTimes() {
+    return tp('frequency.totalTimes');
+  },
+  get perWeek() {
+    return tp('frequency.perWeek');
+  },
+  get perMonth() {
+    return tp('frequency.perMonth');
+  },
+  get days() {
+    return tp('frequency.days');
+  },
+  get timesPerDay() {
+    return tp('frequency.timesPerDay');
+  },
+  get unit() {
+    return tp('frequency.unit');
+  },
+  get customUnit() {
+    return tp('frequency.customUnit');
+  },
+  get customUnitTitle() {
+    return tp('frequency.customUnitTitle');
+  },
+  customUnitMax: 10,
+  get needOneDay() {
+    return tp('frequency.needOneDay');
+  },
+  get monthEnd() {
+    return tp('frequency.monthEnd');
+  },
+  get done() {
+    return tp('frequency.done');
+  },
+};
 
-export const UNIT_OPTIONS = ['次', '杯', '页', '组', '个', '遍'] as const;
+export function getUnitOptions(): readonly string[] {
+  return translateArray('units.options', { ns: 'project' });
+}
+
+export const UNIT_OPTIONS: readonly string[] = new Proxy([] as string[], {
+  get(_target, prop, receiver) {
+    const list = translateArray('units.options', { ns: 'project' });
+    const value = Reflect.get(list, prop, receiver);
+    return typeof value === 'function' ? value.bind(list) : value;
+  },
+});
 
 export const scheduleCopy = {
-  startTitle: '从哪天开始',
-  durationTitle: '坚持周期',
-  today: '今天',
-  tomorrow: '明天',
-  nextMonday: '下周一',
-  pickDate: '选日期',
-  pickEnd: '选截止日期',
-  passed: '这个日期已经过去了',
-  tooFar: '最多提前 1 年',
-  done: '确定',
-} as const;
+  get startTitle() {
+    return tp('schedule.startTitle');
+  },
+  get durationTitle() {
+    return tp('schedule.durationTitle');
+  },
+  get today() {
+    return tp('schedule.today');
+  },
+  get tomorrow() {
+    return tp('schedule.tomorrow');
+  },
+  get nextMonday() {
+    return tp('schedule.nextMonday');
+  },
+  get pickDate() {
+    return tp('schedule.pickDate');
+  },
+  get pickEnd() {
+    return tp('schedule.pickEnd');
+  },
+  get passed() {
+    return tp('schedule.passed');
+  },
+  get tooFar() {
+    return tp('schedule.tooFar');
+  },
+  get done() {
+    return tp('schedule.done');
+  },
+};
 
 export const iconPickerCopy = {
-  search: '搜索，如 跑步',
-  recent: '最近',
-  recentTitle: '最近使用',
-  empty: '没有找到相关图标',
-} as const;
+  get search() {
+    return tp('iconPicker.search');
+  },
+  get recent() {
+    return tp('iconPicker.recent');
+  },
+  get recentTitle() {
+    return tp('iconPicker.recentTitle');
+  },
+  get empty() {
+    return tp('iconPicker.empty');
+  },
+};
 
 export const confirmCopy = {
-  discardTitle: '放弃本次编辑？',
-  discardConfirm: '放弃',
-  discardCancel: '继续编辑',
-  deleteTitle: (name: string) => `删除「${name}」？`,
-  deleteMessage: (n: number) => `会同时删除 ${n} 条打卡记录`,
-  deleteConfirm: '删除',
-  deleteCancel: '取消',
-} as const;
+  get discardTitle() {
+    return tp('confirm.discardTitle');
+  },
+  get discardConfirm() {
+    return tp('confirm.discardConfirm');
+  },
+  get discardCancel() {
+    return tp('confirm.discardCancel');
+  },
+  deleteTitle: (name: string) => tp('confirm.deleteTitle', { name }),
+  deleteMessage: (n: number) => tp('confirm.deleteMessage', { count: n }),
+  get deleteConfirm() {
+    return tp('confirm.deleteConfirm');
+  },
+  get deleteCancel() {
+    return tp('confirm.deleteCancel');
+  },
+};
 
 export const projectsCopy = {
-  title: '我的项目',
-  sort: '排序',
-  sortDone: '完成',
-  groupActive: '进行中',
-  groupPaused: '已暂停',
-  groupGraduated: '已毕业',
-  emptyActive: '还没有进行中的项目',
-  emptyActiveAction: '新建项目',
-  emptyPaused: '没有暂停中的项目',
-  emptyGraduated: '完成有截止日期的项目后，会在这里留存结业记录',
-  monthDone: '本月完成',
-  streak: '当前连续',
-  bestStreak: '最长连续',
-  rate: '完成率',
-  total: '累计',
-  statusActive: '进行中',
-  startedOn: (date: string) => `始于 ${date}`,
-  startsIn: (n: number) => `${n} 天后`,
-  startsOn: (date: string) => `${date} 开始`,
-  pausedFor: (n: number) => `已暂停 ${n} 天`,
-  pausedTomorrow: '明天起暂停',
-  graduatedRibbon: '已毕业',
-  journey: (day: number, total: number) => `第 ${day}/${total} 天`,
-  edit: '编辑',
-  pause: '暂停',
-  resume: '继续',
-  delete: '删除',
-} as const;
+  get title() {
+    return tp('list.title');
+  },
+  get sort() {
+    return tp('list.sort');
+  },
+  get sortDone() {
+    return tp('list.sortDone');
+  },
+  get groupActive() {
+    return tp('list.groupActive');
+  },
+  get groupPaused() {
+    return tp('list.groupPaused');
+  },
+  get groupGraduated() {
+    return tp('list.groupGraduated');
+  },
+  get emptyActive() {
+    return tp('list.emptyActive');
+  },
+  get emptyActiveAction() {
+    return tp('list.emptyActiveAction');
+  },
+  get emptyPaused() {
+    return tp('list.emptyPaused');
+  },
+  get emptyGraduated() {
+    return tp('list.emptyGraduated');
+  },
+  get monthDone() {
+    return tp('list.monthDone');
+  },
+  get streak() {
+    return tp('list.streak');
+  },
+  get bestStreak() {
+    return tp('list.bestStreak');
+  },
+  get rate() {
+    return tp('list.rate');
+  },
+  get total() {
+    return tp('list.total');
+  },
+  get statusActive() {
+    return tp('list.statusActive');
+  },
+  startedOn: (date: string) => tp('list.startedOn', { date }),
+  startsIn: (n: number) => tp('list.startsIn', { count: n }),
+  startsOn: (date: string) => tp('list.startsOn', { date }),
+  pausedFor: (n: number) => tp('list.pausedFor', { count: n }),
+  get pausedTomorrow() {
+    return tp('list.pausedTomorrow');
+  },
+  get graduatedRibbon() {
+    return tp('list.graduatedRibbon');
+  },
+  journey: (day: number, total: number) => tp('list.journey', { day, total }),
+  get edit() {
+    return tp('list.edit');
+  },
+  get pause() {
+    return tp('list.pause');
+  },
+  get resume() {
+    return tp('list.resume');
+  },
+  get delete() {
+    return tp('list.delete');
+  },
+};
 
 export const detailCopy = {
-  title: '项目详情',
-  more: '更多',
-  recent: '最近打卡',
-  seeAll: '查看全部',
-  noRecent: '还没有打卡记录，今天就可以开始',
-  checkIn: '打卡',
-  checkAgain: '再打一次',
-  completed: (done: number, target: number) => `已完成 ${done}/${target}`,
-  timesOnDay: (n: number, unit: string) => `这天 ${n} ${unit}`,
-  notDone: '这天还没打卡',
-} as const;
+  get title() {
+    return tp('detail.title');
+  },
+  get more() {
+    return tp('detail.more');
+  },
+  get recent() {
+    return tp('detail.recent');
+  },
+  get seeAll() {
+    return tp('detail.seeAll');
+  },
+  get noRecent() {
+    return tp('detail.noRecent');
+  },
+  get checkIn() {
+    return tp('detail.checkIn');
+  },
+  get checkAgain() {
+    return tp('detail.checkAgain');
+  },
+  completed: (done: number, target: number) => tp('detail.completed', { done, target }),
+  timesOnDay: (n: number, unit: string) => tp('detail.timesOnDay', { count: n, unit: formatUnit(unit, n) }),
+  get notDone() {
+    return tp('detail.notDone');
+  },
+};
 
 export const historyCopy = {
-  title: '打卡记录',
-  all: '全部',
-  monthTitle: (label: string, n: number) => `${label} · 共 ${n} 次`,
-  empty: '还没有打卡记录，去今日页完成第一次打卡',
-  emptyAction: '去打卡',
-  emptyFiltered: '这个项目还没有记录',
-  delete: '删除',
-  detailTitle: '记录详情',
-  project: '项目',
-  belongsTo: '归属日期',
-  checkedAt: '打卡时间',
-  source: '来源',
-  sourceWidget: '桌面小组件',
-  sourceNotification: '提醒通知',
-  note: '备注',
-  notePlaceholder: '写点什么',
-  saveNote: '保存备注',
-  deleteRecord: '删除这条记录',
-  deleteRecordTitle: '删除这条打卡记录？',
-  deleteRecordMessage: (name: string, date: string) => `「${name}」 · ${date}`,
-} as const;
+  get title() {
+    return tp('history.title');
+  },
+  get all() {
+    return tp('history.all');
+  },
+  monthTitle: (label: string, n: number) => tp('history.monthTitle', { label, count: n }),
+  get empty() {
+    return tp('history.empty');
+  },
+  get emptyAction() {
+    return tp('history.emptyAction');
+  },
+  get emptyFiltered() {
+    return tp('history.emptyFiltered');
+  },
+  get delete() {
+    return tp('history.delete');
+  },
+  get detailTitle() {
+    return tp('history.detailTitle');
+  },
+  get project() {
+    return tp('history.project');
+  },
+  get belongsTo() {
+    return tp('history.belongsTo');
+  },
+  get checkedAt() {
+    return tp('history.checkedAt');
+  },
+  get source() {
+    return tp('history.source');
+  },
+  get sourceWidget() {
+    return tp('history.sourceWidget');
+  },
+  get sourceNotification() {
+    return tp('history.sourceNotification');
+  },
+  get note() {
+    return tp('history.note');
+  },
+  get notePlaceholder() {
+    return tp('history.notePlaceholder');
+  },
+  get saveNote() {
+    return tp('history.saveNote');
+  },
+  get deleteRecord() {
+    return tp('history.deleteRecord');
+  },
+  get deleteRecordTitle() {
+    return tp('history.deleteRecordTitle');
+  },
+  deleteRecordMessage: (name: string, date: string) => tp('history.deleteRecordMessage', { name, date }),
+};
 
 export const meCopy = {
-  companion: (n: number) => `已使用 ${n} 天`,
-  noNickname: '未设置昵称',
-  edit: '编辑',
-  editTitle: '个人资料',
-  nicknamePlaceholder: '请输入昵称（必填）',
+  companion: (n: number) => ts('me.companion', { count: n }),
+  get noNickname() {
+    return ts('me.noNickname');
+  },
+  get edit() {
+    return ts('me.edit');
+  },
+  get editTitle() {
+    return ts('me.editTitle');
+  },
+  get nicknamePlaceholder() {
+    return ts('me.nicknamePlaceholder');
+  },
   nicknameMax: 10,
-  avatar: '选择头像',
-  save: '保存',
-  history: '打卡记录',
-  about: '关于日芽',
-  devTools: '开发工具',
-} as const;
+  get avatar() {
+    return ts('me.avatar');
+  },
+  get save() {
+    return ts('me.save');
+  },
+  get history() {
+    return ts('me.history');
+  },
+  get about() {
+    return ts('me.about');
+  },
+  get devTools() {
+    return ts('me.devTools');
+  },
+};
 
 export const welcomeCopy = {
-  title: '欢迎使用日芽',
-  message: '加入或创建小窝时，搭子会看到这个昵称',
-  placeholder: '请输入昵称（必填）',
-  start: '开始使用',
-} as const;
+  get title() {
+    return tt('welcome.title');
+  },
+  get message() {
+    return tt('welcome.message');
+  },
+  get placeholder() {
+    return tt('welcome.placeholder');
+  },
+  get start() {
+    return tt('welcome.start');
+  },
+};
 
 export const changelogCopy = {
-  title: '更新说明',
-  ok: '知道了',
-  entry: '更新说明',
-} as const;
+  get title() {
+    return ts('changelog.title');
+  },
+  get ok() {
+    return ts('changelog.ok');
+  },
+  get entry() {
+    return ts('changelog.entry');
+  },
+};

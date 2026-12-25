@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
 import { AppText } from '@/ui/components/AppText';
 import { Icon } from '@/ui/icons/Icon';
@@ -60,6 +61,7 @@ function pageItemsOf(ordered: readonly ProjectOption[], page: number): { item: P
 }
 
 export function MoodProjectPicker({ options, selected, onToggle, onClose }: PickerProps) {
+  const { t } = useT('mood');
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -76,7 +78,11 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
   const single = ordered.length === 1;
   const diameter = Math.min(single ? 226 : ordered.length <= 3 ? 310 : 356, available);
   const ids = new Set(selected);
-  const status = selected.length ? '已选 ' + selected.length + ' 项' : single ? '未选择' : '可多选';
+  const status = selected.length
+    ? t('picker.selectedCount', { count: selected.length })
+    : single
+      ? t('picker.unselected')
+      : t('picker.multiSelect');
   const size = diameter < 310 ? 38 : diameter < 340 ? 42 : 48;
   const cellWidth = single ? 142 : diameter * 0.27;
   const cellHeight = diameter < 310 ? 74 : 84;
@@ -93,7 +99,7 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
       <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="关闭项目选择"
+          accessibilityLabel={t('picker.closeA11y')}
           onPress={onClose}
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
         />
@@ -117,7 +123,7 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
           >
             {entries.map(({ item, angle }) => {
               const checked = item !== null && ids.has(item.id);
-              const navLabel = `换一组，第 ${currentPage + 1} / ${pageCount} 页`;
+              const navLabel = t('picker.nextGroupA11y', { current: currentPage + 1, total: pageCount });
               return (
                 <Pressable
                   key={item ? 'project-' + item.id : 'next-page'}
@@ -172,7 +178,7 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
                     tone={checked || !item ? 'link' : 'primary'}
                     style={[styles.itemLabel, checked && styles.bold]}
                   >
-                    {item ? item.label : `换一组 ${currentPage + 1}/${pageCount}`}
+                    {item ? item.label : t('picker.nextGroup', { current: currentPage + 1, total: pageCount })}
                   </AppText>
                 </Pressable>
               );
@@ -180,7 +186,7 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
           </Animated.View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={'完成，' + status}
+            accessibilityLabel={t('picker.doneA11y', { status })}
             onPress={onClose}
             style={({ pressed }) => [
               styles.center,
@@ -195,7 +201,7 @@ export function MoodProjectPicker({ options, selected, onToggle, onClose }: Pick
             ]}
           >
             <AppText variant="title3" tone="link">
-              完成
+              {t('picker.done')}
             </AppText>
             <AppText variant="micro" tone="secondary">
               {status}

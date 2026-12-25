@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Rule, Team } from '@/domain/dazi/contract';
 import { stageOf } from '@/domain/dazi/rules';
+import { useT } from '@/i18n';
 import { daziClient } from '@/services/dazi';
 import { AppText } from '@/ui/components/AppText';
 import { CandyButton } from '@/ui/components/CandyButton';
@@ -36,18 +37,26 @@ const modeCards: readonly { mode: Rule['mode']; icon: UiIconName }[] = [
 
 function TeamSummaryCard({ team, resting, onPress }: { team: Team; resting: boolean; onPress: () => void }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const pet = petInfo[team.pet];
   const stage = stageOf(team.footprints);
   const confirmedCount = team.members.filter((m) => m.status === 'confirmed').length;
   const applyingCount = team.members.filter((m) => m.status === 'applying').length;
 
   return (
-    <StickerCard onPress={onPress} accessibilityLabel={`${pet.name}小队，${phaseLabels[team.phase]}`}>
+    <StickerCard
+      onPress={onPress}
+      accessibilityLabel={t('v1.home.teamCardA11y', { petName: pet.name, phase: phaseLabels[team.phase] })}
+    >
       <View style={styles.teamCard}>
         <View style={styles.teamTopRow}>
           <View style={styles.teamTitleWrap}>
             <AppText variant="title3" numberOfLines={1}>
-              {pet.species}「{pet.name}」 · {modeLabels[team.rule.mode]}
+              {t('v1.home.teamCardTitle', {
+                species: pet.species,
+                petName: pet.name,
+                mode: modeLabels[team.rule.mode],
+              })}
             </AppText>
             <AppText variant="caption" tone="secondary" numberOfLines={2}>
               {describeRule(team.rule)}
@@ -69,12 +78,12 @@ function TeamSummaryCard({ team, resting, onPress }: { team: Team; resting: bool
         </View>
         <View style={styles.teamMetaRow}>
           <AppText variant="caption" tone="muted">
-            阶段：{stage} · 脚印 {team.footprints} 枚
+            {t('v1.home.stageFootprints', { stage, footprints: team.footprints })}
           </AppText>
           <AppText variant="caption" tone="muted">
             {team.phase === 'forming'
-              ? `已确认 ${confirmedCount}/${team.members.length}${applyingCount > 0 ? ` · ${applyingCount} 人待审核` : ''}`
-              : `成员 ${team.members.length}/${team.capacity} 人${resting ? ' · 今日歇一歇' : ''}`}
+              ? `${t('v1.home.formingMeta', { confirmed: confirmedCount, total: team.members.length })}${applyingCount > 0 ? t('v1.home.formingApplying', { count: applyingCount }) : ''}`
+              : `${t('v1.home.activeMeta', { members: team.members.length, capacity: team.capacity })}${resting ? t('v1.home.restingSuffix') : ''}`}
           </AppText>
         </View>
       </View>
@@ -84,6 +93,7 @@ function TeamSummaryCard({ team, resting, onPress }: { team: Team; resting: bool
 
 function ModeIntroSection({ onSelectMode }: { onSelectMode: (mode: Rule['mode']) => void }) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   return (
     <>
       <StickerCard>
@@ -109,7 +119,7 @@ function ModeIntroSection({ onSelectMode }: { onSelectMode: (mode: Rule['mode'])
       </StickerCard>
 
       <AppText variant="caption" tone="muted" style={styles.sectionLabel}>
-        选一种方式开始（点击直接预选）
+        {t('v1.home.pickModeHeading')}
       </AppText>
 
       <View style={styles.modeList}>
@@ -117,7 +127,7 @@ function ModeIntroSection({ onSelectMode }: { onSelectMode: (mode: Rule['mode'])
           <StickerCard
             key={mode}
             onPress={() => onSelectMode(mode)}
-            accessibilityLabel={`${modeLabels[mode]}，${modeExamples[mode]}`}
+            accessibilityLabel={t('v1.home.modeCardA11y', { label: modeLabels[mode], example: modeExamples[mode] })}
           >
             <View style={styles.modeRow}>
               <View style={[styles.modeIconBox, { backgroundColor: colors.accentSofter }]}>
@@ -142,6 +152,7 @@ export function DaziHomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useDaziState();
   const [memorialOpen, setMemorialOpen] = useState(false);
 
@@ -199,7 +210,7 @@ export function DaziHomeScreen() {
                     {daziCopy.pendingRevocationsWarning(state.pendingRevocations)}
                   </AppText>
                   <CandyButton
-                    label="立即重试撤回"
+                    label={t('v1.home.retryRevocations')}
                     variant="secondary"
                     size="sm"
                     loading={state.busy}
@@ -261,7 +272,7 @@ export function DaziHomeScreen() {
                   />
                   {reachedCreateLimit ? (
                     <AppText variant="caption" tone="muted" align="center">
-                      已达内测免费创建上限（1 队，最多 3 人）；可免费加入朋友的小队。
+                      {t('v1.home.betaCreateLimitReached')}
                     </AppText>
                   ) : null}
                   <CandyButton
@@ -280,7 +291,7 @@ export function DaziHomeScreen() {
                       style={styles.memorialHeader}
                     >
                       <AppText variant="caption" tone="muted">
-                        {daziCopy.memorialSection}（{endedTeams.length}）
+                        {t('v1.home.memorialHeader', { section: daziCopy.memorialSection, count: endedTeams.length })}
                       </AppText>
                       <Icon name={memorialOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
                     </Pressable>
@@ -305,7 +316,11 @@ export function DaziHomeScreen() {
                   <ListRow
                     icon="lock"
                     label={daziCopy.privacyEntry}
-                    value={state.pendingRevocations > 0 ? `待撤回 ${state.pendingRevocations}` : undefined}
+                    value={
+                      state.pendingRevocations > 0
+                        ? t('v1.home.pendingRevocationsBadge', { count: state.pendingRevocations })
+                        : undefined
+                    }
                     valueTone="warning"
                     onPress={() => router.push('/dazi/privacy')}
                   />
@@ -326,7 +341,11 @@ export function DaziHomeScreen() {
                       <ListRow
                         icon="lock"
                         label={daziCopy.privacyEntry}
-                        value={state.pendingRevocations > 0 ? `待撤回 ${state.pendingRevocations}` : undefined}
+                        value={
+                          state.pendingRevocations > 0
+                            ? t('v1.home.pendingRevocationsBadge', { count: state.pendingRevocations })
+                            : undefined
+                        }
                         valueTone="warning"
                         onPress={() => router.push('/dazi/privacy')}
                       />

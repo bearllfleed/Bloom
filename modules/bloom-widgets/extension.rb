@@ -22,6 +22,19 @@ def bloom_widgets(dir, id, team)
     phase = sources.include?(path) ? ext.source_build_phase : ext.resources_build_phase
     phase.add_file_reference(ref, true)
   end
+
+  # 本地化资源（Localizable.strings VariantGroup）
+  lprojs = %w[en zh-Hans zh-Hant]
+  variant_group = group.children.find { |c| c.isa == 'PBXVariantGroup' && c.name == 'Localizable.strings' }
+  variant_group ||= group.new_variant_group('Localizable.strings')
+  lprojs.each do |lang|
+    lproj_path = "../modules/bloom-widgets/widget/#{lang}.lproj/Localizable.strings"
+    next if variant_group.files.any? { |f| f.path == lproj_path }
+    file_ref = variant_group.new_file(lproj_path)
+    file_ref.name = lang
+  end
+  ext.resources_build_phase.add_file_reference(variant_group, true)
+
   ext.build_configurations.each do |cfg|
     cfg.build_settings.merge!({
       'PRODUCT_NAME' => name,

@@ -7,6 +7,7 @@
  * 3. private 仅含归属日与比例，绝不携带项目名称、类型或具体数值；percent 绝不携带 detail。
  * 4. 本文件为 M0 纯类型与契约常量定义，不包含网络路由、数据库迁移或 M1+ 运行时实现。
  */
+import { translate } from '../../i18n/core';
 import type { EntitlementTier } from './entitlement';
 import type {
   AudienceScope,
@@ -118,117 +119,155 @@ export type RecoveryErrorSpec = {
   status: number;
   retryable: boolean;
   clientAction: string;
-  description: string;
+  readonly description: string;
 };
+
+const recoveryErrorDesc = (key: string) => translate(`domain.recoveryErrors.${key}`, { ns: 'dazi' });
 
 export const RECOVERY_ERROR_SPECS = {
   RECOVERY_PAUSED: {
     status: 409,
     retryable: false,
     clientAction: 'refresh_before_confirmation',
-    description: '这项换机服务暂时停用。个人打卡不受影响，仍可停止分享。请稍后刷新并重新确认。',
+    get description() {
+      return recoveryErrorDesc('RECOVERY_PAUSED');
+    },
   },
   VALIDATION_ERROR: {
     status: 400,
     retryable: false,
     clientAction: 'fix_request_payload',
-    description: '请求结构非法、包含未知字段或参数超出边界。',
+    get description() {
+      return recoveryErrorDesc('VALIDATION_ERROR');
+    },
   },
   FORBIDDEN_IDENTITY_FIELD: {
     status: 400,
     retryable: false,
     clientAction: 'strip_forbidden_fields',
-    description: '请求包含禁止客户端自报的身份、会员等级、设备会话或本机原始项目/私密字段。',
+    get description() {
+      return recoveryErrorDesc('FORBIDDEN_IDENTITY_FIELD');
+    },
   },
   PRIVACY_SCOPE_VIOLATION: {
     status: 400,
     retryable: false,
     clientAction: 'enforce_visibility_projection',
-    description: '仅比例行携带名称/类型/明细，或非明细行携带具体数值。',
+    get description() {
+      return recoveryErrorDesc('PRIVACY_SCOPE_VIOLATION');
+    },
   },
   PROJECT_INCOMPATIBLE: {
     status: 400,
     retryable: false,
     clientAction: 'reselect_or_skip',
-    description: '项目单位、计量类型不匹配，或处于暂停、毕业、健康关联等不可分享状态。',
+    get description() {
+      return recoveryErrorDesc('PROJECT_INCOMPATIBLE');
+    },
   },
   SESSION_EXPIRED: {
     status: 401,
     retryable: false,
     clientAction: 'reauthenticate_same_account',
-    description: '登录会话已失效或被撤销，需保留非敏感步骤并重新验证同一账号。',
+    get description() {
+      return recoveryErrorDesc('SESSION_EXPIRED');
+    },
   },
   REAUTH_REQUIRED: {
     status: 401,
     retryable: false,
     clientAction: 'prompt_recent_reauth',
-    description: '撤销设备或注销账号缺少有效近期身份复核凭据。',
+    get description() {
+      return recoveryErrorDesc('REAUTH_REQUIRED');
+    },
   },
   ENTITLEMENT_REQUIRED: {
     status: 403,
     retryable: false,
     clientAction: 'reduce_scope_or_upgrade',
-    description: '新增跨窝分享或人工替代超出一窝免费额度，需有效 Pro 权益；已存在原跨窝授权按原位免费接续。',
+    get description() {
+      return recoveryErrorDesc('ENTITLEMENT_REQUIRED');
+    },
   },
   MEMBERSHIP_GONE: {
     status: 403,
     retryable: false,
     clientAction: 'purge_unauthorized_nest',
-    description: '已退出小窝、被移除、小窝已解散或账号已注销，需清理无权缓存。',
+    get description() {
+      return recoveryErrorDesc('MEMBERSHIP_GONE');
+    },
   },
   DEVICE_NOT_FOUND: {
     status: 404,
     retryable: false,
     clientAction: 'refresh_devices',
-    description: '目标设备不存在或不属于当前账号。',
+    get description() {
+      return recoveryErrorDesc('DEVICE_NOT_FOUND');
+    },
   },
   OWNER_CHANGED: {
     status: 409,
     retryable: false,
     clientAction: 'downgrade_to_read_only',
-    description: '当前设备已不是同步设备（已被接管或撤销），必须退回只读并禁止后台自动抢回。',
+    get description() {
+      return recoveryErrorDesc('OWNER_CHANGED');
+    },
   },
   PLAN_EXPIRED: {
     status: 409,
     retryable: false,
     clientAction: 'reprepare_takeover',
-    description: '接管预览计划已过期，需重新预览确认范围。',
+    get description() {
+      return recoveryErrorDesc('PLAN_EXPIRED');
+    },
   },
   GRANT_CHANGED: {
     status: 409,
     retryable: false,
     clientAction: 'refresh_grants_and_reconfirm',
-    description: '成员名单、授权代次、可见范围或行状态已变化，必须刷新受影响行并重新确认。',
+    get description() {
+      return recoveryErrorDesc('GRANT_CHANGED');
+    },
   },
   ROW_PAUSED: {
     status: 409,
     retryable: false,
     clientAction: 'resume_row_before_sync',
-    description: '目标分享行处于暂停状态（例如接管后尚未确认接续），禁止直接写入进度。',
+    get description() {
+      return recoveryErrorDesc('ROW_PAUSED');
+    },
   },
   DATE_MISMATCH: {
     status: 409,
     retryable: false,
     clientAction: 'pause_and_show_cycle_conflict',
-    description: '归属日期或周期边界与服务端当前北京日期不一致。',
+    get description() {
+      return recoveryErrorDesc('DATE_MISMATCH');
+    },
   },
   STALE_PROGRESS: {
     status: 409,
     retryable: false,
     clientAction: 'show_conflict_choice',
-    description: '提交基线版本落后或与服务端最新汇总存在冲突，禁止静默覆盖或盲目重发。',
+    get description() {
+      return recoveryErrorDesc('STALE_PROGRESS');
+    },
   },
   IDEMPOTENCY_CONFLICT: {
     status: 409,
     retryable: false,
     clientAction: 'generate_new_request_or_check_status',
-    description: '同一 requestId 被用于不同的请求内容摘要。',
+    get description() {
+      return recoveryErrorDesc('IDEMPOTENCY_CONFLICT');
+    },
   },
   V2_UPGRADE_REQUIRED: {
     status: 426,
     retryable: false,
     clientAction: 'prompt_app_upgrade_keep_local',
-    description: '账号已启用 V3 设备接管，必须拒绝缺少设备与授权版本的 V2 旧写请求。',
+    get description() {
+      return recoveryErrorDesc('V2_UPGRADE_REQUIRED');
+    },
   },
 } as const satisfies Record<string, RecoveryErrorSpec>;
 
@@ -641,7 +680,7 @@ export function evaluateRecoveryEntitlementBoundary(input: RecoveryEntitlementCh
   return {
     allowed: false,
     code: 'ENTITLEMENT_REQUIRED',
-    reason: '未通过服务端精确匹配核验的跨窝接续、人工替代或新增跨窝分享需要有效 Pro 权益，请先只接续一个窝或升级后重试',
+    reason: recoveryErrorDesc('entitlementBoundaryReason'),
   };
 }
 
@@ -672,7 +711,7 @@ export function evaluateV2CommandCompatibility(params: {
     allowed: false,
     status: 426,
     code: 'V2_UPGRADE_REQUIRED',
-    error: '账号已启用新设备接管保护，请升级到新版客户端后执行变更操作（个人离线打卡不受影响）',
+    error: recoveryErrorDesc('v2UpgradeClientError'),
   };
 }
 

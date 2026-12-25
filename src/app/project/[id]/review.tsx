@@ -16,6 +16,7 @@ import { reviewCopy } from '@/copy/phase3';
 import { openBadgeDetail } from '@/features/achievement';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { readMoodPath } from '@/features/mood/links';
+import { useT } from '@/i18n';
 import { media } from '@/platform/media';
 import { achievementService } from '@/services/achievementService';
 import { moodService } from '@/services/moodService';
@@ -35,6 +36,7 @@ export default function ReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('project');
   const { id } = useLocalSearchParams<{ id: string }>();
   const dayEndHour = usePrefs((s) => s.dayEndHour);
   const summary = useLiveQuery(() => getProjectSummary(id), [id], ['projects', 'checkins', 'clock']);
@@ -47,7 +49,7 @@ export default function ReviewScreen() {
     return (
       <View style={[styles.root, { backgroundColor: colors.background }]}>
         <TopBar onBack={() => router.back()} />
-        <EmptyState message="这个项目找不到了" mood="puzzled" />
+        <EmptyState message={t('detail.notFound')} mood="puzzled" />
       </View>
     );
   }

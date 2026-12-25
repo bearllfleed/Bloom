@@ -1,5 +1,5 @@
 /**
- * 偏好设置（手绘水彩手账版）：外观、周起始、一天的结束、首页日历、触感和音效。
+ * 偏好设置（手绘水彩手账版）：外观、语言、周起始、一天的结束、首页日历、触感和音效。
  */
 import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import type { DayEndHour } from '@/domain/date';
 import { prefsCopy } from '@/copy/phase2';
 import { accountClient, useAccountState } from '@/features/dazi/account/useAccountClient';
 import { isDaziEnabled } from '@/features/dazi/gate';
+import { useT, type LanguagePreference } from '@/i18n';
 import { feedback } from '@/platform/feedback';
 import { haptics } from '@/platform/haptics';
 import { reminderService } from '@/services/reminderService';
@@ -24,23 +25,31 @@ import { SketchBox, SketchChip, SketchRow, SketchTabs, SketchUnderline } from '@
 
 const DAY_ENDS: DayEndHour[] = [0, 1, 2, 3, 4];
 
+const LANGUAGE_OPTIONS: readonly { value: LanguagePreference; nativeLabel?: string }[] = [
+  { value: 'system' },
+  { value: 'zh-Hans', nativeLabel: '简体中文' },
+  { value: 'zh-Hant', nativeLabel: '繁體中文' },
+  { value: 'en', nativeLabel: 'English' },
+];
+
 function DaziAccountSettingsRow({ onPress }: { onPress: () => void }) {
+  const { t } = useT('settings');
   const accountState = useAccountState();
   useEffect(() => {
     void accountClient.restore();
   }, []);
   const value = !accountState.configured
-    ? '未开启'
+    ? t('prefs.daziDisabled')
     : accountState.restoring
-      ? '检查中…'
+      ? t('prefs.daziChecking')
       : accountState.identity
         ? accountState.identity.maskedEmail
-        : '登录 / 找回';
+        : t('prefs.daziSignIn');
   return (
     <SketchRow
       seed={137}
       icon="lock"
-      label="搭子账号"
+      label={t('prefs.daziAccount')}
       value={value}
       valueTone={accountState.identity ? 'link' : 'secondary'}
       onPress={onPress}
@@ -53,6 +62,7 @@ export default function PreferencesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('settings');
   const prefs = usePrefs();
 
   return (
@@ -62,7 +72,7 @@ export default function PreferencesScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <SketchBox radius={16} seed={130} style={styles.card}>
             <AppText variant="title3" style={styles.cardTitle}>
-              外观
+              {prefsCopy.appearance}
             </AppText>
             <SketchTabs
               options={[
@@ -78,9 +88,32 @@ export default function PreferencesScreen() {
             </AppText>
           </SketchBox>
 
+          <SketchBox radius={16} seed={139} style={styles.card}>
+            <AppText variant="title3" style={styles.cardTitle}>
+              {t('language.sectionTitle', { ns: 'common' })}
+            </AppText>
+            <View style={styles.hours}>
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <SketchChip
+                  key={opt.value}
+                  size="md"
+                  label={opt.nativeLabel ?? t('language.system', { ns: 'common' })}
+                  active={prefs.language === opt.value}
+                  onPress={() => {
+                    haptics.selection();
+                    prefs.update({ language: opt.value });
+                  }}
+                />
+              ))}
+            </View>
+            <AppText variant="caption" tone="secondary" style={styles.hint}>
+              {t('language.hint', { ns: 'common' })}
+            </AppText>
+          </SketchBox>
+
           <SketchBox radius={16} seed={131} style={styles.card}>
             <AppText variant="title3" style={styles.cardTitle}>
-              日期与结算
+              {t('prefs.dateSection')}
             </AppText>
             <View style={styles.field}>
               <AppText variant="body">{prefsCopy.weekStart}</AppText>
@@ -145,7 +178,7 @@ export default function PreferencesScreen() {
 
           <SketchBox radius={16} seed={134} style={styles.card}>
             <AppText variant="title3" style={styles.cardTitle}>
-              声音与触感
+              {t('prefs.soundSection')}
             </AppText>
             <View style={styles.flag}>
               <View style={styles.flex}>
@@ -170,7 +203,7 @@ export default function PreferencesScreen() {
                 <AppText variant="body">{prefsCopy.sound}</AppText>
                 <AppText variant="caption" tone="secondary" style={styles.flagHint}>
                   {prefsCopy.soundHint}
-                  {Platform.OS === 'ios' ? prefsCopy.silentHint : ''}
+                  {Platform.OS === 'ios' ? ` ${prefsCopy.silentHint}` : ''}
                 </AppText>
               </View>
               <CandySwitch
@@ -187,7 +220,12 @@ export default function PreferencesScreen() {
           </SketchBox>
 
           <SketchBox radius={16} seed={136} style={styles.listCard}>
-            <SketchRow seed={138} label="提醒检查" icon="bell" onPress={() => router.push('/settings/reminders')} />
+            <SketchRow
+              seed={138}
+              label={t('reminder.checkTitle')}
+              icon="bell"
+              onPress={() => router.push('/settings/reminders')}
+            />
             {isDaziEnabled() ? <DaziAccountSettingsRow onPress={() => router.push('/dazi/account')} /> : null}
           </SketchBox>
         </ScrollView>

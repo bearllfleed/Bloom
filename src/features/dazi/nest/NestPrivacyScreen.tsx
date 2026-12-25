@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { daziTrustCopy } from '@/features/dazi/gate';
+import { useT } from '@/i18n';
 import { setNestPush, supportsNestPush } from '@/services/dazi/nestNotifications';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
@@ -28,6 +29,7 @@ export function NestPrivacyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const state = useNestState();
   const [busy, setBusy] = useState(false);
 
@@ -36,9 +38,9 @@ export function NestPrivacyScreen() {
     setBusy(true);
     try {
       await nestClient.send({ type: 'preferences', allowReminders: next });
-      overlay.toast(next ? '已允许搭子发送提醒' : '已关闭搭子提醒');
+      overlay.toast(next ? t('nest.privacy.remindersEnabled') : t('nest.privacy.remindersDisabled'));
     } catch (err) {
-      overlay.toast(err instanceof Error ? err.message : '更新失败，请稍后重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.privacy.updateFailed'));
     } finally {
       setBusy(false);
     }
@@ -46,18 +48,18 @@ export function NestPrivacyScreen() {
 
   const handleDisconnect = async () => {
     const confirmed = await overlay.confirm({
-      title: state.accountMode ? '退出搭子账号？' : '断开当前测试身份？',
-      message: '断开后本机不再同步搭子小窝；已留在服务器的小窝分享不会自动删除，你的个人项目和记录完全保留在本机。',
-      confirmLabel: '断开连接',
-      cancelLabel: '取消',
+      title: state.accountMode ? t('nest.privacy.logoutConfirmTitle') : t('nest.privacy.disconnectConfirmTitle'),
+      message: t('nest.privacy.disconnectConfirmMessage'),
+      confirmLabel: t('nest.privacy.disconnectConfirmLabel'),
+      cancelLabel: t('common.cancel'),
     });
     if (!confirmed) return;
     setBusy(true);
     try {
       await nestClient.disconnect();
-      overlay.toast(state.accountMode ? '已退出搭子账号' : '已断开搭子测试身份');
+      overlay.toast(state.accountMode ? t('nest.privacy.loggedOutToast') : t('nest.privacy.disconnectedToast'));
     } catch {
-      overlay.toast('退出时遇到问题，请检查设备列表');
+      overlay.toast(t('nest.privacy.logoutIssueToast'));
     } finally {
       setBusy(false);
     }
@@ -65,10 +67,10 @@ export function NestPrivacyScreen() {
 
   const handleDeleteAccount = async () => {
     const confirmed = await overlay.confirm({
-      title: '删除搭子账号？',
-      message: '将从搭子服务器清除你的搭子账号和所有小窝关联，无法撤销。你本机上的个人项目与历史打卡记录会完整保留。',
-      confirmLabel: '确认删除搭子账号',
-      cancelLabel: '取消',
+      title: t('nest.privacy.deleteTitle'),
+      message: t('nest.privacy.deleteMessage'),
+      confirmLabel: t('nest.privacy.deleteConfirmLabel'),
+      cancelLabel: t('common.cancel'),
       destructive: true,
     });
     if (!confirmed) return;
@@ -76,10 +78,10 @@ export function NestPrivacyScreen() {
     try {
       await nestClient.send({ type: 'deleteAccount' });
       if (!state.accountMode) await nestClient.disconnect();
-      overlay.toast('已删除搭子账号，本机个人记录保留');
+      overlay.toast(t('nest.privacy.deletedToast'));
       router.replace('/dazi');
     } catch (err) {
-      overlay.toast(err instanceof Error ? err.message : '删除失败，请稍后重试');
+      overlay.toast(err instanceof Error ? err.message : t('nest.privacy.deleteFailed'));
     } finally {
       setBusy(false);
     }
@@ -87,19 +89,17 @@ export function NestPrivacyScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
-      <TopBar title="账号与隐私" onBack={() => router.back()} />
+      <TopBar title={t('nest.privacy.title')} onBack={() => router.back()} />
       <DotPaper>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <StickerCard>
             <View style={styles.section}>
-              <AppText variant="title3">数据与分享边界</AppText>
+              <AppText variant="title3">{t('nest.privacy.boundaryTitle')}</AppText>
               <AppText variant="callout" tone="secondary">
                 {daziTrustCopy.localWithDazi}
               </AppText>
               <AppText variant="caption" tone="muted">
-                {state.accountMode
-                  ? '仅当前成员可以看到你确认的汇总。登录其他手机后会自动继续同步。'
-                  : nestCopy.connectPrivacy}
+                {state.accountMode ? t('nest.privacy.boundaryAccountHint') : nestCopy.connectPrivacy}
               </AppText>
             </View>
           </StickerCard>
@@ -121,7 +121,7 @@ export function NestPrivacyScreen() {
                 <View style={styles.prefRow}>
                   <View style={styles.prefText}>
                     <AppText variant="body" style={styles.bold}>
-                      允许搭子提醒我
+                      {t('nest.privacy.allowRemindersLabel')}
                     </AppText>
                     <AppText variant="caption" tone="muted">
                       {nestCopy.reminderPrefHint}
@@ -130,7 +130,7 @@ export function NestPrivacyScreen() {
                   <CandySwitch
                     value={state.allowReminders}
                     disabled={busy || state.offline}
-                    accessibilityLabel="允许搭子提醒我"
+                    accessibilityLabel={t('nest.privacy.allowRemindersLabel')}
                     onValueChange={(next) => void handleToggleReminders(next)}
                   />
                 </View>
@@ -141,25 +141,31 @@ export function NestPrivacyScreen() {
                   <View style={styles.prefRow}>
                     <View style={styles.prefText}>
                       <AppText variant="body" style={styles.bold}>
-                        本机互动通知
+                        {t('nest.privacy.pushTitle')}
                       </AppText>
                       <AppText variant="caption" tone="muted">
                         {state.pushAvailable && supportsNestPush
-                          ? '只提示有新互动，不显示成员和项目。北京时间 22:00 至次日 08:00 不推送。'
-                          : '当前环境暂不支持远程通知，仍可在小窝查看互动。'}
+                          ? t('nest.privacy.pushAvailableHint')
+                          : t('nest.privacy.pushUnavailableHint')}
                       </AppText>
                     </View>
                     <CandySwitch
                       value={!!state.pushEnabled}
-                      accessibilityLabel="本机互动通知"
+                      accessibilityLabel={t('nest.privacy.pushTitle')}
                       disabled={
                         busy || state.offline || (!state.pushEnabled && (!state.pushAvailable || !supportsNestPush))
                       }
                       onValueChange={(next) => {
                         setBusy(true);
                         void setNestPush(next)
-                          .then(() => overlay.toast(next ? '已开启互动通知' : '已关闭互动通知'))
-                          .catch((e) => overlay.toast(e instanceof Error ? e.message : '设置失败'))
+                          .then(() =>
+                            overlay.toast(
+                              next ? t('nest.privacy.pushEnabledToast') : t('nest.privacy.pushDisabledToast'),
+                            ),
+                          )
+                          .catch((e) =>
+                            overlay.toast(e instanceof Error ? e.message : t('nest.privacy.pushFailedToast')),
+                          )
                           .finally(() => setBusy(false));
                       }}
                     />
@@ -168,20 +174,26 @@ export function NestPrivacyScreen() {
               ) : null}
               <StickerCard>
                 <View style={styles.section}>
-                  <AppText variant="title3">{state.accountMode ? '搭子账号' : '测试身份状态'}</AppText>
+                  <AppText variant="title3">
+                    {state.accountMode ? t('nest.privacy.accountStatusTitle') : t('nest.privacy.testIdentityTitle')}
+                  </AppText>
                   <AppText variant="callout" tone="secondary">
-                    {state.accountMode ? '已登录' : '当前已连接测试身份 · 模拟权益'} · {state.pro ? 'Pro' : '免费版'} ·
-                    小窝数：
-                    {state.nests.length}
+                    {t('nest.privacy.statusSummary', {
+                      status: state.accountMode
+                        ? t('nest.privacy.statusSignedIn')
+                        : t('nest.privacy.statusTestConnected'),
+                      plan: state.pro ? t('nest.privacy.planPro') : t('nest.privacy.planFree'),
+                      count: state.nests.length,
+                    })}
                   </AppText>
                   <CandyButton
-                    label={state.accountMode ? '退出登录' : '断开测试身份'}
+                    label={state.accountMode ? t('nest.privacy.logoutButton') : t('nest.privacy.disconnectButton')}
                     variant="secondary"
                     disabled={busy}
                     onPress={() => void handleDisconnect()}
                   />
                   <CandyButton
-                    label="删除搭子账号"
+                    label={t('nest.privacy.deleteAccountButton')}
                     variant="danger"
                     loading={busy}
                     disabled={busy || state.offline}

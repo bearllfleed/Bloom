@@ -4,12 +4,15 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
 import type { NestChoice } from '@/domain/dazi/nest';
 import type { MatchCatalogData, MatchProof, MatchEvidence, RecoveryGrantSummary } from '@/domain/dazi/recoveryContract';
+import { translate } from '@/i18n/core';
+
+const t = (key: string) => translate(`service.match.${key}`, { ns: 'dazi' });
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encode = (value: Uint8Array) => fromByteArray(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const digest = (value: string) => bytesToHex(sha256(utf8ToBytes(value)));
 export function matchTag(key: Uint8Array, id: string) {
-  if (!uuid.test(id) || key.length !== 32) throw Error('不支持的项目标识');
+  if (!uuid.test(id) || key.length !== 32) throw Error(t('unsupportedProjectId'));
   return encode(hmac(sha256, key, utf8ToBytes('bloom:nest:match:v1/' + id.toLowerCase())));
 }
 export function shapeOf(p: NestChoice) {
@@ -61,7 +64,7 @@ export function matchProjects(
     if (!g) continue;
     const hit = byTag.get(entry.version + ':' + entry.lookup);
     if (!hit) {
-      result.hints[g.grantId] = { registered: true, reason: '本机没有可用的原项目，可导入备份或手动选择。' };
+      result.hints[g.grantId] = { registered: true, reason: t('missingOriginalProject') };
       continue;
     }
     const { p, proof } = hit;
@@ -69,7 +72,7 @@ export function matchProjects(
     group.add(g.projectKey);
     linked.set(p.id, group);
     if (digest(proof.shape) !== entry.shapeHash) {
-      result.hints[g.grantId] = { registered: true, reason: '原项目的周期、单位或计量方式有变化，请手动核对。' };
+      result.hints[g.grantId] = { registered: true, reason: t('shapeChanged') };
       continue;
     }
     const evidence = result.proofs.get(p.id)!;
@@ -81,8 +84,7 @@ export function matchProjects(
     if (group.size <= 1) continue;
     result.proofs.delete(local);
     for (const g of grants)
-      if (group.has(g.projectKey))
-        result.hints[g.grantId] = { registered: true, reason: '发现多组关联，请先核对原来的分享。' };
+      if (group.has(g.projectKey)) result.hints[g.grantId] = { registered: true, reason: t('multipleGroupsLinked') };
   }
   return result;
 }

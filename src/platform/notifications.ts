@@ -6,6 +6,8 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { translate } from '@/i18n/core';
+
 import { clock } from './clock';
 
 export type PermissionState = 'granted' | 'denied' | 'undetermined';
@@ -22,6 +24,7 @@ export interface ScheduledNotice {
 }
 
 const CHANNEL = 'next-reminders';
+const DAZI_CHANNEL = 'bloom-dazi';
 const foregroundHandledFocusSessions = new Set<string>();
 let activeForegroundFocusSessionId: string | null = null;
 
@@ -60,16 +63,23 @@ Notifications.setNotificationHandler({
 let prepared = false;
 
 export const notifications = {
+  async refreshChannels(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    await Notifications.setNotificationChannelAsync(CHANNEL, {
+      name: translate('notifications.reminderChannel', { ns: 'common' }),
+      importance: AndroidImportance.HIGH,
+      vibrationPattern: [0, 180, 80, 180],
+    });
+    await Notifications.setNotificationChannelAsync(DAZI_CHANNEL, {
+      name: translate('notifications.daziChannel', { ns: 'common' }),
+      importance: AndroidImportance.DEFAULT,
+    });
+  },
+
   async prepare(): Promise<void> {
     if (prepared) return;
     prepared = true;
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync(CHANNEL, {
-        name: '打卡提醒',
-        importance: AndroidImportance.HIGH,
-        vibrationPattern: [0, 180, 80, 180],
-      });
-    }
+    await this.refreshChannels();
   },
 
   async permission(): Promise<PermissionState> {
@@ -139,8 +149,8 @@ export const notifications = {
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: {
-        title: '专注完成',
-        body: '打开日芽查看这次专注。',
+        title: translate('notifications.focusEndTitle', { ns: 'common' }),
+        body: translate('notifications.focusEndBody', { ns: 'common' }),
         data: { kind: 'focus', projectId: projectId ?? null, sessionId: sessionId ?? null },
         sound: 'default',
       },

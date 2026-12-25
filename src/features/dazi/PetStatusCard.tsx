@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { LocalTeam, Pet, Team } from '@/domain/dazi/contract';
 import { stageOf } from '@/domain/dazi/rules';
+import { useT } from '@/i18n';
 import { AppText } from '@/ui/components/AppText';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { StickerCard } from '@/ui/components/StickerCard';
@@ -77,6 +78,7 @@ export function PetStatusCard({
   onActionTriggered,
 }: PetStatusCardProps) {
   const { colors } = useTheme();
+  const { t } = useT('dazi');
   const info = petInfo[team.pet];
   const stage = stageOf(team.footprints);
   const action = resolvePetAction(team, local, offline);
@@ -91,20 +93,23 @@ export function PetStatusCard({
         <View style={styles.collapsedRow}>
           <View style={styles.collapsedText}>
             <AppText variant="title3">
-              {info.species}「{info.name}」 · {stage}
+              {t('v1.petCard.collapsedTitle', { species: info.species, name: info.name, stage })}
             </AppText>
             <AppText variant="caption" tone="secondary">
-              共同脚印 {team.footprints} 枚{resting ? ' · 今天歇一歇' : ''}
+              {t('v1.petCard.collapsedMeta', {
+                footprints: team.footprints,
+                resting: resting ? t('v1.petCard.collapsedResting') : '',
+              })}
             </AppText>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="展开宠物状态"
+            accessibilityLabel={t('v1.petCard.expandA11y')}
             onPress={() => onUpdatePreferences({ collapsed: false })}
             style={[styles.pillButton, { backgroundColor: colors.accentSofter }]}
           >
             <AppText variant="callout" tone="link">
-              展开
+              {t('common.expand')}
             </AppText>
           </Pressable>
         </View>
@@ -116,22 +121,20 @@ export function PetStatusCard({
     <StickerCard>
       <View style={styles.header}>
         <View style={styles.titleBlock}>
-          <AppText variant="title2">
-            {info.species}「{info.name}」
-          </AppText>
+          <AppText variant="title2">{t('v1.petCard.title', { species: info.species, name: info.name })}</AppText>
           <AppText variant="caption" tone="secondary">
-            阶段：{stage} · 共同脚印 {team.footprints} 枚
+            {t('v1.petCard.subtitle', { stage, footprints: team.footprints })}
           </AppText>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="收起宠物画面"
+          accessibilityLabel={t('v1.petCard.collapseA11y')}
           hitSlop={8}
           onPress={() => onUpdatePreferences({ collapsed: true })}
           style={[styles.pillButton, { backgroundColor: colors.sunken }]}
         >
           <AppText variant="caption" tone="secondary">
-            收起
+            {t('common.collapse')}
           </AppText>
         </Pressable>
       </View>
@@ -151,7 +154,7 @@ export function PetStatusCard({
           <View style={styles.badgeRow}>
             <View style={[styles.tag, { backgroundColor: colors.accentSoft }]}>
               <AppText variant="caption" tone="link">
-                {team.pet === 'cat' ? '猫窝状态' : '狗窝状态'}
+                {team.pet === 'cat' ? t('v1.petCard.catNestStatus') : t('v1.petCard.dogNestStatus')}
               </AppText>
             </View>
           </View>
@@ -160,7 +163,7 @@ export function PetStatusCard({
             <View style={[styles.highlightBar, { backgroundColor: colors.accentSofter }]}>
               <Icon name="star" size={16} color={colors.link} />
               <AppText variant="callout" tone="link" style={styles.flexText}>
-                碰爪达成 · 今天有 {team.todayCount} 位搭子来过（同日只增 1 枚脚印）
+                {t('v1.petCard.pawBumpBanner', { count: team.todayCount })}
               </AppText>
             </View>
           ) : null}
@@ -168,7 +171,7 @@ export function PetStatusCard({
             <View style={[styles.highlightBar, { backgroundColor: colors.card }]}>
               <Icon name="success" size={16} color={colors.success} />
               <AppText variant="caption" tone="success" style={styles.flexText}>
-                这一周，我们都来过 · 本周匿名合照已解锁
+                {t('v1.petCard.weekTogetherBanner')}
               </AppText>
             </View>
           ) : null}
@@ -183,9 +186,9 @@ export function PetStatusCard({
         <View style={[styles.prefs, { borderTopColor: colors.hairline }]}>
           <View style={styles.prefRow}>
             <View style={styles.prefText}>
-              <AppText variant="body">今天歇一歇</AppText>
+              <AppText variant="body">{t('v1.petCard.restToday')}</AppText>
               <AppText variant="caption" tone="muted">
-                只停本人今天的搭子提醒，搭子不可见，不停止共享
+                {t('v1.petCard.restTodayHint')}
               </AppText>
             </View>
             <CandySwitch
@@ -194,17 +197,17 @@ export function PetStatusCard({
                 onUpdatePreferences({ resting: next });
                 onActionTriggered?.('A07_restResume');
               }}
-              accessibilityLabel="今天歇一歇"
+              accessibilityLabel={t('v1.petCard.restToday')}
             />
           </View>
           <View style={styles.prefRow}>
             <View style={styles.prefText}>
-              <AppText variant="body">让{info.name}替换我的项目提醒</AppText>
+              <AppText variant="body">{t('v1.petCard.reminderToggle', { petName: info.name })}</AppText>
               <AppText variant="caption" tone="muted">
                 {daziCopy.reminderNotice}
               </AppText>
               <AppText variant="caption" tone="link">
-                锁屏提醒预览：「{daziCopy.reminderLockScreenPreview}」
+                {t('v1.petCard.reminderPreview', { preview: daziCopy.reminderLockScreenPreview })}
               </AppText>
             </View>
             <CandySwitch
@@ -213,7 +216,7 @@ export function PetStatusCard({
                 onUpdatePreferences({ reminder: next });
                 if (next) onActionTriggered?.('A06_reminderLetter');
               }}
-              accessibilityLabel={`让${info.name}提醒我`}
+              accessibilityLabel={t('v1.petCard.reminderA11y', { petName: info.name })}
             />
           </View>
         </View>
