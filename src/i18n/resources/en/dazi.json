@@ -1,5 +1,10 @@
 {
   "common": {
+    "subscriptionIndependent": "Deleting your Nest account does not cancel your subscription. Manage it separately in your app store.",
+    "pendingWithdrawal": "Reconnect to confirm removal. Other members may still see your last shared progress until then.",
+    "proRequired": "Both friends need Pro to use Nests. Personal habits and check-ins stay free.",
+    "stopShare": "Stop sharing",
+    "stopShareHint": "Stop syncing and remove this share. Your personal records stay on this device.",
     "me": "Me",
     "owner": "Host",
     "creator": "Creator",
@@ -143,7 +148,7 @@
       "PROJECT_INCOMPATIBLE": "Habit unit or tracking type doesn't match, or the habit is paused, graduated, or health-linked.",
       "SESSION_EXPIRED": "Your session has expired or been revoked. Please sign in again with the same account.",
       "REAUTH_REQUIRED": "Recent verification is required to revoke a device or delete your account.",
-      "ENTITLEMENT_REQUIRED": "Sharing across multiple Nests beyond the free allowance requires Pro. Existing original cross-Nest grants can resume free in place.",
+      "ENTITLEMENT_REQUIRED": "Both friends need Pro to use Nests. Personal habits and check-ins stay free.",
       "MEMBERSHIP_GONE": "You left the Nest, were removed, the Nest was disbanded, or the account was deleted.",
       "DEVICE_NOT_FOUND": "Device not found or doesn't belong to this account.",
       "OWNER_CHANGED": "This device is no longer the active sync device and has switched to view-only.",
@@ -154,7 +159,7 @@
       "STALE_PROGRESS": "Progress is out of date or conflicts with the latest server summary.",
       "IDEMPOTENCY_CONFLICT": "The same requestId was reused with a different payload.",
       "V2_UPGRADE_REQUIRED": "This account has V3 device takeover enabled and rejects legacy V2 write requests.",
-      "entitlementBoundaryReason": "Resuming across multiple Nests without server-verified exact matching, manual replacement, or adding a new cross-Nest share requires Pro. Resume one Nest first or upgrade.",
+      "entitlementBoundaryReason": "Both friends need Pro to use Nests. Personal habits and check-ins stay free.",
       "v2UpgradeClientError": "This account has new device protection enabled. Please update the app to make changes (offline personal check-ins aren't affected)."
     }
   },
@@ -214,7 +219,7 @@
       "unitMismatch": "Different unit",
       "projectChangedReselect": "Habit changed. Please select again.",
       "recoveryPaused": "Sync is temporarily paused. You can keep checking in personally or stop sharing, then refresh and confirm later.",
-      "entitlementRequired": "Manually resuming one habit across multiple Nests requires Pro. Pick one Nest first.",
+      "entitlementRequired": "Both friends need Pro to use Nests. Personal habits and check-ins stay free.",
       "ownerChanged": "Sync device changed. This phone has stopped syncing.",
       "dateMismatch": "Local date doesn't match the Nest's date. Please review later.",
       "projectIncompatible": "Habit unit or tracking type doesn't match. Please choose another.",

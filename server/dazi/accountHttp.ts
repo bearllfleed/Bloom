@@ -1,4 +1,5 @@
 import { accountNestRequest } from './accountNest';
+import { allowsRecoveryCommand } from './membership';
 import { dispatchPush, installInbox, pushAvailable } from './nestPush';
 import { mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -214,6 +215,8 @@ async function handleAccountHttpRequest(
       const current = params.accountService.authenticate(req.headers.authorization);
       if (!current) return buildM1ErrorResponse('SESSION_EXPIRED', '请重新登录');
       const now = params.clock();
+      if (current.account.tier !== 'pro' && !allowsRecoveryCommand(cmd.type))
+        return buildM1ErrorResponse('ENTITLEMENT_REQUIRED', '使用搭子需要有效 Pro');
       const access = recoveryAccess(current.account.subject, cmd);
       if (access === 'paused')
         return buildM1ErrorResponse('RECOVERY_PAUSED', RECOVERY_ERROR_SPECS.RECOVERY_PAUSED.description);

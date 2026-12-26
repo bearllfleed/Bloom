@@ -526,6 +526,9 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     await expect(flow.confirm(key, approve)).rejects.toThrow('Pro');
     flow.clear(key);
     flow.choose(key, grant('detail'), project.id, false, true);
+    await expect(flow.confirm(key, approve)).rejects.toThrow('Pro');
+    server.db.prepare("UPDATE accounts SET tier='pro' WHERE id=?").run(fixture.aliceAccount.id);
+    await b.refreshOverview();
     await flow.confirm(key, approve);
     const narrowed = b.getState().overview!.grants.find((g) => g.grantId === detail.grantId)!;
     expect(narrowed.visibility).toBe('private');
@@ -625,6 +628,8 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
       const email = prefix + '@example.test';
       const challenge = await client.requestCode(email, 'register');
       await client.verifyCode(challenge.challengeId, readCapturedCode(email));
+      server.db.prepare("UPDATE accounts SET tier='pro' WHERE subject=?").run(client.getState().identity!.subject);
+      await client.refreshOverview();
       const h = handoff(client, prefix);
       let i = 0;
       const nest = createAccountNestClient(
@@ -653,6 +658,93 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
     await b.nest.refresh();
     return { a, b, nestId: nestId!, rowId, memberId };
   }
+  it('V3 免费账号可预览邀请但不能占位，双方重新核验后才可加入', async () => {
+    const { a, nestId } = await pair();
+    const { token } = await a.nest.send({ type: 'invite', nestId });
+    const c = await loginM2('受邀者');
+    const tier = server.db.prepare('UPDATE accounts SET tier=? WHERE subject=?');
+    tier.run('free', fixture.aliceAccount.subject);
+    const request = {
+      requestId: 'join-with-pro',
+      epoch: 0,
+      command: { type: 'join' as const, token: token!, alias: '小鹿' },
+    };
+    await expect(c.nest({ ...request, command: { type: 'preview', token: token! } })).resolves.toMatchObject({
+      preview: { name: '花园' },
+    });
+    await expect(c.nest(request)).rejects.toMatchObject({ status: 403, code: 'ENTITLEMENT_REQUIRED' });
+    await expect(
+      c.nest({ ...request, command: { type: 'create', name: '花园', pet: 'cat', petName: '饭团', alias: '小满' } }),
+    ).rejects.toMatchObject({ code: 'ENTITLEMENT_REQUIRED' });
+    tier.run('pro', fixture.aliceAccount.subject);
+    tier.run('free', a.client.getState().identity!.subject);
+    await expect(c.nest(request)).rejects.toMatchObject({ status: 410 });
+    tier.run('pro', a.client.getState().identity!.subject);
+    await expect(c.nest(request)).resolves.toMatchObject({ nestId });
+  });
+  it('V3 到期后屏蔽业务数据和重放，仍可撤回、退出、删除账号', async () => {
+    const { a, nestId, rowId } = await pair();
+    await a.nest.send({ type: 'invite', nestId }, 'invite-replay');
+    server.db.prepare("UPDATE accounts SET tier='free' WHERE subject=?").run(a.client.getState().identity!.subject);
+    await expect(a.nest.send({ type: 'invite', nestId }, 'invite-replay')).rejects.toMatchObject({
+      code: 'ENTITLEMENT_REQUIRED',
+    });
+    expect(a.nest.getState()).toMatchObject({
+      pro: false,
+      nests: [],
+      bindings: [],
+      privacyNests: [{ id: nestId, shares: [{ rowId }] }],
+    });
+    const grant = a.client.getState().overview!.grants[0]!;
+    expect(grant.lastProgress).toBeUndefined();
+    await expect(
+      a.client.recovery({
+        requestId: 'blocked-sync',
+        command: {
+          type: 'sync',
+          epoch: 1,
+          nestId,
+          rowId,
+          grantId: grant.grantId,
+          grantVersion: grant.grantVersion,
+          baseRevision: grant.revision,
+          progress: { date: '2026-12-15', percent: 50 },
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'ENTITLEMENT_REQUIRED' });
+    const info = a.client.getState().overview!.nests[0]!;
+    expect(info.members).toHaveLength(1);
+    expect(info).toMatchObject({ messages: [], rows: [], footprints: 0 });
+    await expect(
+      a.client.recovery({ requestId: 'no-catalog', command: { type: 'matchCatalog' } }),
+    ).rejects.toMatchObject({ code: 'ENTITLEMENT_REQUIRED' });
+    await a.nest.unshare(nestId, rowId);
+    expect(a.client.getState().overview!.grants).toHaveLength(0);
+    await a.nest.send({ type: 'leave', nestId });
+    expect(a.nest.getState().privacyNests).toHaveLength(0);
+    await a.nest.send({ type: 'deleteAccount' });
+    expect(a.client.getState().identity).toBeFalsy();
+  });
+  it('V3 到期清除离线待发同步，续订不自动补传', async () => {
+    const { a } = await pair();
+    const tier = server.db.prepare('UPDATE accounts SET tier=? WHERE subject=?');
+    const subject = a.client.getState().identity!.subject;
+    a.project.progress.percent = 75;
+    a.setOnline(false);
+    await expect(a.flow.retry('dataset-a')).rejects.toThrow();
+    expect(a.flow.read().queue[0]?.request.command.type).toBe('sync');
+    a.setOnline(true);
+    tier.run('free', subject);
+    await a.client.refreshOverview();
+    await a.flow.retry('dataset-a');
+    expect(a.flow.read().queue).toEqual([]);
+    expect(a.flow.read().bindings).toEqual({});
+    tier.run('pro', subject);
+    await a.client.refreshOverview();
+    await a.flow.autoSync('dataset-a');
+    await a.flow.retry('dataset-a');
+    expect(a.grant('detail').lastProgress?.percent).not.toBe(75);
+  });
   it('M5–M6 两个新邮箱建窝、加入、分享、打卡、隐私降级、换机、退出、解散', async () => {
     const { a, b, nestId, rowId } = await pair();
     expect(b.nest.getState().nests[0]!.rows[0]!.participants[0]!.progress?.detail?.value).toBe(500);
@@ -888,9 +980,8 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
       await restored.close();
     }
   });
-  it('M3 换机识别同一项目，取消不写，Pro 到期后仅原来的两窝可精确接续', async () => {
+  it('M3 Pro 换机识别同一项目，取消不写，原来的两窝可精确接续', async () => {
     await enrollBoth();
-    server.db.prepare("UPDATE accounts SET tier='free' WHERE id=?").run(fixture.aliceAccount.id);
     const b = await loginM2('新手机', fixture.aliceEmail, 'android');
     const { flow, project, grant } = handoff(b, 'new');
     const calls = jest.spyOn(b, 'recovery');
@@ -1315,6 +1406,8 @@ describe('搭子 M1 正式账号与只读找回端到端集成测试（createAcc
       const authChal = await client.requestCode(email, 'auth');
       await client.verifyCode(authChal.challengeId, readCapturedCode(email));
 
+      server.db.prepare("UPDATE accounts SET tier='pro' WHERE subject=?").run(client.getState().identity!.subject);
+      await client.refreshOverview();
       const choices = [...initialChoices];
       const createdDrafts: { id: string; draft: unknown }[] = [];
       let createdSeq = 0;

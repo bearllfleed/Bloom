@@ -1,3 +1,4 @@
+import { allowsNestCommand } from './membership';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountService } from './accountService';
 import type { NestService } from './nestService';
@@ -60,6 +61,20 @@ export function accountNestRequest(
   }
   return withTransaction(db, () => {
     const now = clock();
+    const current = db.prepare('SELECT tier FROM accounts WHERE id=? AND deleted_at IS NULL').get(id);
+    if (!current) return fail(401, '请重新登录', 'AUTH_INVALID');
+    if (current.tier !== 'pro' && !allowsNestCommand(command))
+      return fail(403, '使用搭子需要有效 Pro', 'ENTITLEMENT_REQUIRED');
+    // 邀请发出后发起人也可能已到期。与加入操作在同一事务内检查，不能消费失效邀请。
+    if ((command.type === 'preview' || command.type === 'join') && typeof command.token === 'string') {
+      const issuer = db
+        .prepare(
+          `SELECT a.tier FROM nest_invites i JOIN accounts a ON a.id=i.created_by
+        WHERE i.token_hash=? AND i.revoked_at IS NULL AND i.consumed_at IS NULL AND i.expires_at>?`,
+        )
+        .get(hashDigest(command.token), now);
+      if (issuer && issuer.tier !== 'pro') return fail(410, '这份邀请已不可用，请让朋友重新邀请', 'GONE');
+    }
     if (command.type === 'push') {
       if (!('token' in command) || Object.keys(command).some((k) => !PUSH_COMMAND_FIELDS.has(k))) return invalid();
       if (command.token !== null && (frozen || !policy.readRecovery)) return paused();
@@ -180,6 +195,17 @@ export function accountNestRequest(
       }
     }
     const { nestId, preview, token } = result.reply;
+    if (preview && current.tier !== 'pro') {
+      return done({
+        preview: {
+          name: preview.name,
+          ownerAlias: preview.ownerAlias,
+          expiresAt: preview.expiresAt,
+          pet: preview.pet,
+          petName: preview.petName,
+        },
+      });
+    }
     return done({ nestId, preview, token });
   });
 }

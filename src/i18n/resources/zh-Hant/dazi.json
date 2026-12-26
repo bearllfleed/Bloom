@@ -1,5 +1,10 @@
 {
   "common": {
+    "subscriptionIndependent": "刪除搭子帳號不會取消訂閱，請在應用程式商店另行管理。",
+    "pendingWithdrawal": "請連線確認撤回結果。確認前，其他成員仍可能看到上次分享的進度。",
+    "proRequired": "搭子需要雙方都開通 Pro。個人專案和打卡始終免費。",
+    "stopShare": "停止分享",
+    "stopShareHint": "停止同步並撤回這項分享，保留本機記錄。",
     "me": "我",
     "owner": "窩主",
     "creator": "建立者",
@@ -143,7 +148,7 @@
       "PROJECT_INCOMPATIBLE": "項目單位、計量類型不符，或處於暫停、畢業、健康關聯等不可分享狀態。",
       "SESSION_EXPIRED": "登入工作階段已失效或被撤銷，需保留非敏感步驟並重新驗證同一帳號。",
       "REAUTH_REQUIRED": "撤銷裝置或刪除帳號缺少有效近期身分複核憑證。",
-      "ENTITLEMENT_REQUIRED": "新增跨窩分享或人工替代超出一窩免費額度，需有效 Pro 權益；已存在原跨窩授權可依原位免費接續。",
+      "ENTITLEMENT_REQUIRED": "搭子需要雙方都開通 Pro。個人專案和打卡始終免費。",
       "MEMBERSHIP_GONE": "已離開小窩、被移除、小窩已解散或帳號已刪除，需清除無權快取。",
       "DEVICE_NOT_FOUND": "目標裝置不存在或不屬於目前帳號。",
       "OWNER_CHANGED": "目前裝置已不是同步裝置（已被接管或撤銷），必須退回唯讀並禁止背景自動搶回。",
@@ -154,7 +159,7 @@
       "STALE_PROGRESS": "提交基線版本落後或與伺服器最新彙總存在衝突，禁止靜默覆蓋或盲目重送。",
       "IDEMPOTENCY_CONFLICT": "同一 requestId 被用於不同的請求內容摘要。",
       "V2_UPGRADE_REQUIRED": "帳號已啟用 V3 裝置接管，必須拒絕缺少裝置與授權版本的 V2 舊寫入請求。",
-      "entitlementBoundaryReason": "未通過伺服器精確比對驗證的跨窩接續、人工替代或新增跨窩分享需要有效 Pro 權益，請先只接續一個窩或升級後重試",
+      "entitlementBoundaryReason": "搭子需要雙方都開通 Pro。個人專案和打卡始終免費。",
       "v2UpgradeClientError": "帳號已啟用新裝置接管保護，請升級到新版用戶端後執行變更操作（個人離線打卡不受影響）"
     }
   },
@@ -214,7 +219,7 @@
       "unitMismatch": "單位不同",
       "projectChangedReselect": "項目已變更，請重新選擇",
       "recoveryPaused": "同步暫時停用。你可以繼續個人打卡或停止分享，稍後請重新整理並重新確認。",
-      "entitlementRequired": "同一個項目手動接續多個小窩需要 Pro，請先選一個小窩。",
+      "entitlementRequired": "搭子需要雙方都開通 Pro。個人專案和打卡始終免費。",
       "ownerChanged": "同步裝置已更換。這支手機已停止更新。",
       "dateMismatch": "本機紀錄日與小窩日期不一致，請稍後核對。",
       "projectIncompatible": "項目單位或記錄方式不一致，請重新選擇。",

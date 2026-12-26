@@ -65,10 +65,36 @@ export function NestPrivacyScreen() {
     }
   };
 
+  const revoke = async (nestId: string, name: string, rowId?: string) => {
+    const confirmed = await overlay.confirm({
+      title: rowId ? t('common.stopShare') : t('nest.sheets.leaveTitle', { name }),
+      message: rowId ? t('common.stopShareHint') : t('nest.sheets.leaveMessage'),
+      confirmLabel: rowId ? t('common.stopShare') : t('nest.sheets.leaveButton'),
+      cancelLabel: t('common.cancel'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      if (rowId) await nestClient.unshare(nestId, rowId);
+      else await nestClient.send({ type: 'leave', nestId });
+    } catch (err) {
+      overlay.toast(
+        rowId && nestClient.getState().offline
+          ? t('common.pendingWithdrawal')
+          : err instanceof Error
+            ? err.message
+            : t('nest.privacy.deleteFailed'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     const confirmed = await overlay.confirm({
       title: t('nest.privacy.deleteTitle'),
-      message: t('nest.privacy.deleteMessage'),
+      message: [t('nest.privacy.deleteMessage'), t('common.subscriptionIndependent')].join('\n'),
       confirmLabel: t('nest.privacy.deleteConfirmLabel'),
       cancelLabel: t('common.cancel'),
       destructive: true,
@@ -117,6 +143,28 @@ export function NestPrivacyScreen() {
             <NestIdentityCard busy={state.busy} error={state.error} />
           ) : (
             <>
+              {state.privacyNests?.map((n) => (
+                <StickerCard key={n.id}>
+                  <View style={styles.section}>
+                    <AppText variant="title3">{n.name}</AppText>
+                    {n.shares.map((s, i) => (
+                      <CandyButton
+                        key={s.rowId}
+                        label={t('common.stopShare') + ' · ' + (s.name || String(i + 1))}
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => void revoke(n.id, n.name, s.rowId)}
+                      />
+                    ))}
+                    <CandyButton
+                      label={t('nest.sheets.leaveButton')}
+                      variant="danger"
+                      disabled={busy || state.offline}
+                      onPress={() => void revoke(n.id, n.name)}
+                    />
+                  </View>
+                </StickerCard>
+              ))}
               <StickerCard>
                 <View style={styles.prefRow}>
                   <View style={styles.prefText}>
@@ -129,7 +177,7 @@ export function NestPrivacyScreen() {
                   </View>
                   <CandySwitch
                     value={state.allowReminders}
-                    disabled={busy || state.offline}
+                    disabled={busy || state.offline || (!!state.accountMode && !state.pro && !state.allowReminders)}
                     accessibilityLabel={t('nest.privacy.allowRemindersLabel')}
                     onValueChange={(next) => void handleToggleReminders(next)}
                   />
@@ -153,7 +201,9 @@ export function NestPrivacyScreen() {
                       value={!!state.pushEnabled}
                       accessibilityLabel={t('nest.privacy.pushTitle')}
                       disabled={
-                        busy || state.offline || (!state.pushEnabled && (!state.pushAvailable || !supportsNestPush))
+                        busy ||
+                        state.offline ||
+                        (!state.pushEnabled && (!state.pro || !state.pushAvailable || !supportsNestPush))
                       }
                       onValueChange={(next) => {
                         setBusy(true);
@@ -183,7 +233,7 @@ export function NestPrivacyScreen() {
                         ? t('nest.privacy.statusSignedIn')
                         : t('nest.privacy.statusTestConnected'),
                       plan: state.pro ? t('nest.privacy.planPro') : t('nest.privacy.planFree'),
-                      count: state.nests.length,
+                      count: state.privacyNests?.length ?? state.nests.length,
                     })}
                   </AppText>
                   <CandyButton

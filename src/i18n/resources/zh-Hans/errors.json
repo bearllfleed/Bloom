@@ -1,5 +1,6 @@
 {
   "dazi": {
+    "ENTITLEMENT_REQUIRED": "搭子需要双方都开通 Pro。个人项目和打卡始终免费。",
     "NETWORK_ERROR": "当前无法连接搭子服务，请检查网络后重试",
     "TIMEOUT": "连接账号服务超时，请检查网络后重试",
     "ABORTED": "请求已取消",

@@ -133,13 +133,17 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
                 </View>
               ) : null}
 
-              <NestProfileForm
-                fullPage
-                submitLabel={initialProjectId ? t('nest.create.submitWithProject') : t('nest.create.submitAndInvite')}
-                busy={busy}
-                disabled={state.connected && state.offline}
-                onSubmit={executeCreate}
-              />
+              {state.connected && state.accountMode && !state.pro ? (
+                <AppText variant="body">{t('common.proRequired')}</AppText>
+              ) : (
+                <NestProfileForm
+                  fullPage
+                  submitLabel={initialProjectId ? t('nest.create.submitWithProject') : t('nest.create.submitAndInvite')}
+                  busy={busy}
+                  disabled={state.connected && state.offline}
+                  onSubmit={executeCreate}
+                />
+              )}
             </View>
           </KeyboardScrollView>
         </KeyboardForm>

@@ -39,6 +39,8 @@ export type RecoveryJournal = {
   draft: Record<string, Picked>;
   bindings: Record<string, Binding>;
   queue: Job[];
+  /** 已观察到到期的旧授权只能由用户重新确认。 */
+  suspended?: string[];
   notice?: string;
 };
 export function emptyJournal(): RecoveryJournal {
@@ -111,6 +113,16 @@ export function createManualRecovery(deps: Deps) {
     if (!v || v.epoch === undefined) throw Error(t('loginAndRefresh'));
     return v;
   };
+  function requirePro() {
+    if (view().entitlement.tier !== 'pro') throw Error(message('ENTITLEMENT_REQUIRED'));
+  }
+  function suspend(key: string, j: RecoveryJournal) {
+    j.suspended = view().grants.map((g) => g.grantId);
+    j.queue = j.queue.filter((job) => job.request.command.type === 'unshare');
+    j.bindings = {};
+    j.draft = {};
+    save(key, j);
+  }
   function check(key: string) {
     if (scope() !== key) throw Error(t('scopeChangedRecheck'));
   }
@@ -127,6 +139,7 @@ export function createManualRecovery(deps: Deps) {
   async function index(key: string) {
     check(key);
     const v = view();
+    requirePro();
     const response = await client.recovery({ requestId: id(), command: { type: 'matchCatalog' } }, () => check(key));
     check(key);
     if (response.commandType !== 'matchCatalog' || view() !== v || response.epoch !== v.epoch)
@@ -196,12 +209,6 @@ export function createManualRecovery(deps: Deps) {
         throw Error(t('checkOtherSyncingNests'));
       const match = matches.proofs.get(group.project.id);
       const exact = !!match && group.rows.every((row) => matches.hints[row.grantId]?.local === group.project.id);
-      if (
-        !exact &&
-        !v.entitlement.crossNestShareAllowed &&
-        new Set([...active, ...group.rows].map((x) => x.nestId)).size > 1
-      )
-        throw Error(message('ENTITLEMENT_REQUIRED'));
       jobs.push({
         request: {
           requestId: id(),
@@ -304,6 +311,7 @@ export function createManualRecovery(deps: Deps) {
         }
         if (c.type === 'resumeShares') {
           Object.assign(j.bindings, job.selected);
+          j.suspended = j.suspended?.filter((id) => !c.rows.some((r) => r.grantId === id));
           for (const row of c.rows) delete j.draft[row.grantId];
         }
         if (c.type === 'sync') {
@@ -324,6 +332,7 @@ export function createManualRecovery(deps: Deps) {
           if (err.code === 'OWNER_CHANGED') j.bindings = {};
           j.queue.shift();
           if (c.type === 'takeover' || err.code === 'OWNER_CHANGED') j.queue = [];
+          if (err.code === 'ENTITLEMENT_REQUIRED') suspend(key, j);
           if (err.code === 'RECOVERY_PAUSED') j.queue = j.queue.filter((x) => x.request.command.type === 'unshare');
           j.notice = message(err.code);
           save(key, j);
@@ -336,13 +345,14 @@ export function createManualRecovery(deps: Deps) {
   }
   async function flush(key: string, j: RecoveryJournal) {
     check(key);
+    if (view().entitlement.tier !== 'pro') suspend(key, j);
     if (j.queue.length) {
       await drain(key, j);
       await client.refreshOverview();
       check(key);
     }
     const v = view();
-    if (v.deviceRole !== 'sync_owner') {
+    if (v.entitlement.tier !== 'pro' || v.deviceRole !== 'sync_owner') {
       j.bindings = {};
       save(key, j);
       return;
@@ -517,6 +527,15 @@ export function createManualRecovery(deps: Deps) {
     let j = load(key);
     if (j.queue.length) return { selected: 0, created: 0, unresolved: 0 };
     const v = view();
+    if (v.entitlement.tier !== 'pro') {
+      if (
+        Object.keys(j.bindings).length ||
+        Object.keys(j.draft).length ||
+        v.grants.some((g) => !j.suspended?.includes(g.grantId))
+      )
+        suspend(key, j);
+      return { selected: 0, created: 0, unresolved: v.grants.length };
+    }
     const bindingValid = (g: Grant) => {
       const b = j.bindings[g.grantId];
       return Boolean(
@@ -530,7 +549,10 @@ export function createManualRecovery(deps: Deps) {
       );
     };
     const targets = v.grants.filter(
-      (g) => g.audienceScope === 'nest' && (v.deviceRole !== 'sync_owner' || !bindingValid(g)),
+      (g) =>
+        !j.suspended?.includes(g.grantId) &&
+        g.audienceScope === 'nest' &&
+        (v.deviceRole !== 'sync_owner' || !bindingValid(g)),
     );
     if (!targets.length) return { selected: 0, created: 0, unresolved: 0 };
 
@@ -599,6 +621,7 @@ export function createManualRecovery(deps: Deps) {
   ) {
     return exclusive(key, async () => {
       const j = load(key);
+      requirePro();
       if (j.queue.length) throw Error(t('checkLastOperation'));
       const v = view(),
         matches = pauseAll ? emptyMatches() : await index(key);
@@ -648,6 +671,7 @@ export function createManualRecovery(deps: Deps) {
     share(key: string, nestId: string, items: LocalShare[], change = false) {
       return exclusive(key, async () => {
         const j = load(key);
+        requirePro();
         let v = view();
         if (j.queue.length) throw Error(t('finishingLastSync'));
         if (v.deviceRole !== 'sync_owner' && (v.epoch !== 0 || v.grants.length)) {
@@ -786,6 +810,7 @@ export function createManualRecovery(deps: Deps) {
       return exclusive(key, async (): Promise<{ projectId: string }> => {
         if (!createProject) throw Error(t('joinCreateUnsupported'));
         const j = load(key);
+        requirePro();
         let v = view();
         if (j.queue.length) throw Error(t('finishingLastSync'));
         if (v.deviceRole !== 'sync_owner' && (v.epoch !== 0 || v.grants.length)) {
@@ -1006,6 +1031,7 @@ export function createManualRecovery(deps: Deps) {
     unshare(key: string, g: Grant) {
       return exclusive(key, async () => {
         const j = load(key);
+        if (view().entitlement.tier !== 'pro') suspend(key, j);
         if (j.queue.some((x) => !['sync', 'unshare'].includes(x.request.command.type)))
           throw Error(t('confirmLastOperationFirst'));
         delete j.bindings[g.grantId];

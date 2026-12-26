@@ -46,7 +46,8 @@ export function createAccountNestClient(
     if (cached) return cached;
     const { identity, overview: v, configured, error: accountError } = client.getState();
     const bindings: NestBinding[] = [];
-    if (v && identity && v.deviceRole === 'sync_owner') {
+    const pro = !!identity && v?.entitlement.tier === 'pro';
+    if (pro && v && v.deviceRole === 'sync_owner') {
       try {
         const j = flow.read();
         for (const g of v.grants) {
@@ -79,11 +80,21 @@ export function createAccountNestClient(
       connected: !!identity && !!v,
       offline,
       busy,
-      pro: !!v?.entitlement.crossNestShareAllowed,
+      pro,
+      privacyNests:
+        identity && v && !pro
+          ? v.nests.map((n) => ({
+              id: n.id,
+              name: n.name,
+              shares: v.grants
+                .filter((g) => g.nestId === n.id)
+                .map((g) => ({ rowId: g.rowId, name: g.visibility === 'private' ? undefined : g.name })),
+            }))
+          : undefined,
       allowReminders: v?.allowReminders ?? true,
       pushAvailable: v?.pushAvailable,
       pushEnabled: v?.pushEnabled,
-      nests: identity && v ? v.nests : [],
+      nests: pro && v ? v.nests : [],
       bindings,
       error: error ?? accountError ?? undefined,
     };
@@ -101,6 +112,8 @@ export function createAccountNestClient(
       offline = false;
       return result;
     } catch (e) {
+      if (active === device && (e as { code?: string })?.code === 'ENTITLEMENT_REQUIRED')
+        await client.refreshOverview().catch(() => {});
       if (active === device) {
         offline = (e as { kind?: string }).kind === 'network';
         if (reportGlobalError) {
@@ -130,9 +143,9 @@ export function createAccountNestClient(
     const next = client.getState().overview;
     return {
       subject: identity.subject,
-      pro: !!next?.entitlement.crossNestShareAllowed,
+      pro: next?.entitlement.tier === 'pro',
       allowReminders: next?.allowReminders ?? true,
-      nests: next?.nests ?? [],
+      nests: next?.entitlement.tier === 'pro' ? next.nests : [],
       ownKeys: [],
       ...result,
     };

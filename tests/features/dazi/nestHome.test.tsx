@@ -514,8 +514,17 @@ test('首次进入与未登录保持极简首屏，不展示本机草拟与大�
   expect(mockOpenAccountAuthSheet).toHaveBeenCalledWith(expect.objectContaining({ title: '邮箱登录' }));
 });
 
+test('免费账号只显示介绍、邀请预览入口与账号隐私，不提供创建按钮', async () => {
+  setNestState({ ...nestState, configured: true, accountMode: true, connected: true, pro: false, nests: [] });
+  await act(async () => root.render(<NestHome />));
+  expect(allText(root)).toContain('双方都开通 Pro');
+  expect(findButton(root, '邀请朋友')).toBeUndefined();
+  expect(findButton(root, '我有邀请码')).toBeDefined();
+  expect(findButton(root, '账号与隐私')).toBeDefined();
+});
+
 test('M7 阅读收件箱时才批量标记已读，且已连接空小窝展示极简入口', async () => {
-  setNestState({ ...nestState, configured: true, accountMode: true, connected: true, nests: [] });
+  setNestState({ ...nestState, configured: true, accountMode: true, connected: true, pro: true, nests: [] });
   await act(async () => root.render(<NestHome />));
   expect(allText(root)).toContain('一起坚持吧');
   expect(findButton(root, '邀请朋友')).toBeDefined();

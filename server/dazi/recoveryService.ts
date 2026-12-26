@@ -218,11 +218,6 @@ export function executeRecovery(
         )
       )
         reject('PROJECT_INCOMPATIBLE');
-      const active = new Set(
-        grants.filter((g) => g.projectKey === c.projectKey && g.syncState === 'active').map((g) => g.nestId),
-      );
-      for (const r of c.rows) active.add(r.nestId);
-      if (active.size > 1 && account.tier !== 'pro' && !exact) reject('ENTITLEMENT_REQUIRED');
       const updatedRows = c.rows.map((r) => {
         const g = find(r, r.expectedGrantVersion);
         if (g.projectKey !== c.projectKey) reject('GRANT_CHANGED');

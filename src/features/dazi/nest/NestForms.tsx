@@ -510,6 +510,8 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
     }
   };
 
+  const accountState = nestClient.getState();
+  const requiresPro = accountState.accountMode && accountState.connected && !accountState.pro;
   const activePreview = previewMatch && previewMatch.token === token.trim() ? previewMatch.invite : null;
 
   return (
@@ -583,9 +585,11 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
             <AppText variant="title2" numberOfLines={1} align="center">
               {activePreview.name}
             </AppText>
-            <AppText variant="caption" tone="muted" align="center">
-              {t('nest.forms.existingMembers', { count: activePreview.memberCount ?? 1 })}
-            </AppText>
+            {!requiresPro && activePreview.memberCount !== undefined ? (
+              <AppText variant="caption" tone="muted" align="center">
+                {t('nest.forms.existingMembers', { count: activePreview.memberCount })}
+              </AppText>
+            ) : null}
           </View>
 
           {error ? (
@@ -596,12 +600,18 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
             </View>
           ) : null}
 
-          <SketchButton
-            label={busyJoin ? t('nest.forms.joining') : t('nest.forms.joinNest')}
-            loading={busyJoin}
-            disabled={busyJoin || busyPreview || offline}
-            onPress={() => void handleJoin()}
-          />
+          {requiresPro ? (
+            <AppText variant="body" align="center">
+              {t('common.proRequired')}
+            </AppText>
+          ) : (
+            <SketchButton
+              label={busyJoin ? t('nest.forms.joining') : t('nest.forms.joinNest')}
+              loading={busyJoin}
+              disabled={busyJoin || busyPreview || offline}
+              onPress={() => void handleJoin()}
+            />
+          )}
           <CandyButton
             label={t('nest.forms.notNow')}
             variant="text"

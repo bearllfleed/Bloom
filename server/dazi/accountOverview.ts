@@ -468,8 +468,23 @@ export function buildRecoveryOverview(params: BuildRecoveryOverviewParams): Buil
     syncOwnerDevice,
     devices: sanitizedDevices,
     entitlement,
-    nests: pagedNests,
-    grants: pagedGrants,
+    // 失去权益后仅保留本人撤回和退出所需的关系，禁止读取队友、项目、消息与宠物进度。
+    nests:
+      account.tier === 'pro'
+        ? pagedNests
+        : pagedNests.map((n) => ({
+            id: n.id,
+            name: n.name,
+            me: n.me,
+            createdAt: n.createdAt,
+            pet: n.pet,
+            petName: '',
+            members: n.members.filter((m) => m.id === n.me),
+            rows: [],
+            messages: [],
+            footprints: 0,
+          })),
+    grants: account.tier === 'pro' ? pagedGrants : pagedGrants.map((g) => ({ ...g, lastProgress: undefined })),
     ...(nextCursor ? { nextCursor } : {}),
   };
 

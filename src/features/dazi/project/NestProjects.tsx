@@ -126,6 +126,10 @@ export function openNestProjects(options: OpenNestProjectsOptions): void {
   const state: NestState = nestClient.getState();
   const ts = (key: string) => translate(`project.sheet.${key}`, { ns: 'dazi' });
 
+  if (state.accountMode && state.connected && !state.pro) {
+    openInfoSheet(translate('nest.privacy.title', { ns: 'dazi' }), translate('common.proRequired', { ns: 'dazi' }));
+    return;
+  }
   if (options.mode === 'share') {
     if (!options.projectId) return;
     const project = getProject(options.projectId);

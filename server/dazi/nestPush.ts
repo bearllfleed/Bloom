@@ -167,7 +167,7 @@ export async function dispatchPush(db: DatabaseSync, now: number, deliver = expo
   const job = db
     .prepare(
       `SELECT q.*,p.token,p.locale,p.time_zone,a.subject,m.created_at,m.reaction,coalesce(pref.allow_reminders,1) allowed,
- EXISTS(SELECT 1 FROM account_sessions s WHERE s.device_id=q.device_id AND s.revoked_at IS NULL AND s.refresh_expires_at>?) active
+ a.tier='pro' AND EXISTS(SELECT 1 FROM account_sessions s WHERE s.device_id=q.device_id AND s.revoked_at IS NULL AND s.refresh_expires_at>?) active
  FROM nest_push_queue q JOIN nest_push_devices p USING(device_id) JOIN accounts a ON p.account_id=a.id
  JOIN nest_messages m ON m.id=q.message_id LEFT JOIN nest_preferences pref ON pref.account_id=p.account_id
  WHERE q.due<=? ORDER BY q.due LIMIT 1`,

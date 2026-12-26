@@ -170,7 +170,8 @@ export async function seedSyntheticJiaYiFixture(params: SyntheticFixtureParams):
   // 发布跨窝同一项目在 V2 NestService 中需要 Pro 权益；完成后再恢复为目标 aliceTier（便于测试 Pro 到期场景）
   params.db.prepare('UPDATE accounts SET tier = ? WHERE id = ?').run('pro', aliceAuth.account.id);
   const aliceForSeed: NestAccount = { ...aliceAuth.account, tier: 'pro' };
-  const bobForSeed: NestAccount = bobAuth.account;
+  params.db.prepare("UPDATE accounts SET tier='pro' WHERE id=?").run(bobAuth.account.id);
+  const bobForSeed: NestAccount = { ...bobAuth.account, tier: 'pro' };
 
   const nestService = new NestService(params.db, clock);
   let seq = 0;
@@ -367,7 +368,7 @@ export async function seedSyntheticJiaYiFixture(params: SyntheticFixtureParams):
     bobEmail,
     aliceTier,
     aliceAccount: { ...aliceAuth.account, tier: aliceTier },
-    bobAccount: bobAuth.account,
+    bobAccount: bobForSeed,
     aliceOldSession: keepOldSessions ? aliceSession : null,
     bobSession: keepOldSessions ? bobSession : null,
     aliceWaterProjectKey,

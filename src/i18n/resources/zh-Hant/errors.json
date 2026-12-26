@@ -1,5 +1,6 @@
 {
   "dazi": {
+    "ENTITLEMENT_REQUIRED": "搭子需要雙方都開通 Pro。個人專案和打卡始終免費。",
     "NETWORK_ERROR": "目前無法連線至夥伴服務，請檢查網路後重試",
     "TIMEOUT": "連線帳號服務逾時，請檢查網路後重試",
     "ABORTED": "請求已取消",

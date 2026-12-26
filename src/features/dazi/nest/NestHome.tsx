@@ -633,12 +633,21 @@ export function NestHome({
           <AppText variant="callout" tone="secondary" align="center">
             {nestCopy.emptyHeroBody}
           </AppText>
+          {state.accountMode && !state.pro ? (
+            <AppText variant="callout" tone="secondary" align="center">
+              {t('common.proRequired')}
+            </AppText>
+          ) : null}
           <View style={styles.emptyActions}>
-            <CandyButton
-              label={t('nest.home.inviteFriends')}
-              disabled={state.connected && state.offline}
-              onPress={openCreateRoute}
-            />
+            {state.accountMode && state.connected && !state.pro ? (
+              <CandyButton label={t('nest.privacy.title')} onPress={() => router.push('/dazi/privacy')} />
+            ) : (
+              <CandyButton
+                label={t('nest.home.inviteFriends')}
+                disabled={state.connected && state.offline}
+                onPress={openCreateRoute}
+              />
+            )}
             <CandyButton
               label={t('nest.home.haveInviteCode')}
               variant="secondary"

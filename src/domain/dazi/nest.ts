@@ -156,6 +156,7 @@ export type NestBinding = {
 };
 export type NestState = {
   accountMode?: boolean;
+  privacyNests?: { id: string; name: string; shares: { rowId: string; name?: string }[] }[];
   pushEnabled?: boolean;
   pushAvailable?: boolean;
   configured: boolean;

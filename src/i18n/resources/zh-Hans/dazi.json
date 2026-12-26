@@ -1,5 +1,10 @@
 {
   "common": {
+    "subscriptionIndependent": "删除搭子账号不会取消订阅，请在应用商店单独管理。",
+    "pendingWithdrawal": "请联网确认撤回结果。确认前，其他成员仍可能看到上次分享的进度。",
+    "proRequired": "搭子需要双方都开通 Pro。个人项目和打卡始终免费。",
+    "stopShare": "停止分享",
+    "stopShareHint": "停止同步并撤回这项分享，保留本机记录。",
     "me": "我",
     "owner": "窝主",
     "creator": "创建者",
@@ -143,7 +148,7 @@
       "PROJECT_INCOMPATIBLE": "项目单位、计量类型不匹配，或处于暂停、毕业、健康关联等不可分享状态。",
       "SESSION_EXPIRED": "登录会话已失效或被撤销，需保留非敏感步骤并重新验证同一账号。",
       "REAUTH_REQUIRED": "撤销设备或注销账号缺少有效近期身份复核凭据。",
-      "ENTITLEMENT_REQUIRED": "新增跨窝分享或人工替代超出一窝免费额度，需有效 Pro 权益；已存在原跨窝授权按原位免费接续。",
+      "ENTITLEMENT_REQUIRED": "搭子需要双方都开通 Pro。个人项目和打卡始终免费。",
       "MEMBERSHIP_GONE": "已退出小窝、被移除、小窝已解散或账号已注销，需清理无权缓存。",
       "DEVICE_NOT_FOUND": "目标设备不存在或不属于当前账号。",
       "OWNER_CHANGED": "当前设备已不是同步设备（已被接管或撤销），必须退回只读并禁止后台自动抢回。",
@@ -154,7 +159,7 @@
       "STALE_PROGRESS": "提交基线版本落后或与服务端最新汇总存在冲突，禁止静默覆盖或盲目重发。",
       "IDEMPOTENCY_CONFLICT": "同一 requestId 被用于不同的请求内容摘要。",
       "V2_UPGRADE_REQUIRED": "账号已启用 V3 设备接管，必须拒绝缺少设备与授权版本的 V2 旧写请求。",
-      "entitlementBoundaryReason": "未通过服务端精确匹配核验的跨窝接续、人工替代或新增跨窝分享需要有效 Pro 权益，请先只接续一个窝或升级后重试",
+      "entitlementBoundaryReason": "搭子需要双方都开通 Pro。个人项目和打卡始终免费。",
       "v2UpgradeClientError": "账号已启用新设备接管保护，请升级到新版客户端后执行变更操作（个人离线打卡不受影响）"
     }
   },
@@ -214,7 +219,7 @@
       "unitMismatch": "单位不同",
       "projectChangedReselect": "项目已变化，请重新选择",
       "recoveryPaused": "同步暂时停用。你可以继续个人打卡或停止分享，稍后请刷新并重新确认。",
-      "entitlementRequired": "同一个项目手动接续多个小窝需要 Pro，请先选一个小窝。",
+      "entitlementRequired": "搭子需要双方都开通 Pro。个人项目和打卡始终免费。",
       "ownerChanged": "同步设备已更换。这台手机已停止更新。",
       "dateMismatch": "本机记录日和小窝日期不一致，请稍后核对。",
       "projectIncompatible": "项目单位或记录方式不一致，请重新选择。",

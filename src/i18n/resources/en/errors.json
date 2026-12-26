@@ -1,5 +1,6 @@
 {
   "dazi": {
+    "ENTITLEMENT_REQUIRED": "Both friends need Pro to use Nests. Personal habits and check-ins stay free.",
     "NETWORK_ERROR": "Couldn't reach the Nest service. Check your connection and try again.",
     "TIMEOUT": "Connection timed out. Check your network and try again.",
     "ABORTED": "Request canceled",
