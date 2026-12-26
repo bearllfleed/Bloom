@@ -739,7 +739,8 @@ describe('Bloom M2 服务端只读找回与账号 HTTP + SQLite 联调测试', (
 
     const startServeChild = (args: string[], env: NodeJS.ProcessEnv) =>
       new Promise<{ url: string; stop: () => Promise<void> }>((resolve, reject) => {
-        const child = spawn('npx', ['tsx', 'server/dazi/accountCli.ts', 'serve', ...args], {
+        // 直接持有服务进程，避免终止 npx 后其子进程仍占用端口与测试管道。
+        const child = spawn(process.execPath, ['--import', 'tsx', 'server/dazi/accountCli.ts', 'serve', ...args], {
           env,
           stdio: ['ignore', 'pipe', 'pipe'],
         });
