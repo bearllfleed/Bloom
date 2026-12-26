@@ -3,9 +3,11 @@
  */
 import { useTheme } from '@/ui/theme/ThemeProvider';
 
-import { projectIcons, type ProjectIconId } from './generated/projectIcons';
+import { isSpecialIcon, type SpecialIcon } from '@/domain/membership/appearance';
+import { ProProjectIcon } from './ProProjectIcon';
+import { projectIcons, type ProjectIconId as StandardId } from './generated/projectIcons';
 
-export type { ProjectIconId };
+export type ProjectIconId = StandardId | SpecialIcon;
 
 export interface ProjectIconProps {
   id: string;
@@ -18,13 +20,15 @@ export interface ProjectIconProps {
 const FALLBACK: ProjectIconId = 'collect/star';
 
 export function isProjectIconId(id: string): id is ProjectIconId {
-  return id in projectIcons;
+  return isSpecialIcon(id) || Object.prototype.hasOwnProperty.call(projectIcons, id);
 }
 
 export function ProjectIcon({ id, size = 44, sticker = false, mono = false }: ProjectIconProps) {
   const { scheme } = useTheme();
   const iconId = isProjectIconId(id) ? id : FALLBACK;
-  const Component = projectIcons[iconId];
+
   const outline = sticker ? '#FFFFFF' : scheme === 'dark' ? 'rgba(241,243,242,0.85)' : undefined;
+  if (isSpecialIcon(iconId)) return <ProProjectIcon id={iconId} size={size} mono={mono} outline={outline} />;
+  const Component = projectIcons[iconId];
   return <Component size={size} outline={outline} mono={mono} />;
 }

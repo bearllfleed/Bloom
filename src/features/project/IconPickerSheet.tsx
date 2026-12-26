@@ -15,6 +15,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { specialIcons, isSpecialIcon } from '@/domain/membership/appearance';
+import { hasAppearancePro } from '@/stores/appearanceAccess';
+import { openMembership } from '@/features/membership/entry';
 import { iconPickerCopy } from '@/copy/project';
 import { useT } from '@/i18n';
 import { haptics } from '@/platform/haptics';
@@ -56,7 +59,9 @@ function IconCell({ id, selected, onPress }: { id: string; selected: boolean; on
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const fallback = projectIconRegistry.find((i) => i.id === id)?.name ?? id;
-  const name = t(`iconPicker.icons.${id.replace('/', '_')}`, { defaultValue: fallback });
+  const name = isSpecialIcon(id)
+    ? t('personal.' + id.slice(4), { ns: 'settings' })
+    : t(`iconPicker.icons.${id.replace('/', '_')}`, { defaultValue: fallback });
   return (
     <Pressable
       accessibilityRole="button"
@@ -127,14 +132,24 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
           );
         })
         .map((i) => i.id);
-      return [{ id: 'search', title: '', icons }];
+      const extras = specialIcons.filter(
+        (id) =>
+          t('personal.' + id.slice(4), { ns: 'settings' })
+            .toLowerCase()
+            .includes(q) || id.includes(q),
+      );
+      return [
+        { id: 'search', title: '', icons },
+        ...(extras.length ? [{ id: 'pro', title: t('personal.icons', { ns: 'settings' }), icons: extras }] : []),
+      ];
     }
     const recent = recentIcons().filter((id) => projectIconRegistry.some((i) => i.id === id));
-    const byCategory = projectIconCategories.map((c) => ({
+    const byCategory: Section[] = projectIconCategories.map((c) => ({
       id: c.id,
       title: t(`iconPicker.categories.${c.id}`, { defaultValue: c.name }),
       icons: projectIconRegistry.filter((i) => i.category === c.id).map((i) => i.id),
     }));
+    byCategory.push({ id: 'pro', title: t('personal.icons', { ns: 'settings' }), icons: [...specialIcons] });
     return recent.length > 0
       ? [{ id: 'recent', title: iconPickerCopy.recentTitle, icons: recent }, ...byCategory]
       : byCategory;
@@ -158,6 +173,10 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
   }, [active, query, sections]);
 
   const pick = (id: string) => {
+    if (isSpecialIcon(id) && id !== value && !hasAppearancePro()) {
+      openMembership({ origin: 'appearance' });
+      return;
+    }
     haptics.selection();
     setPicked(id);
     setTimeout(() => {
@@ -209,6 +228,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
       id: c.id,
       name: t(`iconPicker.categoryChips.${c.id}`, { defaultValue: c.name.slice(0, 2) }),
     })),
+    { id: 'pro', name: 'Pro' },
   ];
 
   return (
@@ -300,7 +320,7 @@ export function IconPickerSheet({ value, onPick }: { value: string; onPick: (id:
             </View>
           </View>
         ))}
-        {query && sections[0]?.icons.length === 0 ? (
+        {query && sections.every((s) => !s.icons.length) ? (
           <View style={styles.empty}>
             <SpotIllustration spot="diary" size={110} />
             <AppText variant="body" tone="secondary">

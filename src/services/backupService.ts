@@ -110,6 +110,7 @@ const PREFS_DEFAULTS: Prefs = {
   appearance: 'system',
   language: 'system',
   themeColor: 'sage',
+  checkinEffect: 'classic',
   customTheme: null,
   weekStart: 1,
   dayEndHour: 0,
@@ -168,6 +169,10 @@ function normalizePrefs(raw: Partial<Prefs> | undefined): Prefs {
         : PREFS_DEFAULTS.appearance,
     language: isLanguagePreference(source.language) ? source.language : PREFS_DEFAULTS.language,
     themeColor: typeof source.themeColor === 'string' ? source.themeColor : PREFS_DEFAULTS.themeColor,
+    checkinEffect:
+      source.checkinEffect === 'off' || source.checkinEffect === 'blossom' || source.checkinEffect === 'leaves'
+        ? source.checkinEffect
+        : 'classic',
     customTheme: source.customTheme ?? null,
     weekStart: typeof source.weekStart === 'number' ? source.weekStart : PREFS_DEFAULTS.weekStart,
     dayEndHour:

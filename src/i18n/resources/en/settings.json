@@ -48,7 +48,9 @@
     "check": "Check original order",
     "cancelled": "Purchase canceled",
     "failed": "Failed. Try again.",
-    "notFound": "No active subscription found. Check your store account."
+    "notFound": "No active subscription found. Check your store account.",
+    "appearance": "Personalize appearance",
+    "appearanceHint": "Get Pro to use exclusive themes, project icons and check-in effects."
   },
   "me": {
     "title": "Me",
@@ -263,5 +265,34 @@
     "daziDisabled": "Off",
     "daziChecking": "Checking…",
     "daziSignIn": "Sign in / Recover"
+  },
+  "personal": {
+    "title": "Personalize appearance",
+    "theme": "Theme",
+    "effect": "Check-in effect",
+    "sample": "Morning reading",
+    "done": "Goal met",
+    "dark": "Preview dark mode",
+    "light": "Preview light mode",
+    "reduced": "Reduce Motion is on. Check-in effects are paused.",
+    "iconHint": "Find exclusive icons in the Pro category when you create or edit a project.",
+    "demo": "Dev · Enable Pro appearance for this session",
+    "endDemo": "End appearance test",
+    "apply": "Apply appearance",
+    "icons": "Pro icons",
+    "chooseFree": "Choose a free icon to save",
+    "sage": "Paper & pine",
+    "dew": "Forest dew",
+    "peach": "Peach sunset",
+    "sea": "Sea breeze",
+    "moonlight": "Moonlit garden",
+    "classic": "Classic",
+    "off": "Off",
+    "blossom": "Petal burst",
+    "leaves": "Dancing leaves",
+    "sprout": "Potted plant",
+    "sunrise": "Sunrise",
+    "orbit": "Planet",
+    "cocoa": "Hot cocoa"
   }
 }

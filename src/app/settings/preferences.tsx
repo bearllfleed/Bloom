@@ -19,6 +19,7 @@ import { AppText } from '@/ui/components/AppText';
 import { CandySwitch } from '@/ui/components/CandySwitch';
 import { DotPaper } from '@/ui/components/DotPaper';
 import { TopBar } from '@/ui/components/TopBar';
+import { openAppearance } from '@/features/appearance/entry';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { inset, space } from '@/ui/tokens';
 import { SketchBox, SketchChip, SketchRow, SketchTabs, SketchUnderline } from '@/ui/windowJournal/SketchPrimitives';
@@ -86,6 +87,7 @@ export default function PreferencesScreen() {
             <AppText variant="caption" tone="secondary" style={styles.hint}>
               {prefsCopy.appearanceHint}
             </AppText>
+            <SketchRow seed={140} icon="star" label={t('personal.title')} onPress={openAppearance} showDivider />
           </SketchBox>
 
           <SketchBox radius={16} seed={139} style={styles.card}>

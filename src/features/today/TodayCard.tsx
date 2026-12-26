@@ -41,6 +41,7 @@ import { useMotionReduced } from '@/ui/motion';
 import { useScreenActive } from '@/ui/motion/idle';
 import { samplePress } from '@/ui/motion/pressTrace';
 import { useCommitPerfTrace } from '@/ui/motion/useCommitPerfTrace';
+import { PetalBurst } from '@/ui/components/PetalBurst';
 import { useTheme } from '@/ui/theme/ThemeProvider';
 import { space } from '@/ui/tokens';
 import { JournalIcon } from '@/ui/windowJournal/NavIcons';
@@ -308,7 +309,8 @@ export const TodayCard = memo(function TodayCard({
   showDivider?: boolean;
 }) {
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, checkinEffect } = useTheme();
+  const [burst, setBurst] = useState(0);
   const { t } = useT('today');
   const { fontScale } = useWindowDimensions();
   const { project, state } = item;
@@ -333,12 +335,14 @@ export const TodayCard = memo(function TodayCard({
   const bloomScale = useSharedValue(1);
   const swipeProgress = useSharedValue(0);
   const barRatio = useSharedValue(progressRatioOf(item, date, today) ?? 0);
-  const prevDoneRef = useRef({ done: state.bloomed, date });
+  const isCompleted = state.dayCompleted || state.bloomed;
+  const prevDoneRef = useRef({ done: isCompleted, date, projectId: project.id });
+  const animate = !reduced && checkinEffect !== 'off';
 
   useEffect(() => {
-    if (pulseToken === 0 || reduced) return;
+    if (pulseToken === 0 || !animate) return;
     pulse.value = withSequence(withTiming(1.015, { duration: 160 }), withTiming(1, { duration: 200 }));
-  }, [pulse, pulseToken, reduced]);
+  }, [pulse, pulseToken, animate]);
 
   useEffect(() => {
     const nextRatio = progressRatioOf(item, date, today) ?? 0;
@@ -347,18 +351,21 @@ export const TodayCard = memo(function TodayCard({
 
   useEffect(() => {
     const before = prevDoneRef.current;
-    prevDoneRef.current = { done: state.bloomed, date };
-    if (before.date !== date) return;
-    if (!before.done && state.bloomed && !reduced) {
+    prevDoneRef.current = { done: isCompleted, date, projectId: project.id };
+    if (!animate || !isCompleted || before.date !== date || before.projectId !== project.id) {
+      setBurst(0);
+      bloomScale.value = 1;
+      return;
+    }
+    if (!before.done) {
+      if (checkinEffect === 'blossom' || checkinEffect === 'leaves') setBurst(1);
       bloomScale.value = 0.4;
       bloomScale.value = withSequence(
         withTiming(1.22, { duration: 180, easing: Easing.out(Easing.back(2)) }),
         withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }),
       );
-    } else if (before.done && !state.bloomed) {
-      bloomScale.value = 1;
     }
-  }, [bloomScale, date, reduced, state.bloomed]);
+  }, [bloomScale, date, animate, isCompleted, project.id, checkinEffect]);
 
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
   const bloomStyle = useAnimatedStyle(() => ({ transform: [{ scale: bloomScale.value }] }));
@@ -450,7 +457,6 @@ export const TodayCard = memo(function TodayCard({
   }, [date, measure, onOpenDetail, project, router, state.count, state.tapAction, t, today]);
 
   const blocked = date > today ? 'future' : state.tapAction === 'blocked' ? state.blockReason : null;
-  const isCompleted = state.dayCompleted || state.bloomed;
 
   const onCheckInPress = () => {
     if (blocked || state.tapAction === 'blocked') {
@@ -513,6 +519,14 @@ export const TodayCard = memo(function TodayCard({
     if (isCompleted) {
       return (
         <Animated.View style={[styles.doneTag, bloomStyle]}>
+          {burst > 0 && animate && (checkinEffect === 'blossom' || checkinEffect === 'leaves') ? (
+            <PetalBurst
+              trigger={burst}
+              tone={checkinEffect === 'leaves' ? 'moss' : 'petal'}
+              radius={checkinEffect === 'leaves' ? 24 : 32}
+              count={checkinEffect === 'leaves' ? 6 : 8}
+            />
+          ) : null}
           <PoppyMark size={19} color={colors.petal} />
           <AppText variant="caption" color={colors.primary} style={styles.doneText}>
             {t('card.met')}

@@ -1,3 +1,5 @@
+import { bindAppearanceAccess, hasAppearancePro } from '@/stores/appearanceAccess';
+import { canSaveIcon, effectiveAppearance, specialIcons } from '@/domain/membership/appearance';
 import { billingPeriods, proCapabilities, isSnapshot, type MembershipStatus } from '@/domain/membership/entitlement';
 import { createMembershipService } from '@/services/membership/membershipService';
 import { createDevelopmentSource } from '@/services/membership/development';
@@ -151,4 +153,47 @@ test('拒绝其他账号和过期或未来的快照，切换账号立即清除�
   expect(service.status()).toBe('unknown');
   for (let n = 0; n < 3; n++) expect(await service.refresh()).toBe(false);
   expect(service.access('dazi.access')).toBe('refresh');
+});
+
+test.each([120, 200])('核验缓存截止 %i，订阅或缓存先到期时通知外观回退', async (cacheUntil) => {
+  jest.useFakeTimers();
+  let now = 100;
+  const service = createMembershipService(
+    async () => ({ ...pro, cacheUntil }),
+    () => now,
+  );
+  const release = bindAppearanceAccess(service);
+  const observed: boolean[] = [];
+  const unsubscribe = service.subscribe(() => observed.push(hasAppearancePro()));
+  try {
+    service.reset('a');
+    await service.refresh();
+    expect(effectiveAppearance('dew', 'leaves', hasAppearancePro())).toEqual({ theme: 'dew', effect: 'leaves' });
+    now = Math.min(cacheUntil, pro.expiresAt);
+    jest.advanceTimersByTime(now - 100);
+    expect(observed.slice(-2)).toEqual([true, false]);
+    expect(effectiveAppearance('dew', 'leaves', hasAppearancePro())).toEqual({ theme: 'sage', effect: 'classic' });
+  } finally {
+    unsubscribe();
+    release();
+    jest.useRealTimers();
+  }
+});
+
+test('备份中的未知外观回退，动效关闭在免费状态仍生效', () => {
+  expect(effectiveAppearance('unknown', 'unknown', true)).toEqual({ theme: 'sage', effect: 'classic' });
+  expect(effectiveAppearance('sea', 'off', false)).toEqual({ theme: 'sage', effect: 'off' });
+});
+test.each(specialIcons)('到期允许保留原图标 %s，禁止新增和换用其他专属图标', (id) => {
+  expect(canSaveIcon(id, id, false)).toBe(true);
+  expect(canSaveIcon(id, undefined, false)).toBe(false);
+  expect(
+    canSaveIcon(
+      id,
+      specialIcons.find((i) => i !== id),
+      false,
+    ),
+  ).toBe(false);
+  expect(canSaveIcon('collect/star', id, false)).toBe(true);
+  expect(canSaveIcon(id, undefined, true)).toBe(true);
 });

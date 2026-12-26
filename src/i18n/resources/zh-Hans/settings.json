@@ -48,7 +48,9 @@
     "check": "查询原订单",
     "cancelled": "已取消购买",
     "failed": "操作失败，请重试",
-    "notFound": "未找到有效订阅，请核对商店账号。"
+    "notFound": "未找到有效订阅，请核对商店账号。",
+    "appearance": "个性化外观",
+    "appearanceHint": "开通 Pro 后即可应用专属主题、项目图标和打卡动效。"
   },
   "me": {
     "title": "我的",
@@ -263,5 +265,34 @@
     "daziDisabled": "未开启",
     "daziChecking": "检查中…",
     "daziSignIn": "登录 / 找回"
+  },
+  "personal": {
+    "title": "个性化外观",
+    "theme": "主题配色",
+    "effect": "打卡动效",
+    "sample": "晨间阅读",
+    "done": "已达标",
+    "dark": "预览深色",
+    "light": "预览浅色",
+    "reduced": "已开启减少动态效果，打卡动效已暂停。",
+    "iconHint": "新建或编辑项目时，可在图标选择器的 Pro 分类中查看专属图标。",
+    "demo": "开发测试 · 本次启动启用 Pro 外观",
+    "endDemo": "结束外观测试",
+    "apply": "应用外观",
+    "icons": "Pro 专属图标",
+    "chooseFree": "请选择免费图标后保存",
+    "sage": "暖纸松绿",
+    "dew": "晨露森林",
+    "peach": "蜜桃日落",
+    "sea": "海盐微风",
+    "moonlight": "月光花园",
+    "classic": "经典",
+    "off": "关闭",
+    "blossom": "花瓣绽放",
+    "leaves": "绿叶飞舞",
+    "sprout": "盆栽",
+    "sunrise": "日出",
+    "orbit": "星球",
+    "cocoa": "热可可"
   }
 }

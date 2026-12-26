@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { openAppearance } from '@/features/appearance/entry';
 import { translate, useT } from '@/i18n';
 import { isDevToolsEnabled } from '@/platform/appVariant';
 import { isBusy, needsConfirmation, type Checkout, type StoreResult } from '@/services/membership/checkout';
@@ -171,7 +172,7 @@ export function MembershipSheet({ entry, close }: { entry: Entry; close: () => v
           {copy(entry.origin)}
         </AppText>
         <AppText variant="callout" tone="secondary" align="center">
-          {copy('benefit')}
+          {copy(entry.origin === 'appearance' ? 'appearanceHint' : 'benefit')}
         </AppText>
         {!preview ? (
           <StickerCard style={{ gap: space.sm }}>
@@ -194,6 +195,9 @@ export function MembershipSheet({ entry, close }: { entry: Entry; close: () => v
               </AppText>
             ) : null}
           </StickerCard>
+        ) : null}
+        {!preview && entry.origin === 'me' ? (
+          <ListRow label={copy('appearance')} detail={copy('appearanceHint')} onPress={openAppearance} />
         ) : null}
         {checkout ? (
           <Purchase

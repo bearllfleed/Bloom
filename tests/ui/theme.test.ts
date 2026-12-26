@@ -43,3 +43,20 @@ test('浅色保持暖纸松绿、深色保持暖炭灰与鼠尾草绿', () => {
     expect(contrast(surface, dark.colors.primary)).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+describe.each(['dew', 'peach', 'sea', 'moonlight'] as const)('%s', (id) => {
+  test.each(['light', 'dark'] as const)('%s 预览隔离与主题对比度', (scheme) => {
+    const original = themeFor(scheme);
+    const { colors, heat } = themeFor(scheme, id);
+    expect(colors.primary).not.toBe(original.colors.primary);
+    expect(heat).toHaveLength(5);
+    expect(heat[4]).toBe(colors.primary);
+    expect(contrast(colors.primary, colors.onPrimary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.link, colors.accentSofter)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of [colors.background, colors.card, colors.sunken]) {
+      expect(contrast(colors.text, surface)).toBeGreaterThanOrEqual(7);
+      expect(contrast(colors.textSecondary, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(themeFor(scheme)).toEqual(original);
+  });
+});

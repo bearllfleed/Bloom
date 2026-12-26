@@ -12,6 +12,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { canSaveIcon } from '@/domain/membership/appearance';
+import { hasAppearancePro } from '@/stores/appearanceAccess';
 import { formatMonthDay } from '@/domain/date';
 import { describeRule, durationLabel, isSameRule, type DurationPreset } from '@/domain/project';
 import type { LocalDate, WeekStart } from '@/domain/types';
@@ -256,6 +258,11 @@ export function ProjectForm({
       feedback.error('empty-project');
       setNameError(formCopy.nameEmpty);
       nameInput.current?.focus();
+      return;
+    }
+    if (!canSaveIcon(draft.iconId, mode === 'edit' ? initial.iconId : undefined, hasAppearancePro())) {
+      overlay.toast(t('personal.chooseFree', { ns: 'settings' }));
+      openIcons();
       return;
     }
     const cleanDraft: ProjectDraft = {

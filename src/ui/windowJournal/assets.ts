@@ -1,4 +1,5 @@
 /** 窗景、宠物肖像、心情、手绘物件与图鉴的静态资源。 */
+import { isSpecialIcon } from '@/domain/membership/appearance';
 import type { ImageSourcePropType } from 'react-native';
 
 import { night } from '../tokens/palette';
@@ -662,6 +663,7 @@ const ICON_TO_SPOT: Record<string, SpotObjectId> = {
 
 /** 按图标 ID 或项目名称智能匹配手绘水粉物件；未命中返回 null 以优雅回退矢量图标 */
 export function resolveSpotObject(iconId?: string, projectName?: string): SpotObjectId | null {
+  if (iconId && isSpecialIcon(iconId)) return null;
   // 早期未选图标的项目统一存为星星，保留其按常用名称识别物件的展示。
   if (iconId === 'collect/star' && projectName?.trim()) {
     const matched = resolveSpotObject(undefined, projectName);

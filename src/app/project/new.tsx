@@ -6,6 +6,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { isSpecialIcon } from '@/domain/membership/appearance';
+import { hasAppearancePro } from '@/stores/appearanceAccess';
 import { formatMonthDay } from '@/domain/date';
 import type { ProjectKind } from '@/domain/dazi/nest';
 import { templateById } from '@/copy/templates';
@@ -61,7 +63,11 @@ export default function NewProjectScreen() {
   const handledReturnRef = useRef(false);
 
   const [initial] = useState(() => {
-    if (source) return anotherRoundDraft(source, today);
+    if (source) {
+      const draft = anotherRoundDraft(source, today);
+      if (isSpecialIcon(draft.iconId) && !hasAppearancePro()) draft.iconId = 'collect/star';
+      return draft;
+    }
     const base = defaultDraft(today);
     if (requiredKind) {
       const name = typeof daziName === 'string' ? daziName.slice(0, 20) : '';

@@ -1,17 +1,15 @@
-/**
- * 窗边日记深浅主题：仅保留经过手工调校的「暖纸日间」与「暖炭灰」两套语义配色，
- * 保证全站按钮、插画、图表与悬浮玻璃层始终视觉统一。
- */
+import type { ThemeId } from '@/domain/membership/appearance';
+import { applyPalette } from './appearance';
 import { colorSchemes, type ColorScheme, type SemanticColors } from './colors';
 import { ink, night, paper, sage } from './palette';
 
-/** 兼容旧版偏好与备份里的字段类型，不再用于切换全局配色 */
+/** 兼容旧版偏好与备份里的字段类型，读取时验证主题 ID */
 export type ThemeColor = string;
 
 const LIGHT_HEAT = ['#E7EDDC', '#C2D1B8', '#98B28E', '#6D8E66', sage[500]] as const;
 const DARK_HEAT = [night.weak, '#4B564B', '#657860', '#859B7B', sage.dark] as const;
 
-export function themeFor(scheme: ColorScheme) {
+export function themeFor(scheme: ColorScheme, id: ThemeId = 'sage') {
   const dark = scheme === 'dark';
   const base = colorSchemes[scheme];
 
@@ -51,10 +49,10 @@ export function themeFor(scheme: ColorScheme) {
     sunken: dark ? night.sunken : paper.sunken,
   };
 
-  const heat = dark ? [...DARK_HEAT] : [...LIGHT_HEAT];
+  const heat = id !== 'sage' ? applyPalette(colors, scheme, id) : dark ? [...DARK_HEAT] : [...LIGHT_HEAT];
   const surfaces = {
-    paper: background,
-    glass: card,
+    paper: colors.background,
+    glass: colors.card,
     highlight: `linear-gradient(180deg, ${dark ? '#ffffff14' : '#ffffff26'}, #ffffff00 54%, #0000000a)`,
     raised: `0px 1px 2px ${shadow}${dark ? '38' : '08'}, 0px 4px 12px ${shadow}${dark ? '2c' : '0c'}`,
     pressed: `0px 1px 2px ${shadow}16`,

@@ -28,6 +28,7 @@ export interface Prefs {
   appearance: Appearance;
   language: LanguagePreference;
   themeColor: ThemeColor;
+  checkinEffect?: import('@/domain/membership/appearance').CheckinEffect;
   customTheme: string | null;
   weekStart: WeekStart;
   dayEndHour: DayEndHour;
@@ -52,6 +53,7 @@ const DEFAULTS: Prefs = {
   appearance: 'system',
   language: 'system',
   themeColor: 'sage',
+  checkinEffect: 'classic',
   customTheme: null,
   weekStart: 1,
   dayEndHour: 0,

@@ -48,7 +48,9 @@
     "check": "查詢原訂單",
     "cancelled": "已取消購買",
     "failed": "操作失敗，請重試",
-    "notFound": "找不到有效訂閱，請核對商店帳號。"
+    "notFound": "找不到有效訂閱，請核對商店帳號。",
+    "appearance": "個人化外觀",
+    "appearanceHint": "訂閱 Pro 即可套用專屬主題、專案圖示和打卡動效。"
   },
   "me": {
     "title": "我的",
@@ -263,5 +265,34 @@
     "daziDisabled": "未開啟",
     "daziChecking": "檢查中…",
     "daziSignIn": "登入 / 找回"
+  },
+  "personal": {
+    "title": "個人化外觀",
+    "theme": "主題配色",
+    "effect": "打卡動效",
+    "sample": "晨間閱讀",
+    "done": "已達標",
+    "dark": "預覽深色",
+    "light": "預覽淺色",
+    "reduced": "已開啟減少動態效果，打卡動效已暫停。",
+    "iconHint": "新增或編輯專案時，可在圖示選擇器的 Pro 分類中查看專屬圖示。",
+    "demo": "開發測試 · 本次啟動啟用 Pro 外觀",
+    "endDemo": "結束外觀測試",
+    "apply": "套用外觀",
+    "icons": "Pro 專屬圖示",
+    "chooseFree": "請選擇免費圖示後儲存",
+    "sage": "暖紙松綠",
+    "dew": "晨露森林",
+    "peach": "蜜桃日落",
+    "sea": "海鹽微風",
+    "moonlight": "月光花園",
+    "classic": "經典",
+    "off": "關閉",
+    "blossom": "花瓣綻放",
+    "leaves": "綠葉飛舞",
+    "sprout": "盆栽",
+    "sunrise": "日出",
+    "orbit": "星球",
+    "cocoa": "熱可可"
   }
 }

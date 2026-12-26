@@ -8,7 +8,7 @@ import type { NestClient } from '@/domain/dazi/nest';
 const Sheet = lazy(() => import('./MembershipSheet').then((m) => ({ default: m.MembershipSheet })));
 
 export type Entry = {
-  origin: 'me' | 'nest' | 'invite' | 'share';
+  origin: 'me' | 'nest' | 'invite' | 'share' | 'appearance';
   nestPro?: boolean;
   refreshNest?: () => Promise<boolean>;
   onVerified?: () => void;

@@ -234,6 +234,7 @@ describe('个人备份与恢复独立集成验收（T01）', () => {
 
       expect(usePrefs.getState().nickname).toBe('旧版v1用户');
       expect(usePrefs.getState().themeColor).toBe('berry');
+      expect(usePrefs.getState().checkinEffect).toBe('classic');
       expect(usePrefs.getState().customTheme).toBe('#FF6B6B');
       expect(usePrefs.getState().weekStart).toBe(0);
       expect(usePrefs.getState().dayEndHour).toBe(2);
@@ -444,7 +445,7 @@ describe('个人备份与恢复独立集成验收（T01）', () => {
 
       const fixture = buildV1BackupFixture({
         forgedDaziDataset: 'local-dazi-ds-777',
-        prefs: { nickname: '新昵称', themeColor: 'ocean', backupEveryDays: 7, dayEndHour: 3 },
+        prefs: { nickname: '新昵称', themeColor: 'ocean', checkinEffect: 'leaves', backupEveryDays: 7, dayEndHour: 3 },
       });
       const res = backupService.restore(fixture.payload, fixture.media);
       expect(res).toEqual({ ok: true });
@@ -457,6 +458,8 @@ describe('个人备份与恢复独立集成验收（T01）', () => {
 
       expect(usePrefs.getState().nickname).toBe('新昵称');
       expect(usePrefs.getState().themeColor).toBe('ocean');
+      expect(usePrefs.getState().checkinEffect).toBe('leaves');
+      expect(readPersistedPrefs(harness)?.checkinEffect).toBe('leaves');
       expect(usePrefs.getState().backupEveryDays).toBe(7);
       expect(usePrefs.getState().dayEndHour).toBe(3);
       expect(readPersistedPrefs(harness)?.nickname).toBe('新昵称');
