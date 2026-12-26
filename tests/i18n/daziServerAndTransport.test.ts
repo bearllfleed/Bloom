@@ -43,54 +43,59 @@ describe('M5: dazi server push localization, timezones, and error resolution', (
     expect(pushCopyForLocale('unknown')).toEqual({ title: '日芽', body: '小窝有新的互动，打开看看吧。' });
   });
 
-  it('stores device locale and timezone in nest_push_devices and passes locale to deliver', async () => {
-    process.env.BLOOM_EXPO_PUSH_ENABLED = '1';
-    const db: DatabaseSync = openDaziDatabase(':memory:');
-    db.exec(`
+  it.each(['pro', 'free'])(
+    'stores locale and timezone and delivers localized pushes only to Pro (%s)',
+    async (tier) => {
+      process.env.BLOOM_EXPO_PUSH_ENABLED = '1';
+      const db: DatabaseSync = openDaziDatabase(':memory:');
+      db.exec(`
       CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, revoked_at INTEGER);
       CREATE TABLE IF NOT EXISTS account_sessions(device_id TEXT NOT NULL, revoked_at INTEGER, refresh_expires_at INTEGER NOT NULL);
     `);
-    installInbox(db);
-    const now = Date.parse('2026-12-25T15:00:00Z'); // NY 10:00 AM (active), Beijing 23:00 (quiet)
-    db.prepare('INSERT INTO accounts(id,subject,token_hash,tier,created_at) VALUES(?,?,?,?,?)').run(
-      'acc1',
-      'sub1',
-      'hash1',
-      'free',
-      now,
-    );
-    db.prepare('INSERT INTO devices(id,account_id,revoked_at) VALUES(?,?,NULL)').run('dev1', 'acc1');
-    db.prepare('INSERT INTO account_sessions(device_id,revoked_at,refresh_expires_at) VALUES(?,NULL,?)').run(
-      'dev1',
-      now + 3600000,
-    );
-    db.prepare(
-      'INSERT INTO nests(id,owner_account_id,name,pet,pet_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
-    ).run('nest1', 'acc1', 'Morning', 'cat', 'Mochi', now, now);
-    db.prepare('INSERT INTO nest_members(id,nest_id,account_id,alias,owner,joined_at) VALUES(?,?,?,?,?,?)').run(
-      'mem1',
-      'nest1',
-      'acc1',
-      'Alex',
-      1,
-      now,
-    );
-    db.prepare('INSERT INTO nest_rows(id,nest_id,created_at) VALUES(?,?,?)').run('row1', 'nest1', now);
+      installInbox(db);
+      const now = Date.parse('2026-12-25T15:00:00Z'); // NY 10:00 AM (active), Beijing 23:00 (quiet)
+      db.prepare('INSERT INTO accounts(id,subject,token_hash,tier,created_at) VALUES(?,?,?,?,?)').run(
+        'acc1',
+        'sub1',
+        'hash1',
+        tier,
+        now,
+      );
+      db.prepare('INSERT INTO devices(id,account_id,revoked_at) VALUES(?,?,NULL)').run('dev1', 'acc1');
+      db.prepare('INSERT INTO account_sessions(device_id,revoked_at,refresh_expires_at) VALUES(?,NULL,?)').run(
+        'dev1',
+        now + 3600000,
+      );
+      db.prepare(
+        'INSERT INTO nests(id,owner_account_id,name,pet,pet_name,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+      ).run('nest1', 'acc1', 'Morning', 'cat', 'Mochi', now, now);
+      db.prepare('INSERT INTO nest_members(id,nest_id,account_id,alias,owner,joined_at) VALUES(?,?,?,?,?,?)').run(
+        'mem1',
+        'nest1',
+        'acc1',
+        'Alex',
+        1,
+        now,
+      );
+      db.prepare('INSERT INTO nest_rows(id,nest_id,created_at) VALUES(?,?,?)').run('row1', 'nest1', now);
 
-    expect(configurePush(db, 'acc1', 'dev1', 'ExponentPushToken[abcdef123456]', 'en', 'America/New_York')).toBe(true);
-    db.prepare(
-      'INSERT INTO nest_messages(id,nest_id,from_member_id,to_member_id,row_id,reaction,day,created_at) VALUES(?,?,?,?,?,?,?,?)',
-    ).run('nmsg_1', 'nest1', 'mem1', 'mem1', 'row1', 'flower', '2026-12-25', now);
+      expect(configurePush(db, 'acc1', 'dev1', 'ExponentPushToken[abcdef123456]', 'en', 'America/New_York')).toBe(true);
+      db.prepare(
+        'INSERT INTO nest_messages(id,nest_id,from_member_id,to_member_id,row_id,reaction,day,created_at) VALUES(?,?,?,?,?,?,?,?)',
+      ).run('nmsg_1', 'nest1', 'mem1', 'mem1', 'row1', 'flower', '2026-12-25', now);
 
-    const calls: { token: string; ticket: string | null; locale: string }[] = [];
-    await dispatchPush(db, now, async (token, ticket, locale) => {
-      calls.push({ token, ticket, locale });
-      return { status: 'ok', id: 'ticket_1' };
-    });
+      const calls: { token: string; ticket: string | null; locale: string }[] = [];
+      await dispatchPush(db, now, async (token, ticket, locale) => {
+        calls.push({ token, ticket, locale });
+        return { status: 'ok', id: 'ticket_1' };
+      });
 
-    expect(calls).toEqual([{ token: 'ExponentPushToken[abcdef123456]', ticket: null, locale: 'en' }]);
-    db.close();
-  });
+      expect(calls).toEqual(
+        tier === 'pro' ? [{ token: 'ExponentPushToken[abcdef123456]', ticket: null, locale: 'en' }] : [],
+      );
+      db.close();
+    },
+  );
 
   it('resolves dazi server errors by code across locales without leaking raw Chinese to English users', () => {
     setCurrentLocale('en');
