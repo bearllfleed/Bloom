@@ -32,6 +32,7 @@ import { openNestProjects } from '@/features/dazi/project/NestProjects';
 import { translate, useT } from '@/i18n';
 import { clock } from '@/platform/clock';
 import { feedback } from '@/platform/feedback';
+import { ProButton, nestEntry } from '@/features/membership/entry';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
 import { useTabNavigation } from '@/stores/tabNavigation';
@@ -640,7 +641,14 @@ export function NestHome({
           ) : null}
           <View style={styles.emptyActions}>
             {state.accountMode && state.connected && !state.pro ? (
-              <CandyButton label={t('nest.privacy.title')} onPress={() => router.push('/dazi/privacy')} />
+              <>
+                <ProButton entry={nestEntry('nest', nestClient)} />
+                <CandyButton
+                  variant="text"
+                  label={t('nest.privacy.title')}
+                  onPress={() => router.push('/dazi/privacy')}
+                />
+              </>
             ) : (
               <CandyButton
                 label={t('nest.home.inviteFriends')}

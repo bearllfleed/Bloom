@@ -14,6 +14,7 @@ import { isDaziEnabled } from '@/features/dazi/gate';
 import { formatParticipantProgress } from '@/features/dazi/nest/copy';
 import { useNestState } from '@/features/dazi/nest/useNestClient';
 import { translate, useT } from '@/i18n';
+import { openMembership, nestEntry } from '@/features/membership/entry';
 import { nestClient } from '@/services/dazi/nestClient';
 import { waterBinding } from '@/services/healthWaterService';
 import { getProject } from '@/services/queries';
@@ -127,7 +128,7 @@ export function openNestProjects(options: OpenNestProjectsOptions): void {
   const ts = (key: string) => translate(`project.sheet.${key}`, { ns: 'dazi' });
 
   if (state.accountMode && state.connected && !state.pro) {
-    openInfoSheet(translate('nest.privacy.title', { ns: 'dazi' }), translate('common.proRequired', { ns: 'dazi' }));
+    openMembership(nestEntry('share', nestClient, () => openNestProjects(options)));
     return;
   }
   if (options.mode === 'share') {

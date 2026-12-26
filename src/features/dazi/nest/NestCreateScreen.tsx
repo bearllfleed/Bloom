@@ -13,6 +13,7 @@ import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { openNestProjects } from '@/features/dazi/project/NestProjects';
 import { useT } from '@/i18n';
 import { feedback } from '@/platform/feedback';
+import { ProButton, nestEntry } from '@/features/membership/entry';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
 import { usePrefs } from '@/stores/prefsStore';
@@ -134,7 +135,10 @@ export function NestCreateScreen({ initialProjectId }: NestCreateScreenProps) {
               ) : null}
 
               {state.connected && state.accountMode && !state.pro ? (
-                <AppText variant="body">{t('common.proRequired')}</AppText>
+                <>
+                  <AppText variant="body">{t('common.proRequired')}</AppText>
+                  <ProButton entry={nestEntry('nest', nestClient)} />
+                </>
               ) : (
                 <NestProfileForm
                   fullPage

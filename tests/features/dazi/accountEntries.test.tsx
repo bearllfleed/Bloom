@@ -351,6 +351,7 @@ test('welcome 页在开发门控开启时提供不干扰单机的找回入口，
 
 test('我的页展示独立搭子账号入口而非测试小窝，偏好设置同步反映脱敏状态并受门控保护', async () => {
   await act(async () => root.render(<MeScreen />));
+  expect(findListRow(root, '日芽 Pro')).toBeDefined();
   expect(findListRow(root, '测试小窝')).toBeUndefined();
   const meAccountRow = findListRow(root, '搭子账号');
   expect(meAccountRow).toBeDefined();
@@ -400,6 +401,7 @@ test('我的页展示独立搭子账号入口而非测试小窝，偏好设置�
   await act(async () => root.render(<PreferencesScreen />));
   expect(findListRow(root, '搭子账号')).toBeUndefined();
   await act(async () => root.render(<MeScreen />));
+  expect(findListRow(root, '日芽 Pro')).toBeUndefined();
   expect(findListRow(root, '搭子账号')).toBeUndefined();
 });
 

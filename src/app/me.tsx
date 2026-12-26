@@ -11,6 +11,7 @@ import { useT } from '@/i18n';
 import { useLiveQuery } from '@/features/common/useLiveQuery';
 import { accountClient, useAccountState } from '@/features/dazi/account/useAccountClient';
 import { daziTrustCopy, isDaziEnabled } from '@/features/dazi/gate';
+import { openMembership } from '@/features/membership/entry';
 import { openProfileSheet } from '@/features/settings/ProfileSheet';
 import { isDevToolsEnabled } from '@/platform/appVariant';
 import { notifications } from '@/platform/notifications';
@@ -56,6 +57,8 @@ export default function MeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { t } = useT('settings');
+  const account = useAccountState();
+  const nestPro = account.identity && account.overview ? account.overview.entitlement?.tier === 'pro' : undefined;
   const { width } = useWindowDimensions();
   const compact = width <= 360;
   const nickname = usePrefs((s) => s.nickname);
@@ -100,6 +103,25 @@ export default function MeScreen() {
             <Icon name="chevron-right" size={16} color={colors.link} />
           </View>
         </Pressable>
+        {isDaziEnabled() ? (
+          <ListRow
+            icon="star"
+            label={t('membership.title')}
+            value={t(nestPro ? 'membership.enabled' : 'membership.me')}
+            onPress={() =>
+              openMembership({
+                origin: 'me',
+                nestPro,
+                refreshNest: account.identity
+                  ? async () => {
+                      await accountClient.refreshOverview();
+                      return accountClient.getState().overview?.entitlement.tier === 'pro';
+                    }
+                  : undefined,
+              })
+            }
+          />
+        ) : null}
 
         <View>
           <AppText tone="secondary" variant="callout" accessibilityRole="header" style={styles.sectionLabel}>

@@ -10,6 +10,7 @@ import { Platform, Pressable, Share, StyleSheet, TextInput, View, useWindowDimen
 import type { Nest, NestInvite, Pet } from '@/domain/dazi/nest';
 import { openAccountAuthSheet } from '@/features/dazi/account/AccountAuthSheet';
 import { useT } from '@/i18n';
+import { ProButton, nestEntry } from '@/features/membership/entry';
 import { nestClient } from '@/services/dazi/nestClient';
 import { overlay } from '@/stores/overlayQueue';
 import { feedback } from '@/platform/feedback';
@@ -601,9 +602,19 @@ export function NestJoinForm({ initialToken = '', offline, connected, onJoined, 
           ) : null}
 
           {requiresPro ? (
-            <AppText variant="body" align="center">
-              {t('common.proRequired')}
-            </AppText>
+            <>
+              <AppText variant="body" align="center">
+                {t('common.proRequired')}
+              </AppText>
+              <ProButton
+                entry={nestEntry('invite', nestClient, () => {
+                  if (mountedRef.current) {
+                    setPreviewMatch(null);
+                    void handlePreview();
+                  }
+                })}
+              />
+            </>
           ) : (
             <SketchButton
               label={busyJoin ? t('nest.forms.joining') : t('nest.forms.joinNest')}
