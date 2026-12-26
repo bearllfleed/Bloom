@@ -7,6 +7,8 @@ import { widgetBridge } from '@/platform/widgetBridge';
 import { achievementService } from '@/services/achievementService';
 import { checkinService } from '@/services/checkinService';
 import { events } from '@/services/events';
+import { newId } from '@/utils/id';
+import { projectService } from '@/services/projectService';
 import { projectData, resetProjectData } from '@/services/projectData';
 import { getDayView, getProjectSummary, listProjects } from '@/services/queries';
 import { getStatsYear } from '@/services/statsQuery';
@@ -42,12 +44,14 @@ jest.mock('@/platform/clock', () => ({
     subscribe: jest.fn(),
   },
 }));
-jest.mock('@/utils/id', () => ({ newId: () => 'new' }));
+jest.mock('@/utils/id', () => ({ newId: jest.fn(() => 'new') }));
 jest.mock('@/platform/widgetBridge', () => ({
   widgetBridge: { pending: jest.fn(() => '[]'), dataset: jest.fn(() => 'new'), publish: jest.fn(() => true) },
 }));
 jest.mock('@/ui/windowJournal/assets', () => ({ resolveSpotObject: () => 'star' }));
-jest.mock('@/platform/logger', () => ({ createLogger: () => ({ warn: jest.fn(), error: jest.fn() }) }));
+jest.mock('@/platform/logger', () => ({
+  createLogger: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }),
+}));
 jest.mock('@/stores/prefsStore', () => ({ usePrefs: { getState: () => ({ weekStart: 1, dayEndHour: 0 }) } }));
 
 beforeEach(() => {
@@ -196,4 +200,35 @@ test('桌面记录保留点击时间与来源，规则引擎阻止已满项目�
     reason: 'dailyFull',
   });
   expect(getDayView(today).overview.completed).toBe(2);
+});
+
+test('无会员会话可从两个项目连续创建至第十一个，包含再来一轮', () => {
+  let sequence = 0;
+  jest.mocked(newId).mockImplementation(() => 'local-' + ++sequence);
+  try {
+    for (let n = 3; n <= 11; n++) {
+      const result = projectService.create({
+        name: '项目' + n,
+        iconId: 'collect/star',
+        colorId: 'soda',
+        motto: '',
+        unit: '',
+        noteEnabled: false,
+        rule: { kind: 'daily', timesPerDay: 1 },
+        startDate: today,
+        endDate: null,
+        durationPreset: null,
+        reminders: [],
+        remindSkipDone: false,
+        remindSkipPeriodMet: false,
+        previousProjectId: n === 10 ? 'one' : null,
+      });
+      expect(result.ok).toBe(true);
+    }
+    expect(mockDatabase.prepare('SELECT COUNT(*) AS n FROM projects WHERE deleted_at IS NULL').get()).toMatchObject({
+      n: 11,
+    });
+  } finally {
+    jest.mocked(newId).mockImplementation(() => 'new');
+  }
 });
